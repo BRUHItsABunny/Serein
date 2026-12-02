@@ -486,6 +486,12 @@ mod tests {
 			id: "rows".into(),
 			label: "Rows".into(),
 			surface: Surface::Panel,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		}];
 		ui.entries = vec![entry];
 		let id = "synthetic.words";

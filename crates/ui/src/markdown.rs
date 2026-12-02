@@ -32,6 +32,122 @@ enum PreviewImage {
 	Channel(crate::icons::Icon),
 }
 
+/// Longer than every name in the bundled shortcode table (the longest is 76 bytes).
+const SHORTCODE_MAX: usize = 80;
+
+fn shortcode_emoji(name: &str) -> Option<&'static str> {
+	static TABLE: std::sync::OnceLock<HashMap<String, &'static str>> = std::sync::OnceLock::new();
+	let table = TABLE.get_or_init(|| {
+		let mut table = HashMap::new();
+		for (emoji, primary, aliases) in crate::emoji_picker::discord_names() {
+			for name in std::iter::once(*primary).chain(aliases.split(',')) {
+				if !name.is_empty() {
+					table.entry(name.to_ascii_lowercase()).or_insert(*emoji);
+				}
+			}
+		}
+		table
+	});
+	if name.bytes().any(|b| b.is_ascii_uppercase()) {
+		table.get(&name.to_ascii_lowercase()).copied()
+	} else {
+		table.get(name).copied()
+	}
+}
+
+const URL_WRAPPERS: [char; 9] = ['(', '[', '{', '"', '\'', '*', '_', '~', '|'];
+
+fn strip_url_wrappers(word: &str) -> &str {
+	word.trim_start_matches(URL_WRAPPERS)
+}
+
+fn starts_with_www(word: &str) -> bool {
+	strip_url_wrappers(word)
+		.get(..4)
+		.is_some_and(|prefix| prefix.eq_ignore_ascii_case("www."))
+}
+
+/// Source-text prefix of the current whitespace-delimited word before `start`, so URL
+/// detection survives pulldown-cmark splitting one word across decoded entities.
+fn source_word_prefix(source: &str, start: usize) -> &str {
+	let word_start = source[..start]
+		.char_indices()
+		.rfind(|(_, c)| c.is_whitespace())
+		.map_or(0, |(index, space)| index + space.len_utf8());
+	&source[word_start..start]
+}
+
+/// Expand `:name:` standard shortcodes in ordinary prose. Callers pass only non-code text.
+/// A colon glued to a preceding word or `<` is left alone, which keeps `<:name:id>`,
+/// `<a:name:id>`, `<t:100:R>`, `10:30` and URL paths intact; unknown names stay literal.
+fn expand_shortcodes<'a>(text: &'a str, source: &str, start: usize) -> std::borrow::Cow<'a, str> {
+	if !text.contains(':') {
+		return text.into();
+	}
+	let prefix = source_word_prefix(source, start);
+	let prefix_only_wrappers = strip_url_wrappers(prefix).is_empty();
+	let bytes = text.as_bytes();
+	let mut output = String::new();
+	let mut copied = 0;
+	let mut at = 0;
+	// Start of the whitespace-delimited word holding the current colon, advanced
+	// incrementally so long runs without whitespace stay linear.
+	let mut word = 0;
+	let mut scanned = 0;
+	// Whether the current word holds a URL (`://` or leading `www.` in the word prefix).
+	let mut url = prefix.contains("://") || starts_with_www(prefix);
+	while let Some(offset) = text[at..].find(':') {
+		let open = at + offset;
+		at = open + 1;
+		let name_len = bytes[at..]
+			.iter()
+			.take(SHORTCODE_MAX + 1)
+			.take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'-'))
+			.count();
+		let close = at + name_len;
+		if name_len == 0 || name_len > SHORTCODE_MAX || bytes.get(close) != Some(&b':') {
+			continue;
+		}
+		if text[..open]
+			.chars()
+			.next_back()
+			.is_some_and(|c| c.is_alphanumeric() || c == '<')
+		{
+			continue;
+		}
+		if let Some((index, space)) = text[scanned..open]
+			.char_indices()
+			.rfind(|(_, c)| c.is_whitespace())
+		{
+			word = scanned + index + space.len_utf8();
+			url = false;
+		}
+		// Only the unscanned part of the word, plus two bytes for a `://` split at the seam.
+		let mut from = word.max(scanned.saturating_sub(2));
+		while !text.is_char_boundary(from) {
+			from -= 1;
+		}
+		url |= text[from..open].contains("://");
+		scanned = open;
+		// A URL is literal text; skip any word that looks like one.
+		if url || ((word > 0 || prefix_only_wrappers) && starts_with_www(&text[word..])) {
+			continue;
+		}
+		let Some(emoji) = shortcode_emoji(&text[at..close]) else {
+			continue;
+		};
+		output.push_str(&text[copied..open]);
+		output.push_str(emoji);
+		copied = close + 1;
+		at = copied;
+	}
+	if copied == 0 {
+		return text.into();
+	}
+	output.push_str(&text[copied..]);
+	output.into()
+}
+
 /// True when the raw source escapes the token at `at` with an odd run of backslashes.
 fn escaped(source: &str, at: usize) -> bool {
 	source[..at]
@@ -223,6 +339,8 @@ struct Style {
 	spoiler: Option<u8>,
 	/// Fenced code block index; the block widget replaces these spans when shown.
 	block: Option<u8>,
+	/// A list item's indent and bullet or number; the item's wrapped rows line up after it.
+	list_marker: bool,
 }
 
 /// Split styled text into Unicode BiDi runs in visual order. The text inside each run stays in
@@ -400,6 +518,18 @@ impl FormatCache {
 		self.get_part(id, 0, source)
 	}
 	pub fn get_part(&mut self, message: Id, part: u16, source: &str) -> &Formatted {
+		self.get_part_styled(message, part, source, false)
+	}
+	/// Like `get_part`, but with every span bold, as embed field names render. The source is
+	/// parsed unmodified, so its own markdown cannot unbalance injected `**` delimiters. A part
+	/// id must always be requested with the same `strong` value.
+	pub(crate) fn get_part_styled(
+		&mut self,
+		message: Id,
+		part: u16,
+		source: &str,
+		strong: bool,
+	) -> &Formatted {
 		let id = (message, part);
 		self.clock += 1;
 		if self
@@ -417,7 +547,12 @@ impl FormatCache {
 			while !source.is_char_boundary(end) {
 				end -= 1;
 			}
-			let parsed = Formatted::parse(source);
+			let mut parsed = Formatted::parse(source);
+			if strong {
+				for (_, style) in &mut parsed.spans {
+					style.strong = true;
+				}
+			}
 			let source = source[..end].to_owned();
 			self.bytes += source.capacity() + parsed.bytes();
 			self.entries.insert(id, (source, parsed, self.clock));
@@ -813,6 +948,20 @@ fn mention_colors(ui: &egui::Ui, role_color: Option<u32>) -> (egui::Color32, egu
 	}
 }
 
+/// Colors a user reference from the mentioned member's live role data in this conversation.
+fn user_mention_colors(
+	ui: &egui::Ui,
+	source: Option<&crate::mentions::MentionSource<'_>>,
+	id: Id,
+) -> (egui::Color32, egui::Color32) {
+	let role_color = source
+		.filter(|_| {
+			crate::interface_tweaks::on(ui.ctx(), extensions::InterfaceTweak::UserMentionRoleColors)
+		})
+		.and_then(|source| source.state.live_member_name_color(source.channel, id));
+	mention_colors(ui, role_color)
+}
+
 fn channel_reference_name<'a>(
 	id: Id,
 	channels: &'a [model::Channel],
@@ -1041,14 +1190,20 @@ impl Formatted {
 						}
 						Tag::List(start) => lists.push(start),
 						Tag::Item => {
-							output.push(&"  ".repeat(lists.len().saturating_sub(1)), style);
-							match lists.last_mut() {
+							let indent = "  ".repeat(lists.len().saturating_sub(1));
+							let marker = match lists.last_mut() {
 								Some(Some(number)) => {
-									output.push(&format!("{number}. "), style);
+									let marker = format!("{indent}{number}. ");
 									*number = number.saturating_add(1);
+									marker
 								}
-								_ => output.push("• ", style),
-							}
+								_ => format!("{indent}• "),
+							};
+							let list_marker = Style {
+								list_marker: true,
+								..style
+							};
+							output.push(&marker, list_marker);
 						}
 						Tag::Link {
 							dest_url,
@@ -1133,8 +1288,10 @@ impl Formatted {
 							text.chars().next().map_or(0, char::len_utf8)
 						};
 						output.push(&text[..escaped], style);
+						let expanded =
+							expand_shortcodes(&text[escaped..], input, range.start + escaped);
 						if !output.push_spoiler_literal(
-							&text[escaped..],
+							&expanded,
 							style,
 							&mut open_spoiler,
 							&mut regions,
@@ -1854,14 +2011,14 @@ impl Formatted {
 					}
 					if let Some(id) = spans[start].1.mention {
 						reserve(ui);
-						let colors = crate::design::palette(ui);
+						let (color, background) = user_mention_colors(ui, render.source, id);
 						let user = crate::mentions::find_user(id, render.users, render.source);
 						let label = crate::mentions::mention_label(id, render.users, render.source);
 						let response = crate::channel_pill::mention(
 							ui,
 							&label,
-							colors.mention_text,
-							colors.mention_bg,
+							color,
+							background,
 							egui::Sense::click(),
 							render.line,
 							Some(&mut *render.surface),
@@ -2670,6 +2827,24 @@ impl Formatted {
 			cell: Option<usize>,
 			image: Option<egui::Image<'static>>,
 		}
+		/// Like `LayoutJob::append`, but never merges into a list marker: the merged section
+		/// would carry the marker's wrap indent on to the paragraphs after the item.
+		fn append_text(job: &mut LayoutJob, text: &str, format: egui::TextFormat) {
+			if job
+				.sections
+				.last()
+				.is_some_and(|section| section.wrap_indent > 0.0)
+			{
+				let from = job.text.len();
+				job.text.push_str(text);
+				job.sections.push(egui::text::LayoutSection::new(
+					egui::text::ByteIndex(from)..egui::text::ByteIndex(job.text.len()),
+					format,
+				));
+			} else {
+				job.append(text, 0.0, format);
+			}
+		}
 		let size = crate::emoji::inline_size(ui);
 		let link = url.is_some();
 		let mut atlas = None;
@@ -2719,6 +2894,26 @@ impl Formatted {
 			let available = kept.saturating_sub(written).min(text.len());
 			written += available;
 			let text = &text[..available];
+			if style.list_marker && bidi.is_none() && !text.is_empty() {
+				// The item's wrapped rows start where its text does, as in Discord. The
+				// section that starts a paragraph sets that paragraph's wrap indent.
+				let width = ui
+					.fonts_mut(|fonts| {
+						fonts.layout_no_wrap(text.to_owned(), format.font_id.clone(), format.color)
+					})
+					.size()
+					.x;
+				let from = job.text.len();
+				job.text.push_str(text);
+				job.sections.push(egui::text::LayoutSection {
+					wrap_indent: width,
+					..egui::text::LayoutSection::new(
+						egui::text::ByteIndex(from)..egui::text::ByteIndex(job.text.len()),
+						format,
+					)
+				});
+				continue;
+			}
 			let mut start = 0;
 			let mut offset = 0;
 			while offset < text.len() {
@@ -2751,7 +2946,7 @@ impl Formatted {
 					continue;
 				}
 				if offset > start {
-					job.append(&text[start..offset], 0.0, format.clone());
+					append_text(&mut job, &text[start..offset], format.clone());
 				}
 				// One blank glyph forms an unbroken inline slot; its
 				// character is expanded to the wire text below so selection copies the original.
@@ -2766,7 +2961,7 @@ impl Formatted {
 				start = offset;
 			}
 			if start < text.len() {
-				job.append(&text[start..], 0.0, format);
+				append_text(&mut job, &text[start..], format);
 			}
 		}
 		if !query.is_empty() {
@@ -3188,9 +3383,14 @@ impl Formatted {
 						})
 				});
 			let (display, format) = if let Some(id) = style.mention {
+				let (color, background) = user_mention_colors(ui, source, id);
 				(
 					crate::mentions::mention_label(id, users, source),
-					pill.clone(),
+					TextFormat {
+						color,
+						background,
+						..pill.clone()
+					},
 				)
 			} else if let Some(id) = style.game {
 				(
@@ -3505,6 +3705,66 @@ impl Formatted {
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn standard_shortcodes_expand_only_in_prose() {
+		let text = |raw: &str| {
+			super::Formatted::parse(raw)
+				.spans
+				.iter()
+				.map(|(text, _)| text.as_str())
+				.collect::<String>()
+		};
+		assert_eq!(
+			text(":flag_fi: and :flag_us:!"),
+			"\u{1f1eb}\u{1f1ee} and \u{1f1fa}\u{1f1f8}!"
+		);
+		assert_eq!(text("**:flag_fi:** bold"), "\u{1f1eb}\u{1f1ee} bold");
+		assert_eq!(text(":x: failed"), "\u{274c} failed");
+		// Adjacent shortcodes in one long word each expand, and a URL word stays literal throughout.
+		assert_eq!(text(":x::x::x:"), "\u{274c}\u{274c}\u{274c}");
+		assert_eq!(text("https://a.example/:x::x:"), "https://a.example/:x::x:");
+		assert_eq!(text("WWW.example.com/:x:"), "WWW.example.com/:x:");
+		assert_eq!(text("**WWW.example.com/:x:**"), "WWW.example.com/:x:");
+		assert_eq!(
+			text("www.example.com/?q=&amp;/:x: :flag_fi:"),
+			"www.example.com/?q=&/:x: \u{1f1eb}\u{1f1ee}"
+		);
+		assert_eq!(
+			text("**www.example.com/?q=&amp;/:x:**"),
+			"www.example.com/?q=&/:x:"
+		);
+		// Multi-byte whitespace before a shortcode must not split a UTF-8 sequence.
+		assert_eq!(text("a\u{a0}:flag_fi:"), "a\u{a0}\u{1f1eb}\u{1f1ee}");
+		for raw in [
+			"(www.example.com/:flag_fi:)",
+			"`:flag_fi:`",
+			"```\n:flag_fi:\n```",
+			"https://example.com/a:flag_fi:b",
+			"<https://example.com/:flag_fi:>",
+			"\\:flag_fi:",
+			":not_a_real_emoji_xyz:",
+			"at 10:30:15 or <t:100:R>",
+			"<:flag_axis:1412795573072822383>",
+		] {
+			assert!(
+				!text(raw).contains('\u{1f1eb}') && !text(raw).contains('\u{1f4af}'),
+				"{raw:?} expanded to {:?}",
+				text(raw)
+			);
+		}
+		// Embed field names render bold without injecting `**` around their own markdown.
+		let mut cache = super::FormatCache::default();
+		let name = cache.get_part_styled(model::Id(1), 32, "5* Rating :flag_fi:", true);
+		assert_eq!(
+			name.spans
+				.iter()
+				.map(|(text, _)| text.as_str())
+				.collect::<String>(),
+			"5* Rating \u{1f1eb}\u{1f1ee}"
+		);
+		assert!(name.spans.iter().all(|(_, style)| style.strong));
+	}
+
 	#[test]
 	fn timestamps_resolve_in_bodies_and_previews_while_code_and_escapes_stay_literal() {
 		let ctx = egui::Context::default();
@@ -5661,6 +5921,102 @@ mod tests {
 			.count();
 		assert_eq!((pills, backgrounds), (2, 2));
 		output.drop_without_applying_deltas();
+	}
+
+	#[test]
+	fn user_mention_color_needs_an_enabled_tweak_and_same_scope_membership() {
+		use model::{Freshness, Member, MemberList, MemberSlot, permissions as p};
+
+		let mut state = test_support::demo_state();
+		let channel = Id(20);
+		let guild = Id(10);
+		let person = test_support::message(600, channel).author;
+		let id = person.id;
+		let color = 0x44_aa_88;
+		state.permissions.guilds.insert(
+			guild,
+			p::Guild {
+				id: guild,
+				owner: None,
+				member: None,
+				roles: Some(vec![p::Role {
+					id: Id(1000),
+					bits: 0,
+					name: "Fixture role".into(),
+					color,
+					secondary_color: None,
+					tertiary_color: None,
+					position: 1,
+					hoist: false,
+					managed: false,
+				}]),
+			},
+		);
+		state.members = Some(MemberList {
+			guild: Some(guild),
+			channel,
+			request: 1,
+			start: 0,
+			slots: vec![Some(MemberSlot::Person(Member {
+				user: person,
+				roles: vec![Id(1000)],
+				nick: None,
+				status: None,
+				custom_status: None,
+				activities: Vec::new(),
+				clients: Default::default(),
+			}))],
+			total: 1,
+			lazy: false,
+			freshness: Freshness::Fresh,
+			groups: Vec::new(),
+			ranges: Vec::new(),
+		});
+		let ctx = egui::Context::default();
+		let source = crate::mentions::MentionSource {
+			state: &state,
+			channel,
+		};
+		for enabled in [false, true] {
+			let tweaks = enabled.then_some(extensions::InterfaceTweak::UserMentionRoleColors);
+			crate::interface_tweaks::publish(
+				&ctx,
+				&std::sync::Arc::new(tweaks.into_iter().collect()),
+			);
+			let output = ctx.run_ui(Default::default(), |ui| {
+				let fallback = mention_colors(ui, None);
+				let colored = mention_colors(ui, Some(color));
+				assert_ne!(colored, fallback);
+				assert_eq!(
+					user_mention_colors(ui, Some(&source), id),
+					if enabled { colored } else { fallback }
+				);
+				assert_eq!(user_mention_colors(ui, None, id), fallback);
+				assert_eq!(
+					user_mention_colors(ui, Some(&source), Id(u64::MAX)),
+					fallback
+				);
+			});
+			output.drop_without_applying_deltas();
+		}
+		// The signed-in person's current assignment wins over their older member-list row.
+		state.user.as_mut().unwrap().id = id;
+		state.permissions.guilds.get_mut(&guild).unwrap().member = Some(p::Member {
+			roles: Vec::new(),
+			timeout_until: None,
+		});
+		let source = crate::mentions::MentionSource {
+			state: &state,
+			channel,
+		};
+		ctx.run_ui(Default::default(), |ui| {
+			assert_eq!(
+				user_mention_colors(ui, Some(&source), id),
+				mention_colors(ui, None),
+				"a removed own role must not color mentions using the stale list"
+			);
+		})
+		.drop_without_applying_deltas();
 	}
 
 	#[test]

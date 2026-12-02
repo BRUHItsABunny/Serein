@@ -1,5 +1,20 @@
 use extensions::*;
 
+/// An action with the placement fields left at their defaults.
+fn plain(id: &str, label: &str, surface: Surface) -> Action {
+	Action {
+		id: id.into(),
+		label: label.into(),
+		surface,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
+	}
+}
+
 fn plugin(wasm: &str) -> Package {
 	Package {
 		manifest: Manifest {
@@ -20,6 +35,12 @@ fn plugin(wasm: &str) -> Package {
 				id: "run".into(),
 				label: "Run".into(),
 				surface: Surface::Composer,
+				icon: None,
+				placement: None,
+				menu: None,
+				toggle: false,
+				icon_on: None,
+				needs_draft: false,
 			}],
 		},
 		theme: None,
@@ -176,6 +197,12 @@ fn menu_actions_reject_missing_or_mismatched_targets_before_running() {
 		id: "run".into(),
 		label: "Run".into(),
 		surface: Surface::User,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	}];
 	let user = MenuTarget::User {
 		user_id: "4".into(),
@@ -276,6 +303,12 @@ fn rejects_panel_complexity_duplicate_ids_and_unknown_actions() {
 		id: "panel".into(),
 		label: "Panel".into(),
 		surface: Surface::Panel,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	});
 	for panel in [
 		vec![Element::Text { text: "x".into() }; MAX_PANEL_ELEMENTS + 1],
@@ -577,6 +610,12 @@ fn message_events_require_a_unique_granted_surface_without_other_context() {
 		id: "second".into(),
 		label: "Second".into(),
 		surface: Surface::MessageEvent,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	});
 	assert!(matches!(package.manifest.validate(), Err(Error::Invalid)));
 	package.manifest.actions.pop();
@@ -940,11 +979,7 @@ fn journal_actions_need_their_capability_and_return_only_storage() {
 	assert_eq!(run(&bounds, &grants).unwrap().as_deref(), Some("ok"));
 
 	let mut manifest = plugin("(module)").manifest;
-	let journal = Action {
-		id: "journal".into(),
-		label: "Journal".into(),
-		surface: Surface::Journal,
-	};
+	let journal = plain("journal", "Journal", Surface::Journal);
 	manifest.actions = vec![journal.clone()];
 	assert!(matches!(manifest.validate(), Err(Error::Capability)));
 	manifest.capabilities.push(Capability::MessageJournal);
@@ -1027,11 +1062,9 @@ fn topics_are_named_versioned_and_subscribers_declare_a_delivery_action() {
 	// Subscribing needs a topic action, and a topic action needs subscriptions.
 	manifest.subscribes = vec!["serein.captions/1".into()];
 	assert!(matches!(manifest.validate(), Err(Error::Capability)));
-	manifest.actions.push(Action {
-		id: "receive".into(),
-		label: "Receive".into(),
-		surface: Surface::Topic,
-	});
+	manifest
+		.actions
+		.push(plain("receive", "Receive", Surface::Topic));
 	manifest.validate().unwrap();
 	manifest.subscribes.clear();
 	assert!(matches!(manifest.validate(), Err(Error::Capability)));
@@ -1049,11 +1082,7 @@ fn topics_are_named_versioned_and_subscribers_declare_a_delivery_action() {
 #[test]
 fn message_hooks_get_only_their_draft_or_batch_and_annotate_only_what_they_were_given() {
 	let mut manifest = plugin("(module)").manifest;
-	let action = |id: &str, surface| Action {
-		id: id.into(),
-		label: id.into(),
-		surface,
-	};
+	let action = |id: &str, surface| plain(id, id, surface);
 	manifest.capabilities = vec![Capability::SendHook, Capability::MessageAnnotations];
 	manifest.actions = vec![action("send", Surface::Send)];
 	// A send hook needs its action and the action its capability; annotations alone are a
@@ -1218,11 +1247,7 @@ fn notification_hooks_get_only_their_alert_and_may_only_reword_or_hide_it() {
 	let mut manifest = plugin("(module)").manifest;
 	manifest.capabilities = vec![Capability::Notifications];
 	assert!(matches!(manifest.validate(), Err(Error::Capability)));
-	manifest.actions = vec![Action {
-		id: "alert".into(),
-		label: "Alert".into(),
-		surface: Surface::Notification,
-	}];
+	manifest.actions = vec![plain("alert", "Alert", Surface::Notification)];
 	manifest.validate().unwrap();
 
 	let alert = NotificationInput {
@@ -1318,16 +1343,8 @@ fn pages_need_their_grant_and_rows_answer_exactly_the_request() {
 	let mut manifest = plugin("(module)").manifest;
 	manifest.capabilities = vec![Capability::Pages];
 	manifest.actions = vec![
-		Action {
-			id: "open".into(),
-			label: "Open".into(),
-			surface: Surface::Panel,
-		},
-		Action {
-			id: "rows".into(),
-			label: "Rows".into(),
-			surface: Surface::Panel,
-		},
+		plain("open", "Open", Surface::Panel),
+		plain("rows", "Rows", Surface::Panel),
 	];
 	manifest.validate().unwrap();
 	let row = |id: &str, text: &str| PageRow {
@@ -1465,16 +1482,8 @@ fn annotators_add_history_and_deleted_rows_only_around_their_messages_and_captio
 	let mut manifest = plugin("(module)").manifest;
 	manifest.capabilities = vec![Capability::MessageAnnotations, Capability::CallCaptions];
 	manifest.actions = vec![
-		Action {
-			id: "notes".into(),
-			label: "Notes".into(),
-			surface: Surface::Annotate,
-		},
-		Action {
-			id: "open".into(),
-			label: "Open".into(),
-			surface: Surface::Panel,
-		},
+		plain("notes", "Notes", Surface::Annotate),
+		plain("open", "Open", Surface::Panel),
 	];
 	manifest.validate().unwrap();
 	let message = |id: &str| AnnotateMessage {
@@ -1611,16 +1620,8 @@ fn picks_need_the_files_grant_a_declared_action_and_come_from_the_foreground() {
 	let mut manifest = plugin("(module)").manifest;
 	manifest.capabilities = vec![Capability::Files, Capability::MessageEvents];
 	manifest.actions = vec![
-		Action {
-			id: "picked".into(),
-			label: "Picked".into(),
-			surface: Surface::Panel,
-		},
-		Action {
-			id: "event".into(),
-			label: "Event".into(),
-			surface: Surface::MessageEvent,
-		},
+		plain("picked", "Picked", Surface::Panel),
+		plain("event", "Event", Surface::MessageEvent),
 	];
 	manifest.validate().unwrap();
 	let pick = |pick: FilePick| Output {
@@ -1687,11 +1688,7 @@ fn media_actions_pair_with_their_grant_take_bounded_batches_and_only_caption() {
 		matches!(manifest.validate(), Err(Error::Capability)),
 		"grant without action"
 	);
-	manifest.actions = vec![Action {
-		id: "media".into(),
-		label: "Media".into(),
-		surface: Surface::Media,
-	}];
+	manifest.actions = vec![plain("media", "Media", Surface::Media)];
 	manifest.validate().unwrap();
 	let chunk = |stream: &str, offset, length| MediaItem::Chunk {
 		stream: stream.into(),
@@ -1819,11 +1816,9 @@ fn media_actions_pair_with_their_grant_take_bounded_batches_and_only_caption() {
 		..Default::default()
 	};
 	assert!(state(String::new()).validate(&manifest, &input).is_err());
-	manifest.actions.push(Action {
-		id: "record".into(),
-		label: "Record".into(),
-		surface: Surface::Panel,
-	});
+	manifest
+		.actions
+		.push(plain("record", "Record", Surface::Panel));
 	let panel = Invocation {
 		action: "record".into(),
 		..Default::default()
@@ -1889,11 +1884,7 @@ fn media_workers_copy_large_batches_at_the_price_of_wasm_copies() {
 		(16_u64 << 32) | 2,
 	));
 	package.manifest.capabilities = vec![Capability::MediaWorker, Capability::Files];
-	package.manifest.actions = vec![Action {
-		id: "media".into(),
-		label: "Media".into(),
-		surface: Surface::Media,
-	}];
+	package.manifest.actions = vec![plain("media", "Media", Surface::Media)];
 	let grants = package.manifest.capabilities.clone();
 	let mut worker = MediaInstance::new(package, &grants, Box::new(Fixed)).unwrap();
 	let batch = |data_bytes| Invocation {

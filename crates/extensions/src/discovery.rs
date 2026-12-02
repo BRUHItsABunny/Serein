@@ -98,6 +98,10 @@ impl HostInfo {
 				Capability::MediaAudio,
 				Capability::MediaArchive,
 				Capability::MediaOwn,
+				Capability::LocalMessages,
+				Capability::BackgroundEffects,
+				Capability::MessageAlternatives,
+				Capability::ComposerStatus,
 			],
 			app_events: &[
 				AppEventKind::Ready,

@@ -46,6 +46,7 @@ struct Draft {
 #[derive(Default)]
 pub struct ForumUi {
 	forum: Option<Id>,
+	view_open: bool,
 	query: String,
 	sort: Sort,
 	layout: Layout,
@@ -93,7 +94,40 @@ enum Open {
 	Archived(Id),
 }
 
+/// Selects the initial client-side forum view without changing the server defaults.
+fn opening_view(ctx: &egui::Context, defaults: &model::forum::Tags) -> (Sort, Layout) {
+	use extensions::InterfaceTweak as T;
+	let on = |tweak| crate::interface_tweaks::on(ctx, tweak);
+	let sort = if on(T::ForumSortByActivity) {
+		Sort::Activity
+	} else if on(T::ForumSortByCreation) {
+		Sort::Created
+	} else {
+		defaults.sort
+	};
+	let layout = if on(T::ForumListView) {
+		Layout::List
+	} else if on(T::ForumGalleryView) {
+		Layout::Gallery
+	} else {
+		defaults.layout
+	};
+	(sort, layout)
+}
+
 impl ForumUi {
+	/// Closing the forum pane ends the current choice of sort and layout.
+	pub(super) fn leave(&mut self) {
+		self.view_open = false;
+	}
+
+	fn open_view(&mut self, ctx: &egui::Context, defaults: &model::forum::Tags, switched: bool) {
+		if switched || !self.view_open {
+			(self.sort, self.layout) = opening_view(ctx, defaults);
+			self.view_open = true;
+		}
+	}
+
 	pub fn show(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -110,16 +144,17 @@ impl ForumUi {
 			crate::shortcuts::ShortcutView<'_>,
 		),
 	) {
-		if self.forum != Some(forum) {
-			self.forum = Some(forum);
-			self.query.clear();
-			self.tags.clear();
-			// Each forum opens the way its moderators set it up; members may change it.
+		let switched = self.forum != Some(forum);
+		if switched || !self.view_open {
 			let defaults = state.forum_defaults(forum).cloned().unwrap_or_default();
-			self.sort = defaults.sort;
-			self.layout = defaults.layout;
-			self.match_all = defaults.match_all;
-			self.discard_draft(staged);
+			self.open_view(ui.ctx(), &defaults, switched);
+			if switched {
+				self.forum = Some(forum);
+				self.query.clear();
+				self.tags.clear();
+				self.match_all = defaults.match_all;
+				self.discard_draft(staged);
+			}
 		}
 		if let Some(draft) = &self.draft
 			&& draft.submitted
@@ -179,7 +214,9 @@ impl ForumUi {
 						let mut posts: Vec<&Channel> = state.forum_posts(forum);
 						let unlisted = posts.is_empty();
 						if self.sort == Sort::Created {
-							posts.sort_by_key(|post| std::cmp::Reverse(post.id));
+							posts.sort_by_key(|post| {
+								(!state.post_pinned(post.id), std::cmp::Reverse(post.id))
+							});
 						}
 						let active: Vec<_> =
 							posts.into_iter().filter(|post| matches(post)).collect();
@@ -344,6 +381,12 @@ impl ForumUi {
 									crate::i18n::translate("forum-toolbar-new-post"),
 									14.0,
 								)
+								.family(design::ink_family(
+									ui,
+									design::Weight::Medium,
+									colors.accent_text,
+									colors.accent,
+								))
 								.color(colors.accent_text),
 							)
 							.fill(colors.accent)
@@ -392,6 +435,7 @@ impl ForumUi {
 	#[cfg(feature = "demo")]
 	pub(crate) fn preview(&mut self, forum: Id, tags: &[Id], draft: Option<&str>) {
 		self.forum = Some(forum);
+		self.view_open = true;
 		self.tags = tags.to_vec();
 		if let Some(title) = draft {
 			self.start_draft(title.to_owned());
@@ -684,6 +728,7 @@ impl ForumUi {
 									&mut draft.title,
 									true,
 									title_selection,
+									None,
 								) {
 									*paste = Some(title_id());
 								}
@@ -696,12 +741,18 @@ impl ForumUi {
 								}
 								let body_selection =
 									crate::text_menu::selection_for_menu(ui.ctx(), body_id());
+								let char_limit =
+									MAX_CONTENT + model::message_options::PREFIX_ALLOWANCE;
+								crate::composer_text::paste_link_on_selection(
+									ui.ctx(),
+									body_id(),
+									&draft.body,
+									char_limit,
+								);
 								let mut body = ui.add(
 									egui::TextEdit::multiline(&mut draft.body)
 										.id(body_id())
-										.char_limit(
-											MAX_CONTENT + model::message_options::PREFIX_ALLOWANCE,
-										)
+										.char_limit(char_limit)
 										.frame(egui::Frame::NONE)
 										.hint_text(
 											RichText::new(crate::i18n::translate(
@@ -719,6 +770,7 @@ impl ForumUi {
 									&mut draft.body,
 									true,
 									body_selection,
+									None,
 								) {
 									*paste = Some(body_id());
 								}
@@ -784,6 +836,12 @@ impl ForumUi {
 												crate::i18n::translate("forum-composer-post"),
 												14.0,
 											)
+											.family(design::ink_family(
+												ui,
+												design::Weight::Medium,
+												colors.accent_text,
+												colors.accent,
+											))
 											.color(colors.accent_text),
 										)
 										.fill(colors.accent)
@@ -882,7 +940,15 @@ fn media_box(
 		badge.center(),
 		egui::Align2::CENTER_CENTER,
 		&count,
-		egui::FontId::new(12.0, design::semibold_family(ui.ctx())),
+		egui::FontId::new(
+			12.0,
+			design::ink_family(
+				ui,
+				design::Weight::Semibold,
+				colors.accent_text,
+				colors.accent,
+			),
+		),
 		colors.accent_text,
 	);
 	response.widget_info(|| {
@@ -1240,7 +1306,11 @@ fn post_tags(
 fn action_width(ui: &egui::Ui, label: &str, height: f32, icons: usize) -> f32 {
 	let text = ui
 		.painter()
-		.layout_no_wrap(label.to_owned(), tag_font(ui, height), egui::Color32::WHITE)
+		.layout_no_wrap(
+			label.to_owned(),
+			tag_font(ui, height, false),
+			egui::Color32::WHITE,
+		)
 		.size()
 		.x;
 	(height * 0.45).round() * 2.0 + text + icons as f32 * ((height * 0.5).round() + 6.0)
@@ -1307,7 +1377,7 @@ fn action_pill(
 		icons::paint(painter, icon, icon_rect(x), text);
 		x += icon_size + 6.0;
 	}
-	let galley = painter.layout_no_wrap(label, tag_font(ui, height), text);
+	let galley = painter.layout_no_wrap(label, tag_font(ui, height, false), text);
 	let width = galley.size().x;
 	painter.galley(
 		egui::pos2(x, rect.center().y - galley.size().y / 2.0),
@@ -1325,7 +1395,15 @@ fn count_badge(ui: &mut egui::Ui, count: usize) {
 	let colors = design::palette(ui);
 	let galley = ui.painter().layout_no_wrap(
 		count.to_string(),
-		egui::FontId::new(12.0, design::semibold_family(ui.ctx())),
+		egui::FontId::new(
+			12.0,
+			design::ink_family(
+				ui,
+				design::Weight::Semibold,
+				colors.accent_text,
+				colors.accent,
+			),
+		),
 		colors.accent_text,
 	);
 	let (rect, _) = ui.allocate_exact_size(
@@ -1340,11 +1418,21 @@ fn count_badge(ui: &mut egui::Ui, count: usize) {
 	);
 }
 
-fn tag_font(ui: &egui::Ui, height: f32) -> egui::FontId {
-	egui::FontId::new(
-		if height < TAG_HEIGHT { 12.0 } else { 14.0 },
-		design::semibold_family(ui.ctx()),
-	)
+/// The tag text at `height`; an accent-filled tag sets its ink against the theme, see
+/// `design::ink_family`.
+fn tag_font(ui: &egui::Ui, height: f32, on_accent: bool) -> egui::FontId {
+	let colors = design::palette(ui);
+	let family = if on_accent {
+		design::ink_family(
+			ui,
+			design::Weight::Semibold,
+			colors.accent_text,
+			colors.accent,
+		)
+	} else {
+		design::semibold_family(ui.ctx())
+	};
+	egui::FontId::new(if height < TAG_HEIGHT { 12.0 } else { 14.0 }, family)
 }
 
 /// Does this emoji have artwork to paint: a custom emoji, or a Unicode one in the atlas?
@@ -1372,7 +1460,11 @@ pub(crate) fn paint_emoji(
 pub(crate) fn pill_width(ui: &egui::Ui, tag: &Tag, height: f32) -> f32 {
 	let text = ui
 		.painter()
-		.layout_no_wrap(tag.name.clone(), tag_font(ui, height), egui::Color32::WHITE)
+		.layout_no_wrap(
+			tag.name.clone(),
+			tag_font(ui, height, false),
+			egui::Color32::WHITE,
+		)
 		.size()
 		.x;
 	let emoji = if has_emoji(ui.ctx(), tag.emoji_id, tag.emoji_name.as_deref()) {
@@ -1447,9 +1539,9 @@ pub(crate) fn tag_pill(
 		);
 		x += size + 6.0;
 	}
-	let galley = ui
-		.painter()
-		.layout_no_wrap(tag.name.clone(), tag_font(ui, height), text);
+	let galley =
+		ui.painter()
+			.layout_no_wrap(tag.name.clone(), tag_font(ui, height, selected), text);
 	ui.painter().galley(
 		egui::pos2(x, rect.center().y - galley.size().y / 2.0),
 		galley,
@@ -2139,6 +2231,87 @@ fn ago(id: Id, now: time::OffsetDateTime) -> String {
 mod tests {
 	use super::*;
 
+	#[test]
+	fn plugin_forum_defaults_override_each_server_axis_independently() {
+		use extensions::InterfaceTweak as T;
+		let ctx = egui::Context::default();
+		let server = model::forum::Tags {
+			sort: Sort::Created,
+			layout: Layout::Gallery,
+			..Default::default()
+		};
+		let open = |tweaks: &[T], defaults: &model::forum::Tags| {
+			crate::interface_tweaks::publish(
+				&ctx,
+				&std::sync::Arc::new(tweaks.iter().copied().collect()),
+			);
+			opening_view(&ctx, defaults)
+		};
+		assert_eq!(open(&[], &server), (Sort::Created, Layout::Gallery));
+		assert_eq!(
+			open(&[T::ForumListView], &server),
+			(Sort::Created, Layout::List)
+		);
+		assert_eq!(
+			open(&[T::ForumSortByActivity], &server),
+			(Sort::Activity, Layout::Gallery)
+		);
+		assert_eq!(open(T::ALL, &server), (Sort::Activity, Layout::List));
+		let list = model::forum::Tags {
+			sort: Sort::Activity,
+			layout: Layout::List,
+			..Default::default()
+		};
+		assert_eq!(
+			open(&[T::ForumGalleryView, T::ForumSortByCreation], &list),
+			(Sort::Created, Layout::Gallery)
+		);
+	}
+
+	#[test]
+	fn reopening_the_same_forum_reapplies_defaults_without_resetting_while_open() {
+		use extensions::InterfaceTweak as T;
+		let ctx = egui::Context::default();
+		crate::interface_tweaks::publish(&ctx, &std::sync::Arc::new([T::ForumListView].into()));
+		let defaults = model::forum::Tags {
+			layout: Layout::Gallery,
+			..Default::default()
+		};
+		let mut forum = ForumUi::default();
+		forum.open_view(&ctx, &defaults, true);
+		assert_eq!(forum.layout, Layout::List);
+		forum.layout = Layout::Gallery;
+		forum.open_view(&ctx, &defaults, false);
+		assert_eq!(forum.layout, Layout::Gallery);
+		forum.leave();
+		forum.open_view(&ctx, &defaults, false);
+		assert_eq!(forum.layout, Layout::List);
+	}
+
+	#[test]
+	fn home_ends_the_forum_view_session() {
+		let ctx = egui::Context::default();
+		let mut state = test_support::demo_state();
+		state.selected = None;
+		let mut view = crate::MessagingUi::default();
+		view.forum.forum = Some(Id(20));
+		view.forum.view_open = true;
+		view.forum.layout = Layout::Gallery;
+		ctx.run_ui(Default::default(), |ui| {
+			let _ = view.show(ui, &mut state);
+		})
+		.drop_without_applying_deltas();
+		assert!(
+			!view.forum.view_open,
+			"Home ends the previous forum session"
+		);
+		assert_eq!(
+			view.forum.forum,
+			Some(Id(20)),
+			"keep the forum's draft scope"
+		);
+	}
+
 	/// Nothing is staged in these fixtures; the tray lives in the messaging view.
 	#[derive(Default)]
 	struct Scratch {
@@ -2486,6 +2659,7 @@ mod tests {
 					}],
 					more: false,
 					previews: Vec::new(),
+					pinned: Vec::new(),
 				}),
 			);
 			forum.query.clear();

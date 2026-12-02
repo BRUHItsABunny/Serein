@@ -872,7 +872,7 @@ pub fn voice_demo_state() -> State {
 	state.voice.roster[2].participant.streaming = true;
 	state.voice.active = Some(Call {
 		camera: false,
-		watching: None,
+		watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 		channel: Id(25),
 		guild: Some(Id(10)),
 		request: 0,
@@ -916,7 +916,7 @@ pub fn call_demo_state() -> State {
 	};
 	state.voice.active = Some(Call {
 		camera: false,
-		watching: None,
+		watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 		channel: Id(22),
 		guild: None,
 		request: 0,
@@ -1165,6 +1165,36 @@ pub fn seed_demo_folder_mosaic(state: &mut State) {
 		],
 		version: 0,
 	});
+}
+
+/// An offline webhook-style embed with a wrapped title and formatted description.
+pub fn embed_spacing_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(601, Id(20));
+	post.author.name = "Build bot (synthetic)".into();
+	post.content.clear();
+	post.embeds = vec![Embed {
+		kind: "rich".into(),
+		author: Some(EmbedAuthor {
+			name: "Release automation".into(),
+			..Default::default()
+		}),
+		title: Some(
+			"Pull request opened: make release notes easier to scan in the native desktop preview"
+				.into(),
+		),
+		url: Some("https://example.com/synthetic-pull-request".into()),
+		description: Some(
+			"# Summary\n\nThe offline preview now groups changes by area and keeps the most important details easy to scan.\n\n- The release checklist includes a **desktop preview** for checking the layout at different window widths."
+				.into(),
+		),
+		color: Some(0x68ada4),
+		..Default::default()
+	}];
+	state.timeline.insert(post, false, false).unwrap();
+	state
 }
 
 /// Additional native chat scenario: fixed dates, grouped authors and unread events.
@@ -1464,6 +1494,89 @@ pub fn video_demo_state() -> State {
 			..Default::default()
 		},
 	}];
+	state.timeline.insert(message, false, false).unwrap();
+	state.revision += 1;
+	state
+}
+
+/// Offline playable link embeds: a SoundCloud-shaped `video` card whose video is the hosted
+/// player page and whose thumbnail is the square track artwork, and an `audio` card for a
+/// plain link to an audio file. Nothing in them is real: the demo player substitutes a
+/// bundled clip when a card is played.
+pub fn soundcloud_demo_state() -> State {
+	let mut state = chat_demo_state();
+	state.timeline.clear();
+	let mut message = message(603, Id(20));
+	message.content = "https://soundcloud.com/synthetic-artist/synthetic-track".into();
+	message.attachments.clear();
+	message.embeds = vec![Embed {
+		kind: "video".into(),
+		title: Some("Synthetic track (prod synthetic)".into()),
+		description: Some(
+			"@synthetic @example\n\nfirst line of a synthetic caption\nsecond line of a synthetic caption\nthird line that keeps the card's text short\nfourth line before the service truncates it\nfifth line of the synthetic caption\nsixth line of the synthetic ca"
+				.into(),
+		),
+		url: Some("https://soundcloud.com/synthetic-artist/synthetic-track".into()),
+		author: Some(EmbedAuthor {
+			name: "synthetic-artist".into(),
+			url: Some("https://soundcloud.com/synthetic-artist".into()),
+			..Default::default()
+		}),
+		provider: Some(EmbedAuthor {
+			name: "SoundCloud".into(),
+			url: Some("https://soundcloud.com/".into()),
+			..Default::default()
+		}),
+		thumbnail: Some(EmbedMedia {
+			url: Some("https://cdn.example.com/synthetic/artwork-t500x500.jpg".into()),
+			proxy_url: Some(
+				"https://images-ext-1.discordapp.net/external/syntheticartworkhash/https/cdn.example.com/synthetic/artwork-t500x500.jpg".into(),
+			),
+			width: 500,
+			height: 500,
+			..Default::default()
+		}),
+		video: Some(EmbedMedia {
+			url: Some(
+				"https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2Fsoundcloud%253Atracks%253A1000000001&auto_play=false&show_artwork=true&visual=true&origin=twitter".into(),
+			),
+			width: 435,
+			height: 400,
+			..Default::default()
+		}),
+		..Default::default()
+	}];
+	let mut link = crate::message(604, Id(20));
+	link.content = "https://cdn.example.com/synthetic/synthetic-mix.mp3".into();
+	link.attachments.clear();
+	link.embeds = vec![Embed {
+		kind: "audio".into(),
+		title: Some("Synthetic mix".into()),
+		description: Some("A synthetic audio file served over a plain link.".into()),
+		url: Some("https://cdn.example.com/synthetic/synthetic-mix.mp3".into()),
+		provider: Some(EmbedAuthor {
+			name: "cdn.example.com".into(),
+			..Default::default()
+		}),
+		thumbnail: Some(EmbedMedia {
+			url: Some("https://cdn.example.com/synthetic/mix-cover.jpg".into()),
+			proxy_url: Some(
+				"https://images-ext-1.discordapp.net/external/syntheticmixhash/https/cdn.example.com/synthetic/mix-cover.jpg".into(),
+			),
+			width: 640,
+			height: 640,
+			..Default::default()
+		}),
+		audio: Some(EmbedMedia {
+			url: Some("https://cdn.example.com/synthetic/synthetic-mix.mp3".into()),
+			proxy_url: Some(
+				"https://media.discordapp.net/external/syntheticmixhash/https/cdn.example.com/synthetic/synthetic-mix.mp3".into(),
+			),
+			..Default::default()
+		}),
+		..Default::default()
+	}];
+	state.timeline.insert(link, false, false).unwrap();
 	state.timeline.insert(message, false, false).unwrap();
 	state.revision += 1;
 	state
