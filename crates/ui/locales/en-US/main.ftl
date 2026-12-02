@@ -57,6 +57,7 @@ general-custom-title-bar = Custom title bar
 general-custom-title-bar-description = Replace the system title bar with Serein's own GTK 4 style header bar.
 general-hide-title-bar = Hide Serein title bar
 general-hide-title-bar-description = Use the system title bar and window buttons instead.
+general-hide-title-bar-driver-required = Required on Windows with Intel OpenGL so the window contents align with its frame.
 general-keep-menu-bar = Keep Serein in the menu bar
 general-keep-system-tray = Keep Serein in the system tray
 general-menu-bar-description = Closing the window keeps Serein in the menu bar. Quit from its menu to exit.
@@ -95,6 +96,10 @@ your-account = Your account
 reconnecting = Reconnecting…
 hide-chat = Hide chat
 show-chat = Show chat
+settings-text-sizes = Text size
+settings-text-size-chat = Chat messages
+settings-text-size-channels = Channel list
+settings-text-size-members = Member list
 search-conversation = Search this conversation
 show-member-list = Show member list
 pinned-messages = Pinned messages
@@ -926,6 +931,8 @@ emoji-picker-search-emoji = Find the perfect emoji
 # Context: popup
 emoji-picker-search-emoji-label = Search emoji by name
 # Context: popup
+emoji-picker-search-favorites = Search Favorites
+emoji-picker-search-favorites-label = Search favorite GIFs
 emoji-picker-search-gifs-label = Search GIFs on KLIPY
 # Context: popup
 emoji-picker-search-klipy = Search KLIPY
@@ -963,6 +970,12 @@ extensions-ui-card-body-enabled = Enabled
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Finish removing this extension and its local data.
 # Context: card_body
 extensions-ui-card-body-open-tool = Open tool
+# Context: card_body
+extensions-ui-card-body-ungrouped = Show entries ungrouped
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Place this plugin's entries directly in menus, the message toolbar and the composer bar instead of under its name in Extensions or Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Plugin composer buttons on the left
 # Context: card_body
 extensions-ui-card-body-plugin = Plugin
 # Context: card_body
@@ -1718,6 +1731,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Custom bindings
 # Context: row
 keybinds-row-global = GLOBAL
+keybinds-side-modifier-needs-global = Turn on Enable global keybinds to use this key.
 # Context: row
 keybinds-row-reset = Reset
 # Context: show_voice
@@ -2234,8 +2248,6 @@ profile-edit-show-you-have-unsaved-changes = You have unsaved changes.
 profiles-activity-card-activity-options = Activity options
 # Context: activity_card
 profiles-activity-card-copy-activity = Copy activity
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Listening to Spotify
 # Context: activity_row
 profiles-activity-row-show = Show
 # Context: activity_verb
@@ -2376,11 +2388,11 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages = Hide blocked users' messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-blocked-messages-description = Hide blocked authors from visible chat rows on this device. Messages stay on Discord, and unread/read state does not change.
+reading-chat-reading-settings-hide-blocked-messages-description = Blocked users' messages fold into a "Blocked Messages" row by default. Turn this on to remove those rows entirely on this device. Messages stay on Discord, and unread/read state does not change.
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-ignored-messages = Also hide ignored users' messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-ignored-messages-description = Include ignored authors in the local filter. Unknown relationship state never hides a message.
+reading-chat-reading-settings-hide-ignored-messages-description = Remove ignored users' messages entirely too, instead of folding them into an "Ignored Messages" row. Unknown relationship state never hides or folds a message.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Links
 # Context: chat_reading_settings
@@ -3228,6 +3240,7 @@ server-menu-header-reconnect-to-manage-this-server = Reconnect to manage this se
 server-menu-header-server-menu = Server menu
 # Context: leave_item
 server-menu-leave-item-leave-server = Leave server
+server-menu-copy-id-item-copy-server-id = Copy Server ID
 # Context: read_item
 server-menu-read-item-mark-as-read = Mark As Read
 # Context: all_read_item
@@ -3307,6 +3320,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = D
     @everyone · applies to all server members
 # Context: list
 server-roles-list-delete-role = Delete Role
+server-roles-list-copy-role-id = Copy Role ID
 # Context: list
 server-roles-list-edit-role = Edit role
 # Context: list
@@ -4536,6 +4550,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Push to talk
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Confirm before switching calls
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Ask before leaving your current call to join another.
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Reduce speaker audio picked up by your microphone.
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = Removes keyboard, fan and room noise from your microphone.
@@ -4673,6 +4691,16 @@ server-notifications-unknown = Some settings are unavailable. Saving changes onl
 server-notifications-offline = Reconnect to change notification settings.
 server-notifications-save = Save changes
 server-notifications-saving = Saving…
+server-privacy-title = Privacy Settings
+server-privacy-dms = Direct Messages
+server-privacy-dms-detail = Allow DMs from other members in this server
+server-privacy-requests = Message requests
+server-privacy-requests-detail = Filter messages from server members you may not know.
+server-privacy-activity = Share my activity
+server-privacy-activity-detail = Share activity information from games and connected apps I use, including when and how I engage.
+server-privacy-joining = Activity joining
+server-privacy-joining-detail = Allow users to join your activity in this server.
+server-privacy-done = Done
 
 search-page-label = Page
 search-page-previous = Previous page
@@ -5107,6 +5135,15 @@ text-menu-cut = Cut
 text-menu-copy = Copy
 text-menu-paste = Paste
 text-menu-select-all = Select All
+# Context: text_menu
+spelling-no-suggestions = No Spelling Suggestions
+# Context: text_menu
+spelling-add-to-dictionary = Add to Dictionary
+# Context: text_menu
+spelling-check-spelling = Spellcheck
+# Context: text_menu
+spelling-languages = Languages
+spelling-unavailable = Unavailable (uncheck and recheck to retry)
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } attached file
@@ -5360,3 +5397,28 @@ group-add-title = Add Friends to DM
 group-add-subtitle = Choose a friend to add to this group.
 group-add-full = This group has reached the 10-person limit.
 group-add-confirm = Add Friend
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } Blocked Message
+       *[other] { $count } Blocked Messages
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } Ignored Message
+       *[other] { $count } Ignored Messages
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Show message
+       *[other] Show messages
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Hide message
+       *[other] Hide messages
+    }

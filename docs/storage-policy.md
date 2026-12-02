@@ -18,6 +18,29 @@ after solving a captcha in Serein; the cause is unverified. Yapfast and SakuraCo
 - Lifetime: the file is device state, not a credential, and survives logout like a browser's
   device cookies. Deleting it makes the next launch a new device. The account token is never written to it.
 
+## Composer spell checking (November 10, 2026)
+
+`spelling.json` in the application data directory stores the switch, the chosen dictionary
+codes, the codes the user unchecked and the personal dictionary: at most 10,000 words of
+64 bytes each, and a 1 MiB file. Larger or malformed files are ignored, and invalid codes are
+dropped on read. Writes go through a `.partial` file and a rename.
+
+Downloaded dictionaries are cached as `dictionaries/<code>.aff` and `.dic` in the same
+directory, at most 16 MiB per file and 64 MiB for the whole directory (at most 256 entries
+are examined). After each download the least recently used pairs (by the `.dic` file's
+modification time, refreshed when a cached pair is loaded) and leftover `.partial` files are
+deleted until the cache fits; the pair just downloaded is kept. Only codes from the fixed
+table are downloaded, from LibreOffice/dictionaries at a pinned commit, without redirects.
+System Hunspell dictionaries are read in place and never copied. Loaded dictionaries stay in
+memory while their language is checked: the chosen languages plus at most 2 detected in
+written text that the user did not choose; beyond that the least recently written detected
+dictionary is released in the UI and in the background worker and loaded again when its
+language is written again. Unchecking a language releases it in both places. While spell
+checking is turned off no dictionary is loaded, downloaded or kept; turning it on loads the
+chosen ones again.
+The UI caches one list of misspelled ranges for the current draft. Draft text is never
+written to the spelling files or sent anywhere.
+
 ## Logical RTL message layout (November 9, 2026)
 
 Arabic, Hebrew and mixed-direction message layout admits at most 8 KiB of visible
@@ -641,10 +664,12 @@ failed restore. Queue, payload and database bounds are unchanged.
 
 Community extensions (September 12): packages and grants are stored under the
 application data directory's `extensions` subtree. Plugin data/grants are
-account-isolated; declarative themes are device preferences. Up to eight installed
-themes remain available in Colour preset; switching only changes the bounded
-64-byte active theme identifier and retains the packages. Installation,
-validation, invocation storage and removal run on a bounded background worker.
+account-isolated; declarative themes are device preferences. Each installation scope budgets
+128 MiB for serialized package records. An existing over-budget scope can still receive
+non-growing replacements. Directory enumeration is bounded to 1,024 entries per scope.
+Installed themes remain available in Colour preset; switching changes only the bounded
+64-byte active theme identifier and retains the packages. Installation, validation,
+invocation storage and removal run on a bounded background worker.
 Disabling removes Serein's package and, when the user chooses, the plugin's data;
 failed cleanup is reported and retried. Logout removes the account's plugin packages
 and grants; plugin data is kept (see "Plugin data lifecycle" below). Imported
@@ -749,8 +774,8 @@ sampling pauses while it applies, and the user's own size, position and maximize
 memory from when the first plugin size took over, return once no plugin asks.
 Notification opt-in, hidden-channel visibility, primary RGB color, audio devices (up to 1,024 bytes each),
 input profile/custom processing, push-to-talk, gain, keyboard and mouse-button bindings (including up to 32
-extra custom bindings) and the global-keybind
-switch (enabled by default) are saved in the device-wide `app_preferences`
+extra custom bindings), the global-keybind switch (enabled by default) and the confirm-before-switching-calls
+switch (enabled by default, including older saved preferences) are saved in the device-wide `app_preferences`
 SQLite singleton (16 KiB maximum), using the existing background worker. The GPU preference
 and graphics API are fixed enum values in this same device-local record. Unknown API
 keys from newer builds fall back to Automatic without rejecting the other settings. The Linux
@@ -887,6 +912,7 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | SQLite working files | DELETE journal mode, in-memory temporary tables, 2 MiB page cache; transaction journal may temporarily add disk usage | SQLite transaction completion; normal SQLite crash recovery |
 | Voice credentials, DAVE identities/keys and PCM/Opus audio | Session memory only; one call, bounded media queues; no recording or audio cache | Hangup, failure, logout and application teardown; no forensic-erasure claim |
 | Audio devices, input profile/custom processing, push-to-talk and gain | Device-wide `app_preferences` SQLite singleton, bounded to 16 KiB; device names ≤1,024 bytes each | Retained across restart/logout; demo changes remain in memory |
+| Confirm before switching calls | Boolean `confirm_call_switch` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off joins another call without the "Switch calls?" prompt; demo changes remain in memory |
 | Automatic emoticon conversion | Boolean in the existing device-wide `app_preferences` singleton; defaults off, including older saved preferences | Retained across restart/logout; converts standalone emoticons on message send/edit; demo changes remain in memory |
 | Preload on hover | Boolean in the existing device-wide `app_preferences` singleton; defaults off (the official client sends no such requests); a value already saved is kept, and preferences saved before the setting existed read as off | Retained across restart/logout; off stops conversation, profile and GIF picker preloads; demo never preloads conversations or profiles |
 | Collapsed message requests | Boolean in the existing device-wide `app_preferences` singleton; defaults open, including older saved preferences | Retained across restart/logout; only the home list section folds, pending requests remain accessible from its header |
@@ -1076,7 +1102,12 @@ reset releases the cache. No catalog strings or image pixels are duplicated.
 
 
 Channel obfuscation and accepted READY removals delete the inaccessible conversations' cached
-history only; readable-to-unsupported channel changes count as removal. Cache
+history only; readable-to-unsupported channel changes count as removal.
+A gateway resync after READY is not a removal: it used to wipe the account's cached history on every
+reconnect, sleep/wake or network blip, while the replacement READY snapshot already re-derives what
+stays readable and cached history still hydrates only behind current navigation and permission
+decisions. Revocations that arrive as permission or unavailability events still queue the
+account-wide clear. Cache
 hydration requires the current request, a pending empty loading view, a loaded text channel and
 matching message channel IDs. Late disk/HTTP responses cannot refill a revoked view. Drafts remain
 available for recovery. This does not erase explicit downloaded files or promise deletion of
@@ -1502,7 +1533,9 @@ not blanket session-bus access. No Discord identifiers, presence or secrets ente
 
 Close keeps the process running only with an available tray. X11 supports hiding;
 native Wayland receives a compositor-controlled minimize request and is not falsely
-marked hidden. Show and Quit restore first; Quit defers to a UI pass so existing
+marked hidden. niri and Sway (detected by `NIRI_SOCKET`/`SWAYSOCK`) ignore that request,
+so Close there follows the ordinary exit checks and the custom title bar omits Minimize.
+Show and Quit restore first; Quit defers to a UI pass so existing
 unsaved-work and cleanup checks can run. Cancelling Quit restores close-to-tray behavior.
 
 While local game sharing is enabled, one cancellable account-settings operation reads

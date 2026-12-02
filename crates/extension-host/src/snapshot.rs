@@ -702,6 +702,10 @@ pub fn snapshot(
 				server_muted: row.shown.server_muted,
 				server_deafened: row.shown.server_deafened,
 				speaking: row.speaking,
+				avatar: row
+					.avatar
+					.filter(|hash| hash.len() <= 128 && model::valid_avatar_hash(hash))
+					.map(str::to_owned),
 			};
 			push(&mut roster, entry, &mut budget, MAX_VOICE_ROSTER)
 		});
@@ -1295,6 +1299,8 @@ pub struct RosterRow<'a> {
 	pub entry: &'a client_core::voice::RosterEntry,
 	/// Display name when the member is loaded.
 	pub name: Option<&'a str>,
+	/// Avatar hash of the resolved user, when the member is loaded and has one.
+	pub avatar: Option<&'a str>,
 	pub shown: client_core::voice::Participant,
 	pub speaking: bool,
 }
@@ -1379,6 +1385,7 @@ impl ChangeKey {
 						row.shown.server_muted,
 						row.shown.server_deafened,
 						row.speaking,
+						row.avatar,
 					)
 						.hash(&mut roster);
 					rows += 1;
