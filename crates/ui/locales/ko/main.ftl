@@ -96,6 +96,8 @@ your-account = 내 계정
 reconnecting = 다시 연결 중…
 hide-chat = 채팅 숨기기
 show-chat = 채팅 표시
+guild-folders-mentions-above = 위쪽의 읽지 않은 멘션으로 이동
+guild-folders-mentions-below = 아래쪽의 읽지 않은 멘션으로 이동
 settings-text-sizes = 글자 크기
 settings-text-size-chat = 채팅 메시지
 settings-text-size-channels = 채널 목록
@@ -991,8 +993,6 @@ extensions-ui-composer-menu-tools = 도구
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = 계속하려면 나열된 모든 권한을 허용하세요.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = 이 확장 기능에 허용할 권한
-# Context: consent_modal
 extensions-ui-consent-modal-by = 제작자
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = 취소
@@ -1021,15 +1021,6 @@ extensions-ui-consent-modal-view-source = 소스 보기
 extensions-ui-preview-image-preview = 미리보기
 # Context: preview_image
 extensions-ui-preview-image-view-preview = 미리보기 보기
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = 미리보기 닫기
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = 제작자 미리보기
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = 삭제된 메시지 표시 예시
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = 그림을 선택하면 이미지 첨부 파일로 전송됩니다.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = 사용할 수 없는 이모지와 스티커는 이미지 첨부 파일로 전송됩니다.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = 아직 확장 기능이 없습니다
 # Context: settings
@@ -1070,8 +1061,6 @@ extensions-ui-theme-preview-bar-theme-preview = 테마 미리보기
 extensions-ui-toolbar-checking-for-packages-and-updates = 패키지 및 업데이트 확인 중
 # Context: toolbar
 extensions-ui-toolbar-clear-search = 검색 지우기
-# Context: toolbar
-extensions-ui-toolbar-dismiss = 닫기
 # Context: toolbar
 extensions-ui-toolbar-import-theme = 테마 가져오기…
 # Context: toolbar
@@ -2129,6 +2118,30 @@ profile-edit-show-saved-in-preview = 미리보기에 저장됨
 profile-edit-show-saving-profile = 프로필 저장 중…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = 저장하지 않은 변경 사항이 있습니다.
+# Context: server_profile
+profile-edit-scope-main = 기본 프로필
+profile-edit-scope-server = 서버별 프로필
+profile-edit-server-choose-server = 서버 선택
+profile-edit-server-no-servers = 아직 서버가 없습니다
+profile-edit-server-no-servers-detail = 서버별 프로필을 꾸미려면 서버에 참가하세요.
+profile-edit-server-nickname = 서버 별명
+profile-edit-server-nickname-hint = 비워 두면 표시 이름을 사용합니다.
+profile-edit-server-nickname-no-permission = 이 서버에서 별명을 변경할 권한이 없습니다.
+profile-edit-server-picture = 서버 아바타
+profile-edit-server-picture-remove-hint = 저장하면 서버 아바타가 기본 프로필 사진으로 돌아갑니다.
+profile-edit-server-pronouns-hint = 비워 두면 기본 프로필 대명사를 사용합니다.
+profile-edit-server-about-me-hint = 비워 두면 기본 내 소개를 사용합니다.
+profile-edit-server-nitro-hint = 서버별 아바타, 대명사 및 내 소개는 Discord에서 Nitro가 필요할 수 있습니다.
+profile-edit-server-loading = 서버 프로필 불러오는 중…
+profile-edit-server-reload = 서버 프로필 새로고침
+profile-edit-server-saving = 서버 프로필 저장 중…
+profile-edit-server-saved = 서버 프로필 저장됨
+profile-edit-server-reconnect = 서버 프로필을 저장하려면 다시 연결하세요.
+profile-edit-server-invalid = 글자 수 제한을 확인하고 제어 문자를 제거하세요. 별명은 공백만으로 구성할 수 없습니다.
+profile-edit-server-discard-title = 저장하지 않은 서버 프로필 변경 사항을 버릴까요?
+profile-edit-server-discard-detail = 서버를 전환하면 현재 서버의 저장하지 않은 편집 내용이 사라집니다.
+profile-edit-server-discard-confirm = 버리고 전환
+profile-edit-server-discard-cancel = 계속 편집
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2174,6 +2187,8 @@ profiles-more-menu-copy-webhook-id = 웹후크 ID 복사
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = 친구 별명 편집
 # Context: more_menu
+profiles-more-menu-edit-main-profile = 기본 프로필 편집
+# Context: more_menu
 profiles-more-menu-mute = 알림 끄기
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = 다시 켤 때까지 이 다이렉트 메시지의 알림을 끕니다.
@@ -2200,6 +2215,8 @@ profiles-show-about-me = 내 소개
 profiles-show-copy-webhook-id = 웹후크 ID 복사
 # Context: show
 profiles-show-edit-profile = 프로필 편집
+# Context: show
+profiles-show-edit-server-profile = 서버 프로필 편집
 # Context: show
 profiles-show-loading-profile = 프로필 불러오는 중…
 # Context: show
@@ -5258,8 +5275,6 @@ extensions-ui-data-quota = 데이터베이스 크기 제한
 extensions-ui-data-kept-title = 보관된 플러그인 데이터
 extensions-ui-data-kept-hint = 더 이상 설치되어 있지 않은 플러그인의 데이터입니다. 같은 플러그인을 다시 설치하면 복원됩니다.
 # Context: extensions_ui
-extensions-ui-details-modal-enable-to-use-tools = 이 확장의 설정과 도구를 사용하려면 활성화하세요.
-# Context: extensions_ui
 extensions-ui-details-modal-license = 라이선스
 # Context: extensions_ui
 extensions-ui-details-modal-no-capabilities = 요청한 권한이 없습니다.
@@ -5276,9 +5291,59 @@ extensions-ui-details-modal-retry-cleanup = 정리 다시 시도
 # Context: extensions_ui
 extensions-ui-details-modal-review-enable = 검토 후 활성화
 # Context: extensions_ui
-extensions-ui-details-modal-settings-and-tools = 설정 및 도구
-# Context: extensions_ui
 extensions-ui-details-modal-version = 버전
+# Context: plugin catalog
+extensions-ui-section-available = 사용 가능
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = 이모지 마크업 복사
+# Context: reverse_image_search tweak
+attachments-search-image-with = 이미지 검색
+# Context: plugin settings
+extensions-ui-settings-title = { $name } 설정
+# Context: plugin settings
+extensions-ui-settings-open = 설정
+# Context: plugin settings
+extensions-ui-settings-loading = 설정을 불러오는 중…
+# Context: plugin settings
+extensions-ui-settings-failed = 이 설정을 불러올 수 없습니다.
+# Context: plugin settings
+extensions-ui-settings-retry = 다시 시도
+# Context: plugin settings
+extensions-ui-settings-placement = 배치
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = { $total }개 중 { $granted }개 허용됨
+# Context: plugin catalog
+extensions-ui-status-disabled = 사용 안 함
+# Context: plugin catalog
+extensions-ui-details-modal-information = 정보
+# Context: plugin catalog
+extensions-ui-details-modal-size = 다운로드 크기
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = 소스 코드
+# Context: plugin catalog
+extensions-ui-tag-appearance = 모양
+# Context: plugin catalog
+extensions-ui-tag-voice = 음성
+# Context: plugin catalog
+extensions-ui-tag-messages = 메시지
+# Context: plugin catalog
+extensions-ui-tag-composer = 작성창
+# Context: plugin catalog
+extensions-ui-tag-servers = 서버
+# Context: plugin catalog
+extensions-ui-tag-friends = 친구
+# Context: plugin catalog
+extensions-ui-tag-notifications = 알림
+# Context: plugin catalog
+extensions-ui-tag-activity = 활동
+# Context: plugin catalog
+extensions-ui-tag-network = 네트워크
+# Context: plugin catalog
+extensions-ui-tag-menus = 메뉴
+# Context: plugin catalog
+extensions-ui-tag-utility = 유틸리티
 
 # Context: reading_chat
 reading-chat-reading-settings-hide-blocked-messages = 차단한 사용자의 메시지 숨기기

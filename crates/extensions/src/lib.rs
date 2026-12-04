@@ -282,6 +282,17 @@ pub enum InterfaceTweak {
 	/// Primary-clicking the composer attachment button chooses files; right-click and keyboard
 	/// activation open its menu.
 	DirectUploadButton,
+	/// Links in messages you send lose known tracking parameters (such as `utm_*`, `fbclid`
+	/// or `si`) just before sending; the rest of the text is unchanged.
+	CleanOutgoingLinks,
+	/// Files you attach are renamed to a random name that keeps the extension.
+	AnonymousUploadNames,
+	/// Emoji picker cells and reaction chips gain a context-menu entry that copies the emoji
+	/// as message markup, such as `<:name:id>` for a custom emoji.
+	CopyEmojiMarkup,
+	/// Image context menus gain "Search image with" entries that open a reverse image search
+	/// for the image's public link in the browser.
+	ReverseImageSearch,
 }
 
 impl InterfaceTweak {
@@ -306,6 +317,10 @@ impl InterfaceTweak {
 		Self::UserMentionRoleColors,
 		Self::GifFavoritesFirst,
 		Self::DirectUploadButton,
+		Self::CleanOutgoingLinks,
+		Self::AnonymousUploadNames,
+		Self::CopyEmojiMarkup,
+		Self::ReverseImageSearch,
 	];
 }
 
@@ -1213,16 +1228,26 @@ pub fn valid_id(value: &str) -> bool {
 		&& !matches!(
 			value,
 			"con"
-				| "prn" | "aux"
-				| "nul" | "com1"
-				| "com2" | "com3"
-				| "com4" | "com5"
-				| "com6" | "com7"
-				| "com8" | "com9"
-				| "lpt1" | "lpt2"
-				| "lpt3" | "lpt4"
-				| "lpt5" | "lpt6"
-				| "lpt7" | "lpt8"
+				| "prn"
+				| "aux"
+				| "nul"
+				| "com1"
+				| "com2"
+				| "com3"
+				| "com4"
+				| "com5"
+				| "com6"
+				| "com7"
+				| "com8"
+				| "com9"
+				| "lpt1"
+				| "lpt2"
+				| "lpt3"
+				| "lpt4"
+				| "lpt5"
+				| "lpt6"
+				| "lpt7"
+				| "lpt8"
 				| "lpt9"
 		)
 }
@@ -1240,15 +1265,16 @@ pub fn valid_https_url(value: &str) -> bool {
 				.next()
 				.unwrap_or_default()
 				.contains('@')
-		}) && url::Url::parse(value).is_ok_and(|url| {
-		url.scheme() == "https"
+		})
+		&& url::Url::parse(value).is_ok_and(|url| {
+			url.scheme() == "https"
 				&& url.host_str().is_some()
 				&& url.username().is_empty()
 				&& url.password().is_none()
 				// `url` reports the default HTTPS port as `None`, so this also rejects
 				// every explicit port except the implicit or explicit 443.
 				&& url.port().is_none()
-	})
+		})
 }
 
 impl Manifest {
@@ -1361,7 +1387,8 @@ impl Manifest {
 				.actions
 				.iter()
 				.filter(|action| action.surface == surface)
-				.count() > 1
+				.count()
+				> 1
 			{
 				return Err(Error::Invalid);
 			}
@@ -1376,19 +1403,23 @@ impl Manifest {
 				|| action.label.chars().any(char::is_control)
 				|| action.icon.as_deref().is_some_and(|svg| {
 					svg.len() > MAX_ACTION_ICON_BYTES || !svg.trim_start().starts_with("<svg")
-				}) || action
-				.placement
-				.is_some_and(|placement| !placement.fits(action.surface))
+				})
+				|| action
+					.placement
+					.is_some_and(|placement| !placement.fits(action.surface))
 				|| action.menu.as_deref().is_some_and(|menu| {
 					menu.is_empty()
-						|| menu.len() > 64 || menu.chars().any(char::is_control)
+						|| menu.len() > 64
+						|| menu.chars().any(char::is_control)
 						|| !(action.surface == Surface::Message || action.surface.is_context_menu())
-				}) || (action.toggle && action.surface != Surface::Composer)
+				})
+				|| (action.toggle && action.surface != Surface::Composer)
 				|| action.icon_on.as_deref().is_some_and(|svg| {
 					!action.toggle
 						|| svg.len() > MAX_ACTION_ICON_BYTES
 						|| !svg.trim_start().starts_with("<svg")
-				}) || (action.needs_draft && action.surface != Surface::Composer)
+				})
+				|| (action.needs_draft && action.surface != Surface::Composer)
 			{
 				return Err(Error::Invalid);
 			}
@@ -1821,7 +1852,8 @@ impl Invocation {
 				&& !matches!(
 					action.surface,
 					Surface::Composer | Surface::Send | Surface::Draft
-				) || self.tick_ms.is_some() && action.surface != Surface::Tick
+				)
+			|| self.tick_ms.is_some() && action.surface != Surface::Tick
 			|| self.tick_ms.is_none() && action.surface == Surface::Tick
 		{
 			return Err(Error::Capability);
@@ -1971,7 +2003,8 @@ impl Output {
 				|| !matches!(
 					surface,
 					Surface::Activation
-						| Surface::Panel | Surface::MessageEvent
+						| Surface::Panel
+						| Surface::MessageEvent
 						| Surface::AppEvent
 				) {
 				return Err(Error::Capability);
@@ -2079,7 +2112,8 @@ impl Output {
 				|| matches!(
 					surface,
 					Surface::Media | Surface::Send | Surface::Annotate | Surface::Notification
-				) || input.page_request.is_some()
+				)
+				|| input.page_request.is_some()
 			{
 				return Err(Error::Capability);
 			}
@@ -2097,7 +2131,8 @@ impl Output {
 				|| matches!(
 					surface,
 					Surface::Send | Surface::Annotate | Surface::Notification
-				) || input.page_request.is_some()
+				)
+				|| input.page_request.is_some()
 			{
 				return Err(Error::Capability);
 			}
@@ -2334,7 +2369,8 @@ fn validate_elements(
 					|| !options.contains(value)
 					|| options.iter().any(|option| {
 						option.is_empty()
-							|| option.len() > 128 || option.chars().any(char::is_control)
+							|| option.len() > 128
+							|| option.chars().any(char::is_control)
 							|| !unique.insert(option)
 					}) {
 					return Err(Error::Invalid);

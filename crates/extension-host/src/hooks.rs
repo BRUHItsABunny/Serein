@@ -288,7 +288,8 @@ impl Note {
 				.iter()
 				.map(|row| {
 					size_of::<Archived>()
-						+ row.author.len() + row.text.len()
+						+ row.author.len()
+						+ row.text.len()
 						+ row
 							.history
 							.iter()

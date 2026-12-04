@@ -192,7 +192,8 @@ impl Runtime {
 			}
 			// A lapsing timed mute changes the count without any other activity.
 			if live
-				&& badges && let Some(expiry) = state.next_mute_expiry()
+				&& badges
+				&& let Some(expiry) = state.next_mute_expiry()
 			{
 				ctx.request_repaint_after(expiry);
 			}

@@ -92,6 +92,8 @@ your-account = Twoje konto
 reconnecting = Ponowne łączenie…
 hide-chat = Ukryj czat
 show-chat = Pokaż czat
+guild-folders-mentions-above = Przejdź do nieprzeczytanych wzmianek powyżej
+guild-folders-mentions-below = Przejdź do nieprzeczytanych wzmianek poniżej
 settings-text-sizes = Rozmiar tekstu
 settings-text-size-chat = Wiadomości na czacie
 settings-text-size-channels = Lista kanałów
@@ -966,8 +968,6 @@ extensions-ui-composer-menu-tools = Narzędzia
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Aby kontynuować, przyznaj wszystkie wymienione uprawnienia.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Zezwól temu rozszerzeniu na:
-# Context: consent_modal
 extensions-ui-consent-modal-by = Autor:
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = Anuluj
@@ -995,15 +995,6 @@ extensions-ui-consent-modal-view-source = Wyświetl kod źródłowy
 extensions-ui-preview-image-preview = Podgląd
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Zobacz podgląd
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Zamknij podgląd
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Podgląd od twórcy
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Przykładowy wygląd usuniętej wiadomości
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Wybranie grafiki powoduje wysłanie jej jako załącznika graficznego.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Niedostępne emoji i naklejki są wysyłane jako załączniki graficzne.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Nie ma jeszcze żadnych rozszerzeń
 # Context: settings
@@ -1044,8 +1035,6 @@ extensions-ui-theme-preview-bar-theme-preview = Podgląd motywu
 extensions-ui-toolbar-checking-for-packages-and-updates = Sprawdzanie pakietów i aktualizacji
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Wyczyść wyszukiwanie
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Zamknij
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Importuj motyw…
 # Context: toolbar
@@ -2091,6 +2080,29 @@ profile-edit-show-saved-in-preview = Zapisano w podglądzie
 profile-edit-show-saving-profile = Zapisywanie profilu…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = Masz niezapisane zmiany.
+profile-edit-scope-main = Profil główny
+profile-edit-scope-server = Profile na serwerach
+profile-edit-server-choose-server = Wybierz serwer
+profile-edit-server-no-servers = Nie masz jeszcze serwerów
+profile-edit-server-no-servers-detail = Dołącz do serwera, aby dostosować profil na nim.
+profile-edit-server-nickname = Pseudonim na serwerze
+profile-edit-server-nickname-hint = Pozostaw puste, aby użyć nazwy wyświetlanej.
+profile-edit-server-nickname-no-permission = Nie masz uprawnień do zmiany pseudonimu na tym serwerze.
+profile-edit-server-picture = Zdjęcie profilowe na serwerze
+profile-edit-server-picture-remove-hint = Po zapisaniu na serwerze będzie widoczne Twoje główne zdjęcie profilowe.
+profile-edit-server-pronouns-hint = Pozostaw puste, aby użyć zaimków z profilu głównego.
+profile-edit-server-about-me-hint = Pozostaw puste, aby użyć sekcji „O mnie” z profilu głównego.
+profile-edit-server-nitro-hint = Zdjęcie profilowe, zaimki i sekcja „O mnie” na serwerze mogą wymagać Nitro na Discordzie.
+profile-edit-server-loading = Ładowanie Twojego profilu na serwerze…
+profile-edit-server-reload = Załaduj ponownie profil na serwerze
+profile-edit-server-saving = Zapisywanie profilu na serwerze…
+profile-edit-server-saved = Profil na serwerze został zapisany
+profile-edit-server-reconnect = Połącz się ponownie, aby zapisać profil na serwerze.
+profile-edit-server-invalid = Sprawdź limity znaków i usuń znaki kontrolne. Pseudonim nie może zawierać samych spacji.
+profile-edit-server-discard-title = Odrzucić niezapisane zmiany profilu na serwerze?
+profile-edit-server-discard-detail = Po przełączeniu serwera niezapisane zmiany na bieżącym serwerze zostaną utracone.
+profile-edit-server-discard-confirm = Odrzuć i przełącz
+profile-edit-server-discard-cancel = Kontynuuj edycję
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2135,6 +2147,7 @@ profiles-show-note-only-you = Widoczna tylko dla Ciebie
 profiles-more-menu-copy-webhook-id = Skopiuj identyfikator webhooka
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Edytuj pseudonim znajomego
+profiles-more-menu-edit-main-profile = Edytuj profil główny
 # Context: more_menu
 profiles-more-menu-mute = Wycisz
 # Context: more_menu
@@ -2162,6 +2175,7 @@ profiles-show-about-me = O MNIE
 profiles-show-copy-webhook-id = Skopiuj identyfikator webhooka
 # Context: show
 profiles-show-edit-profile = Edytuj profil
+profiles-show-edit-server-profile = Edytuj profil na serwerze
 # Context: show
 profiles-show-loading-profile = Ładowanie profilu…
 # Context: show
@@ -4840,6 +4854,7 @@ spelling-add-to-dictionary = Dodaj do słownika
 spelling-check-spelling = Sprawdzanie pisowni
 # Context: text_menu
 spelling-languages = Języki
+spelling-unavailable = Niedostępne (odznacz i zaznacz ponownie, aby spróbować jeszcze raz)
 # Context: media_box
 forum-composer-attached-files =
     { $count ->
@@ -4999,7 +5014,6 @@ extensions-ui-card-body-details = Szczegóły
 extensions-ui-details-modal-author = Autor
 extensions-ui-details-modal-capabilities = Deklarowane uprawnienia
 extensions-ui-details-modal-disable = Wyłącz rozszerzenie
-extensions-ui-details-modal-enable-to-use-tools = Włącz to rozszerzenie, aby korzystać z jego ustawień i narzędzi.
 extensions-ui-details-modal-license = Licencja
 extensions-ui-details-modal-no-capabilities = Rozszerzenie nie deklaruje żadnych uprawnień.
 extensions-ui-details-modal-no-description = Nie podano opisu.
@@ -5008,8 +5022,33 @@ extensions-ui-details-modal-package-information-and-native-tools = Szczegóły p
 extensions-ui-details-modal-plugin-id = Identyfikator wtyczki
 extensions-ui-details-modal-review-enable = Sprawdź i włącz
 extensions-ui-details-modal-retry-cleanup = Ponów usuwanie danych
-extensions-ui-details-modal-settings-and-tools = Ustawienia i narzędzia
 extensions-ui-details-modal-version = Wersja
+extensions-ui-section-available = Dostępne
+emoji-copy-markup = Kopiuj kod emoji
+attachments-search-image-with = Wyszukaj obraz w
+extensions-ui-settings-title = Ustawienia: { $name }
+extensions-ui-settings-open = Ustawienia
+extensions-ui-settings-loading = Ładowanie ustawień…
+extensions-ui-settings-failed = Nie udało się załadować tych ustawień.
+extensions-ui-settings-retry = Spróbuj ponownie
+extensions-ui-settings-placement = Położenie
+extensions-ui-consent-modal-allowed-count = Przyznano { $granted } z { $total }
+extensions-ui-status-disabled = Nie włączono
+extensions-ui-details-modal-information = Informacje
+extensions-ui-details-modal-size = Rozmiar pobierania
+extensions-ui-details-modal-checksum = SHA-256
+extensions-ui-details-modal-source = Kod źródłowy
+extensions-ui-tag-appearance = Wygląd
+extensions-ui-tag-voice = Głos
+extensions-ui-tag-messages = Wiadomości
+extensions-ui-tag-composer = Pole wiadomości
+extensions-ui-tag-servers = Serwery
+extensions-ui-tag-friends = Znajomi
+extensions-ui-tag-notifications = Powiadomienia
+extensions-ui-tag-activity = Aktywność
+extensions-ui-tag-network = Sieć
+extensions-ui-tag-menus = Menu
+extensions-ui-tag-utility = Narzędzia
 fonts-show-search = Szukaj zainstalowanych czcionek
 fonts-show-loading = Wczytywanie zainstalowanych czcionek…
 fonts-show-no-match = Brak zainstalowanych czcionek pasujących do wyszukiwania.
@@ -5306,3 +5345,99 @@ timeline-folded-messages-hide =
         [one] Ukryj wiadomość
        *[other] Ukryj wiadomości
     }
+extensions-ui-consent-network-warning = Wszystko, co to rozszerzenie może odczytać, może zostać wysłane do: { $hosts }.
+extensions-ui-connections-title = Połączenia między rozszerzeniami
+extensions-ui-connections-hint = Rozszerzenie otrzymuje to, co nadaje inne, tylko w ramach połączeń włączonych tutaj. Nic nie jest zapamiętywane na później.
+extensions-ui-connection = { $provider } → { $subscriber }: { $topic }
+extensions-ui-connection-network = { $subscriber } może wysyłać otrzymywane dane do: { $hosts }.
+extensions-ui-hook-menu-heading = Na tym kanale
+extensions-ui-hook-send = { $plugin } przepisuje moje wiadomości przed wysłaniem
+extensions-ui-hook-mode-preview = Najpierw pokaż mi przepisaną wersję
+extensions-ui-hook-mode-auto = Wysyłaj przepisaną wersję automatycznie
+extensions-ui-hook-fallback = Jeśli się nie powiedzie:
+extensions-ui-hook-fallback-keep = Zachowaj moją wiadomość niewysłaną
+extensions-ui-hook-fallback-send = Wyślij moją wiadomość bez zmian
+extensions-ui-hook-annotate = { $plugin } dodaje notatki pod wiadomościami
+extensions-ui-hook-annotate-everywhere = W każdej rozmowie
+extensions-ui-picker-server = Serwer
+extensions-ui-picker-channel = Kanał
+extensions-ui-picker-dm = Wiadomość prywatna
+extensions-ui-picker-group = Czat grupowy
+extensions-ui-picker-user = Osoba
+extensions-ui-picker-change = Zmień
+extensions-ui-picker-hint = Szukaj po nazwie
+extensions-ui-picker-none = Nic z wczytanych elementów nie pasuje. Najpierw otwórz serwer lub rozmowę albo kliknij ją prawym przyciskiem myszy.
+extensions-ui-picker-help = Wpisz nazwę, aby znaleźć ją wśród serwerów, rozmów i osób wczytanych przez Serein.
+extensions-ui-hook-active-preview = Wiadomości wysyłane tutaj trafiają najpierw do wtyczki { $plugin }.
+extensions-ui-hook-active-auto = { $plugin } przepisuje i wysyła tutaj Twoje wiadomości.
+extensions-ui-hook-pending = { $plugin } pracuje nad Twoją wiadomością…
+extensions-ui-hook-cancel = Anuluj
+extensions-ui-hook-review = Przepisane przez { $plugin }. Sprawdź wynik, a potem naciśnij Enter, aby wysłać.
+extensions-ui-hook-use-original = Użyj mojej oryginalnej
+extensions-ui-hook-failed = { $plugin } nie mogła przetworzyć Twojej wiadomości, więc nie została wysłana.
+extensions-ui-hook-review-follow-up = Sprawdzone przez { $plugin }. Naciśnij Enter, aby wysłać, a następnie: { $text }
+extensions-ui-hook-follow-up-unsent = Druga wiadomość od { $plugin } nie została wysłana.
+extensions-ui-hook-unusable = { $plugin } zwróciła tekst, którego nie można wysłać, więc Twoja wiadomość nie została wysłana.
+extensions-ui-hook-draft-changed = Twoja wiadomość zmieniła się w trakcie przetwarzania, więc wynik nie został użyty.
+extensions-ui-page-close = Zamknij
+extensions-ui-page-empty = Jeszcze nic tu nie ma.
+extensions-ui-page-deleted = usunięto
+extensions-ui-page-edited = (edytowano)
+extensions-ui-page-history = (edytowano) · historia
+extensions-ui-page-current = Teraz:
+extensions-ui-files-section = Foldery i pliki, które udostępniono
+extensions-ui-files-read-write = może zmieniać
+extensions-ui-files-read-only = tylko do odczytu
+extensions-ui-files-remove = Usuń
+extensions-ui-sources-title = Źródła katalogów
+extensions-ui-sources-note = Dodaj katalogi poza wbudowanym, na przykład prywatne repozytorium wtyczek. Token jest przechowywany w systemowym magazynie poświadczeń i wysyłany tylko do witryny katalogu oraz wskazanych przez Ciebie witryn. Pakiety zachowują przypięte sumy kontrolne.
+extensions-ui-sources-entries =
+    { $count ->
+        [one] { $count } rozszerzenie
+        [few] { $count } rozszerzenia
+        [many] { $count } rozszerzeń
+       *[other] { $count } rozszerzenia
+    }
+extensions-ui-sources-token-set = token zapisany
+extensions-ui-sources-refresh = Odśwież
+extensions-ui-sources-edit = Edytuj
+extensions-ui-sources-remove = Usuń
+extensions-ui-sources-add = Dodaj źródło katalogu
+extensions-ui-sources-name = Nazwa
+extensions-ui-sources-url = Adres katalogu (HTTPS)
+extensions-ui-sources-token = Token (opcjonalny; zostaw puste, aby zachować zapisany)
+extensions-ui-sources-forget-token = Zapomnij zapisany token
+extensions-ui-sources-origins = Wyślij token także do (źródeł, np. https://api.github.com)
+extensions-ui-sources-auto = Odświeżaj razem z wbudowanym katalogiem
+extensions-ui-sources-save = Zapisz
+extensions-ui-sources-cancel = Anuluj
+extensions-ui-sources-from = z: { $source }
+extensions-ui-consent-broadcasts = Może nadawać: { $topics }.
+extensions-ui-consent-subscribes = Chce otrzymywać: { $topics }. Każde źródło zatwierdzasz w sekcji Połączenia.
+extensions-ui-consent-flow-in = Po zatwierdzeniu połączenia dane z: { $plugins } mogłyby opuścić to urządzenie za pośrednictwem tego rozszerzenia, które może korzystać z sieci lub plików.
+extensions-ui-consent-flow-out = To, co nadaje to rozszerzenie, mogłoby trafić do: { $plugins }, co może wysłać to poza to urządzenie, po zatwierdzeniu przez Ciebie połączenia.
+extensions-ui-secrets-section = Sekrety
+extensions-ui-secret-set = Ustawiono
+extensions-ui-secret-not-set = Nie ustawiono
+extensions-ui-secret-edit = Wpisz wartość
+extensions-ui-secret-save = Zapisz
+extensions-ui-secret-remove = Usuń
+extensions-ui-secret-hint = Przechowywane w systemowym magazynie poświadczeń. Rozszerzenie nigdy go nie widzi; Serein wysyła go tylko do: { $origins }.
+extensions-ui-consent-secrets = Po włączeniu poprosi Cię o: { $labels }.
+extensions-ui-data-disable-title = Usunąć { $name }?
+extensions-ui-data-disable-body = Ta wtyczka przechowuje na tym urządzeniu dane o rozmiarze { $size }. Zachowaj je, aby po ponownej instalacji wtyczki kontynuować od miejsca, w którym skończyła, albo usuń je teraz.
+extensions-ui-data-keep = Zachowaj dane
+extensions-ui-data-delete = Usuń dane
+extensions-ui-data-delete-title = Usunąć dane wtyczki { $name }?
+extensions-ui-data-delete-body = Z tego urządzenia zostanie usunięte: { $size }. Tej operacji nie można cofnąć.
+extensions-ui-data-section = Dane
+extensions-ui-data-size = Przechowywane na tym urządzeniu: { $size }
+extensions-ui-data-quota = Limit rozmiaru bazy danych
+extensions-ui-data-kept-title = Zachowane dane wtyczek
+extensions-ui-data-kept-hint = Dane wtyczek, które nie są już zainstalowane. Ponowna instalacja tej samej wtyczki przywraca je.
+timeline-plugin-earlier = wcześniejsza wersja · zachowana przez { $plugin }
+timeline-alternate-from = { $label } od { $plugin }
+timeline-alternate-show-sent = Pokaż jako wysłane
+timeline-alternate-show = Pokaż: { $label }
+timeline-plugin-deleted = usunięto · zachowane przez { $plugin }
+timeline-plugin-deleted-at = usunięto { $time } · zachowane przez { $plugin }

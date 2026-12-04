@@ -194,7 +194,8 @@ pub fn path_parts(path: &str) -> Result<Vec<&str>, Error> {
 			|| part.ends_with(['.', ' '])
 			|| part.chars().any(|c| {
 				c.is_control() || matches!(c, '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-			}) || reserved
+			})
+			|| reserved
 		{
 			return Err(Error::Invalid);
 		}

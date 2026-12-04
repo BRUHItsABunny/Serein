@@ -826,6 +826,18 @@ was read or changed. Avatar/banner uploads, username, guild profiles and securit
 settings remain outside this editor. Sources, limits and reproduction are in
 in-app profile settings.
 
+## Per-server profile editing — December 3, 2026
+
+The profile settings page now offers **Main Profile** and **Per-server Profiles**
+scopes with a server selector, and clicking **Edit server profile** on your own
+server profile card jumps straight to that server's editor. Member overrides
+(`nick` when `CHANGE_NICKNAME` is granted, and per-server `avatar` PNG data URI)
+use `PATCH /guilds/{guild}/members/@me`, while server profile metadata
+(`bio`, `pronouns`) uses the unofficial normal-user `PATCH /guilds/{guild}/profile/@me`
+route, followed by readback verification on `GET /users/{user}/profile?...&guild_id={guild}`.
+Per-server avatars, pronouns, and bios may require Nitro on Discord; mock HTTP and
+reducer/UI tests pass, while live Discord server-profile writes remain unverified.
+
 ## Outgoing camera capture — September 12, 2026
 
 The existing camera sender now accepts native capture on Windows (Media Foundation and DirectShow)
@@ -1982,7 +1994,9 @@ from an already-running Discord instance. Enable sharing before launching the ga
 Discord client may win the game's connection. Games without IPC integration remain unsupported.
 
 Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, disconnect cleanup,
-name/application ID, activity type, details/state, timestamps and registered large/small artwork.
+name/application ID, activity type, status display type (which of name/state/details the member
+list shows; values other than 0-2 are dropped), details/state, timestamps and registered
+large/small artwork.
 The newest active game's update wins, with fallback to another connected game when it clears.
 Other RPC commands return correlated errors without disconnecting games that subscribe to join
 events. Join/spectate actions, secrets, buttons, party actions and game-provided URLs are omitted.
