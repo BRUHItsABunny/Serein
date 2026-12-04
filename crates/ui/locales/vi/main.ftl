@@ -96,6 +96,8 @@ your-account = Tài khoản của bạn
 reconnecting = Đang kết nối lại…
 hide-chat = Ẩn trò chuyện
 show-chat = Hiển thị cuộc trò chuyện
+guild-folders-mentions-above = Chuyển đến lượt nhắc chưa đọc ở phía trên
+guild-folders-mentions-below = Chuyển đến lượt nhắc chưa đọc ở phía dưới
 settings-text-sizes = Cỡ chữ
 settings-text-size-chat = Tin nhắn trò chuyện
 settings-text-size-channels = Danh sách kênh
@@ -993,8 +995,6 @@ extensions-ui-composer-menu-tools = Công cụ
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Cho phép mọi quyền được liệt kê tiếp tục.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Cho phép tiện ích mở rộng này
-# Context: consent_modal
 extensions-ui-consent-modal-by = bởi
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = Hủy bỏ
@@ -1109,8 +1109,6 @@ extensions-ui-data-quota = Giới hạn dung lượng cơ sở dữ liệu
 extensions-ui-data-kept-title = Dữ liệu plugin được giữ lại
 extensions-ui-data-kept-hint = Dữ liệu từ các plugin không còn được cài đặt. Cài lại cùng plugin sẽ khôi phục dữ liệu.
 # Context: details_modal
-extensions-ui-details-modal-enable-to-use-tools = Kích hoạt tiện ích mở rộng này để sử dụng các cài đặt và công cụ của nó.
-# Context: details_modal
 extensions-ui-details-modal-license = Giấy phép
 # Context: details_modal
 extensions-ui-details-modal-no-capabilities = Không có khả năng được yêu cầu.
@@ -1127,22 +1125,63 @@ extensions-ui-details-modal-review-enable = Xem lại và kích hoạt
 # Context: details_modal
 extensions-ui-details-modal-retry-cleanup = Thử lại việc dọn dẹp
 # Context: details_modal
-extensions-ui-details-modal-settings-and-tools = Cài đặt & công cụ
-# Context: details_modal
 extensions-ui-details-modal-version = Phiên bản
+# Context: plugin catalog
+extensions-ui-section-available = Có sẵn
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = Sao chép mã emoji
+# Context: reverse_image_search tweak
+attachments-search-image-with = Tìm hình ảnh bằng
+# Context: plugin settings
+extensions-ui-settings-title = Cài đặt { $name }
+# Context: plugin settings
+extensions-ui-settings-open = Cài đặt
+# Context: plugin settings
+extensions-ui-settings-loading = Đang tải cài đặt…
+# Context: plugin settings
+extensions-ui-settings-failed = Không thể tải các cài đặt này.
+# Context: plugin settings
+extensions-ui-settings-retry = Thử lại
+# Context: plugin settings
+extensions-ui-settings-placement = Vị trí
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = Đã cho phép { $granted }/{ $total }
+# Context: plugin catalog
+extensions-ui-status-disabled = Chưa bật
+# Context: plugin catalog
+extensions-ui-details-modal-information = Thông tin
+# Context: plugin catalog
+extensions-ui-details-modal-size = Kích thước tải xuống
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = Mã nguồn
+# Context: plugin catalog
+extensions-ui-tag-appearance = Giao diện
+# Context: plugin catalog
+extensions-ui-tag-voice = Thoại
+# Context: plugin catalog
+extensions-ui-tag-messages = Tin nhắn
+# Context: plugin catalog
+extensions-ui-tag-composer = Khung soạn tin
+# Context: plugin catalog
+extensions-ui-tag-servers = Máy chủ
+# Context: plugin catalog
+extensions-ui-tag-friends = Bạn bè
+# Context: plugin catalog
+extensions-ui-tag-notifications = Thông báo
+# Context: plugin catalog
+extensions-ui-tag-activity = Hoạt động
+# Context: plugin catalog
+extensions-ui-tag-network = Mạng
+# Context: plugin catalog
+extensions-ui-tag-menus = Menu
+# Context: plugin catalog
+extensions-ui-tag-utility = Tiện ích
 # Context: preview_image
 extensions-ui-preview-image-preview = Xem trước
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Xem bản xem trước
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Đóng bản xem trước
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Bản xem trước của người sáng tạo
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Ví dụ về giao diện tin nhắn đã xóa
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Việc chọn tác phẩm nghệ thuật sẽ gửi nó dưới dạng tệp đính kèm hình ảnh.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Biểu tượng cảm xúc và nhãn dán không có sẵn sẽ quay trở lại tệp đính kèm hình ảnh.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Chưa có tiện ích mở rộng nào
 # Context: settings
@@ -1183,8 +1222,6 @@ extensions-ui-theme-preview-bar-theme-preview = Xem trước chủ đề
 extensions-ui-toolbar-checking-for-packages-and-updates = Kiểm tra các gói và cập nhật
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Xóa tìm kiếm
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Loại bỏ
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Nhập chủ đề…
 # Context: toolbar
@@ -2248,6 +2285,30 @@ profile-edit-show-saved-in-preview = Đã lưu trong bản xem trước
 profile-edit-show-saving-profile = Đang lưu hồ sơ…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = Bạn có những thay đổi chưa được lưu.
+# Context: server_profile
+profile-edit-scope-main = Hồ sơ chính
+profile-edit-scope-server = Hồ sơ theo máy chủ
+profile-edit-server-choose-server = Chọn máy chủ
+profile-edit-server-no-servers = Chưa có máy chủ nào
+profile-edit-server-no-servers-detail = Tham gia một máy chủ để tùy chỉnh hồ sơ theo máy chủ.
+profile-edit-server-nickname = Biệt danh máy chủ
+profile-edit-server-nickname-hint = Để trống để dùng tên hiển thị của bạn.
+profile-edit-server-nickname-no-permission = Bạn không có quyền đổi biệt danh trong máy chủ này.
+profile-edit-server-picture = Ảnh đại diện máy chủ
+profile-edit-server-picture-remove-hint = Ảnh đại diện máy chủ sẽ quay về ảnh chính khi bạn lưu.
+profile-edit-server-pronouns-hint = Để trống để dùng đại từ nhân xưng ở hồ sơ chính.
+profile-edit-server-about-me-hint = Để trống để dùng phần Giới thiệu về tôi chính.
+profile-edit-server-nitro-hint = Ảnh đại diện, đại từ và Giới thiệu riêng theo máy chủ có thể yêu cầu Nitro trên Discord.
+profile-edit-server-loading = Đang tải hồ sơ máy chủ…
+profile-edit-server-reload = Tải lại hồ sơ máy chủ
+profile-edit-server-saving = Đang lưu hồ sơ máy chủ…
+profile-edit-server-saved = Đã lưu hồ sơ máy chủ
+profile-edit-server-reconnect = Kết nối lại để lưu hồ sơ máy chủ của bạn.
+profile-edit-server-invalid = Kiểm tra giới hạn ký tự và xóa ký tự điều khiển. Biệt danh không thể chỉ chứa khoảng trắng.
+profile-edit-server-discard-title = Hủy các thay đổi hồ sơ máy chủ chưa lưu?
+profile-edit-server-discard-detail = Chuyển máy chủ sẽ hủy các chỉnh sửa chưa lưu ở máy chủ hiện tại.
+profile-edit-server-discard-confirm = Hủy & chuyển
+profile-edit-server-discard-cancel = Tiếp tục chỉnh sửa
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2293,6 +2354,8 @@ profiles-more-menu-copy-webhook-id = Sao chép ID webhook
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Chỉnh sửa biệt danh bạn bè
 # Context: more_menu
+profiles-more-menu-edit-main-profile = Chỉnh sửa hồ sơ chính
+# Context: more_menu
 profiles-more-menu-mute = Tắt thông báo
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Tắt tiếng thông báo của tin nhắn trực tiếp này cho đến khi bạn bật tiếng nó.
@@ -2319,6 +2382,8 @@ profiles-show-about-me = GIỚI THIỆU VỀ TÔI
 profiles-show-copy-webhook-id = Sao chép ID webhook
 # Context: show
 profiles-show-edit-profile = Chỉnh sửa hồ sơ
+# Context: show
+profiles-show-edit-server-profile = Chỉnh sửa hồ sơ máy chủ
 # Context: show
 profiles-show-loading-profile = Đang tải hồ sơ…
 # Context: show

@@ -1185,7 +1185,8 @@ impl AppEventKind {
 				| Self::Permissions
 				| Self::Recovered
 				| Self::Reactions
-				| Self::Pins | Self::Typing
+				| Self::Pins
+				| Self::Typing
 				| Self::Polls
 		) {
 			grant(manifest, Capability::DataEvents)?;
@@ -1601,7 +1602,8 @@ impl AudioSettingsPatch {
 					value,
 					"off" | "rnnoise" | "webrtc" | "deepfilternet" | "auto"
 				)
-			}) || self.suppression_level.is_some_and(|value| value > 3)
+			})
+			|| self.suppression_level.is_some_and(|value| value > 3)
 			|| self
 				.sensitivity_db
 				.is_some_and(|value| !(-80..=0).contains(&value))
@@ -2101,7 +2103,8 @@ impl AppAction {
 				entity_id(guild_id)?;
 				if level.is_some_and(|level| level > 3)
 					|| (level.is_none()
-						&& muted.is_none() && suppress_everyone.is_none()
+						&& muted.is_none()
+						&& suppress_everyone.is_none()
 						&& suppress_roles.is_none())
 				{
 					return Err(Error::Invalid);

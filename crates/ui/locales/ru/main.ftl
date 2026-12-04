@@ -96,6 +96,8 @@ your-account = Ваш аккаунт
 reconnecting = Повторное подключение…
 hide-chat = Скрыть чат
 show-chat = Показать чат
+guild-folders-mentions-above = Перейти к непрочитанным упоминаниям выше
+guild-folders-mentions-below = Перейти к непрочитанным упоминаниям ниже
 settings-text-sizes = Размер текста
 settings-text-size-chat = Сообщения чата
 settings-text-size-channels = Список каналов
@@ -982,8 +984,6 @@ extensions-ui-composer-menu-tools = Инструменты
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Чтобы продолжить, предоставьте все перечисленные разрешения.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Разрешить этому расширению
-# Context: consent_modal
 extensions-ui-consent-modal-by = от
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = Отмена
@@ -1010,7 +1010,6 @@ extensions-ui-consent-modal-view-source = Открыть исходный код
 extensions-ui-details-modal-author = Автор
 extensions-ui-details-modal-capabilities = Возможности
 extensions-ui-details-modal-disable = Отключить расширение
-extensions-ui-details-modal-enable-to-use-tools = Включите расширение, чтобы пользоваться его настройками и инструментами.
 extensions-ui-details-modal-license = Лицензия
 extensions-ui-details-modal-no-capabilities = Возможности не запрошены.
 extensions-ui-details-modal-no-description = Описание отсутствует.
@@ -1019,21 +1018,63 @@ extensions-ui-details-modal-package-information-and-native-tools = Сведен�
 extensions-ui-details-modal-plugin-id = ID плагина
 extensions-ui-details-modal-review-enable = Проверить и включить
 extensions-ui-details-modal-retry-cleanup = Повторить очистку
-extensions-ui-details-modal-settings-and-tools = Настройки и инструменты
 extensions-ui-details-modal-version = Версия
+# Context: plugin catalog
+extensions-ui-section-available = Доступные
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = Копировать разметку эмодзи
+# Context: reverse_image_search tweak
+attachments-search-image-with = Найти изображение в
+# Context: plugin settings
+extensions-ui-settings-title = Настройки { $name }
+# Context: plugin settings
+extensions-ui-settings-open = Настройки
+# Context: plugin settings
+extensions-ui-settings-loading = Загрузка настроек…
+# Context: plugin settings
+extensions-ui-settings-failed = Не удалось загрузить эти настройки.
+# Context: plugin settings
+extensions-ui-settings-retry = Повторить
+# Context: plugin settings
+extensions-ui-settings-placement = Размещение
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = Разрешено { $granted } из { $total }
+# Context: plugin catalog
+extensions-ui-status-disabled = Не включено
+# Context: plugin catalog
+extensions-ui-details-modal-information = Информация
+# Context: plugin catalog
+extensions-ui-details-modal-size = Размер загрузки
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = Исходный код
+# Context: plugin catalog
+extensions-ui-tag-appearance = Внешний вид
+# Context: plugin catalog
+extensions-ui-tag-voice = Голос
+# Context: plugin catalog
+extensions-ui-tag-messages = Сообщения
+# Context: plugin catalog
+extensions-ui-tag-composer = Поле ввода
+# Context: plugin catalog
+extensions-ui-tag-servers = Серверы
+# Context: plugin catalog
+extensions-ui-tag-friends = Друзья
+# Context: plugin catalog
+extensions-ui-tag-notifications = Уведомления
+# Context: plugin catalog
+extensions-ui-tag-activity = Активность
+# Context: plugin catalog
+extensions-ui-tag-network = Сеть
+# Context: plugin catalog
+extensions-ui-tag-menus = Меню
+# Context: plugin catalog
+extensions-ui-tag-utility = Утилиты
 # Context: preview_image
 extensions-ui-preview-image-preview = Предпросмотр
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Открыть предпросмотр
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Закрыть предпросмотр
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Предпросмотр для автора
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Пример отображения удалённого сообщения
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Выбранное изображение отправляется как вложение.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Недоступные эмодзи и стикеры отправляются как вложения с изображениями.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Расширений пока нет
 # Context: settings
@@ -1074,8 +1115,6 @@ extensions-ui-theme-preview-bar-theme-preview = Предпросмотр тем�
 extensions-ui-toolbar-checking-for-packages-and-updates = Проверка пакетов и обновлений
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Очистить поиск
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Закрыть
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Импортировать тему…
 # Context: toolbar
@@ -2130,6 +2169,30 @@ profile-edit-show-saved-in-preview = Сохранено в предпросмо�
 profile-edit-show-saving-profile = Сохранение профиля…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = У вас есть несохранённые изменения.
+# Context: server_profile
+profile-edit-scope-main = Основной профиль
+profile-edit-scope-server = Профили серверов
+profile-edit-server-choose-server = Выберите сервер
+profile-edit-server-no-servers = Пока нет серверов
+profile-edit-server-no-servers-detail = Присоединитесь к серверу, чтобы настроить профиль для него.
+profile-edit-server-nickname = Никнейм на сервере
+profile-edit-server-nickname-hint = Оставьте поле пустым, чтобы использовать отображаемое имя.
+profile-edit-server-nickname-no-permission = У вас нет прав на изменение никнейма на этом сервере.
+profile-edit-server-picture = Аватар на сервере
+profile-edit-server-picture-remove-hint = При сохранении аватар на сервере вернётся к основному.
+profile-edit-server-pronouns-hint = Оставьте поле пустым, чтобы использовать местоимения основного профиля.
+profile-edit-server-about-me-hint = Оставьте поле пустым, чтобы использовать основное описание «Обо мне».
+profile-edit-server-nitro-hint = Аватар, местоимения и раздел «Обо мне» для отдельного сервера могут требовать Nitro в Discord.
+profile-edit-server-loading = Загрузка профиля сервера…
+profile-edit-server-reload = Обновить профиль сервера
+profile-edit-server-saving = Сохранение профиля сервера…
+profile-edit-server-saved = Профиль сервера сохранён
+profile-edit-server-reconnect = Подключитесь повторно, чтобы сохранить профиль сервера.
+profile-edit-server-invalid = Проверьте ограничения длины и удалите управляющие символы. Никнейм не может состоять только из пробелов.
+profile-edit-server-discard-title = Отменить несохранённые изменения профиля сервера?
+profile-edit-server-discard-detail = Переключение сервера удалит несохранённые правки для текущего сервера.
+profile-edit-server-discard-confirm = Отменить и переключить
+profile-edit-server-discard-cancel = Продолжить редактирование
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2175,6 +2238,8 @@ profiles-more-menu-copy-webhook-id = Копировать ID вебхука
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Изменить никнейм друга
 # Context: more_menu
+profiles-more-menu-edit-main-profile = Изменить основной профиль
+# Context: more_menu
 profiles-more-menu-mute = Заглушить
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Отключить уведомления этого личного чата, пока вы не включите их снова.
@@ -2201,6 +2266,8 @@ profiles-show-about-me = О ПОЛЬЗОВАТЕЛЕ
 profiles-show-copy-webhook-id = Копировать ID вебхука
 # Context: show
 profiles-show-edit-profile = Изменить профиль
+# Context: show
+profiles-show-edit-server-profile = Изменить профиль сервера
 # Context: show
 profiles-show-loading-profile = Загрузка профиля…
 # Context: show
