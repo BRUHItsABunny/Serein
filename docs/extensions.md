@@ -1001,8 +1001,8 @@ The action receives `media`: `seq`, `dropped` (batches the host discarded becaus
 plugin fell behind), `data_bytes` and up to 256 `items` in time order:
 
 - `{"type": "event", "time_us", "event"}` with `event.kind` of `started` (`channel_id`,
-  `guild_id`; first), `joined` and `left` (`user_id`), or `ended` (last). `time_us` counts
-  from the worker's start.
+  `guild_id` and `restarted_after`; first), `joined` and `left` (`user_id`), or `ended`
+  (last). `time_us` counts from the worker's start.
 - `{"type": "chunk", "stream", "codec", "time_us", "offset", "length"}` points into the
   batch's binary data (at most 4 MiB), copied with `serein.media_read`. Media taps fill
   these; until then batches carry only events.
@@ -1029,7 +1029,11 @@ The host queues at most 32 batches or 16 MiB per worker (about 0.6 seconds), or 
 or 64 MiB (about 5 seconds) for a plugin granted `files`, so a disk that stalls for a moment
 does not cut holes into what it writes. Past that it drops the oldest batches with media;
 batches of only call events and state are kept. An error ends the worker; a new one starts
-10 seconds later in the same call. The worker ends with the call, or when the plugin is
+10 seconds later in the same call, and its `started` event's `restarted_after` gives the
+error that ended the one before (at most 512 bytes), such as running out of fuel or
+memory, so the plugin can note why its work was interrupted. It is absent for a call's
+first worker. The host keeps the error only in memory until that worker starts or the
+call ends. The worker ends with the call, or when the plugin is
 disabled or the account changes.
 
 ```json

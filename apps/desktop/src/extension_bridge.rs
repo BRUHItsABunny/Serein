@@ -302,6 +302,9 @@ pub struct Bridge {
 	media: BTreeMap<String, MediaSession>,
 	/// Plugins whose media worker failed, and when one may start again.
 	media_retry: BTreeMap<String, Instant>,
+	/// Why each plugin's media worker last failed, and in which call, for the worker that
+	/// replaces it there.
+	media_failures: BTreeMap<String, (model::Id, String)>,
 	/// Hands tapped call media to the workers that may receive it.
 	media_tap: crate::media_tap::Pump,
 	/// What each plugin last told its media worker with `media_state`, until it is
@@ -1067,6 +1070,7 @@ impl Bridge {
 			self.file_pick = None;
 			self.media.clear();
 			self.media_retry.clear();
+			self.media_failures.clear();
 			self.media_states.clear();
 			messaging.extensions.channel_hooks.clear();
 			messaging.extensions.forget_annotations(None);
@@ -2437,6 +2441,7 @@ impl Bridge {
 		});
 		if call.is_none() {
 			self.media_retry.clear();
+			self.media_failures.clear();
 		}
 		let (Some(channel), Some(account)) = (call, account) else {
 			self.update_media_tap();
@@ -2477,6 +2482,11 @@ impl Bridge {
 				event: extensions::CallEvent::Started {
 					channel_id: channel.0.to_string(),
 					guild_id: guild.map(|guild| guild.0.to_string()),
+					restarted_after: self
+						.media_failures
+						.remove(id)
+						.filter(|(call, _)| *call == channel)
+						.map(|(_, reason)| reason),
 				},
 			}];
 			if let Some(state) = self.media_states.get(id) {
@@ -2554,14 +2564,20 @@ impl Bridge {
 							ui::design::Level::Warning,
 							format!("{id} stopped handling the call and restarts shortly. {error}"),
 						);
-						failed.push(id.clone());
+						failed.push((id.clone(), session.channel, error));
 					}
 				}
 			}
 		}
-		for id in failed {
+		for (id, channel, mut error) in failed {
 			self.media.remove(&id);
-			self.media_retry.insert(id, now + MEDIA_RETRY);
+			self.media_retry.insert(id.clone(), now + MEDIA_RETRY);
+			let mut end = error.len().min(extensions::media::MAX_MEDIA_RESTART_BYTES);
+			while !error.is_char_boundary(end) {
+				end -= 1;
+			}
+			error.truncate(end);
+			self.media_failures.insert(id, (channel, error));
 		}
 		self.update_media_tap();
 	}
