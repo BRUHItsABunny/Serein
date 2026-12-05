@@ -10,6 +10,8 @@ pub const MAX_MEDIA_ITEMS: usize = 256;
 pub const MAX_MEDIA_DATA_BYTES: u32 = 4 * 1024 * 1024;
 /// Largest stream name or codec, in bytes.
 pub const MAX_MEDIA_NAME_BYTES: usize = 64;
+/// Longest reason a worker is told its predecessor in the call stopped for, in bytes.
+pub const MAX_MEDIA_RESTART_BYTES: usize = 512;
 
 /// Items in time order since the previous batch. `dropped` counts batches the host
 /// discarded because the plugin fell behind.
@@ -100,6 +102,10 @@ pub enum CallEvent {
 		channel_id: String,
 		#[serde(default, skip_serializing_if = "Option::is_none")]
 		guild_id: Option<String>,
+		/// Why the worker before this one in the same call stopped, when it failed and
+		/// this one was started in its place.
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		restarted_after: Option<String>,
 	},
 	Joined {
 		user_id: String,
@@ -134,10 +140,17 @@ impl MediaBatch {
 					CallEvent::Started {
 						channel_id,
 						guild_id,
+						restarted_after,
 					} => {
 						app::entity_id(channel_id)?;
 						if let Some(guild) = guild_id {
 							app::entity_id(guild)?;
+						}
+						if restarted_after
+							.as_ref()
+							.is_some_and(|reason| reason.len() > MAX_MEDIA_RESTART_BYTES)
+						{
+							return Err(Error::Limit);
 						}
 					}
 					CallEvent::Joined { user_id } | CallEvent::Left { user_id } => {

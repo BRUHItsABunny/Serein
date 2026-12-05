@@ -1734,6 +1734,22 @@ fn media_actions_pair_with_their_grant_take_bounded_batches_and_only_caption() {
 		),
 		(batch(vec![chunk("user 5", 0, 1)], 10), "stream name"),
 		(
+			batch(
+				vec![MediaItem::Event {
+					time_us: 0,
+					event: CallEvent::Started {
+						channel_id: "20".into(),
+						guild_id: None,
+						restarted_after: Some(
+							"x".repeat(extensions::media::MAX_MEDIA_RESTART_BYTES + 1),
+						),
+					},
+				}],
+				0,
+			),
+			"restart reason",
+		),
+		(
 			batch(vec![], extensions::media::MAX_MEDIA_DATA_BYTES + 1),
 			"data size",
 		),

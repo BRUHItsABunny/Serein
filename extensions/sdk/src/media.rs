@@ -73,6 +73,11 @@ pub enum CallEvent {
 		channel_id: String,
 		#[serde(default)]
 		guild_id: Option<String>,
+		/// (Preview) Why the worker before this one in the same call stopped, such as running
+		/// out of fuel or memory, when it failed and Serein started this one in its place.
+		/// Absent for a call's first worker. At most 512 bytes.
+		#[serde(default)]
+		restarted_after: Option<String>,
 	},
 	Joined {
 		user_id: String,
