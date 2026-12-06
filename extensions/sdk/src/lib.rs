@@ -365,36 +365,81 @@ fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
 	Ok(buffer.0)
 }
 
+/// The ABI's buffer bookkeeping, for [`export!`]. A media worker's instance stays loaded
+/// for a whole call, so every buffer is freed: each input once its call is handled, and
+/// each output when the next call starts, after the host has copied it out.
+#[doc(hidden)]
+pub mod abi {
+	use std::cell::RefCell;
+
+	thread_local! {
+		static OUTPUT: RefCell<Option<Box<[u8]>>> = const { RefCell::new(None) };
+	}
+
+	/// A buffer for the host to write `length` input bytes into; 0 if none can be given.
+	pub fn alloc(length: u32) -> u32 {
+		if length == 0 || length as usize > crate::MAX_IO_BYTES {
+			return 0;
+		}
+		let buffer = vec![0_u8; length as usize].into_boxed_slice();
+		Box::into_raw(buffer) as *mut u8 as u32
+	}
+
+	/// Handles one call: frees the last call's output, runs `handle` on the input, frees
+	/// the input, and keeps this output until the next call. Returns the output's
+	/// `pointer << 32 | length`, or 0.
+	///
+	/// # Safety
+	/// `pointer` and `length` must be a buffer [`alloc`] returned, used once.
+	pub unsafe fn invoke(
+		pointer: u32,
+		length: u32,
+		handle: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+	) -> u64 {
+		OUTPUT.with_borrow_mut(|output| *output = None);
+		if pointer == 0 || length == 0 || length as usize > crate::MAX_IO_BYTES {
+			return 0;
+		}
+		// SAFETY: `alloc` made this boxed slice of exactly `length` bytes, and the host
+		// hands it back once.
+		let input = unsafe {
+			Box::from_raw(std::ptr::slice_from_raw_parts_mut(
+				pointer as *mut u8,
+				length as usize,
+			))
+		};
+		let Some(output) = handle(&input) else {
+			return 0;
+		};
+		drop(input);
+		let output = output.into_boxed_slice();
+		let packed = ((output.as_ptr() as u32 as u64) << 32) | output.len() as u64;
+		OUTPUT.with_borrow_mut(|slot| *slot = Some(output));
+		packed
+	}
+}
+
 /// Export a typed handler as Serein ABI version 1, including `fn(Invocation) -> Output`.
-/// Each invocation gets a fresh instance, so buffers are reclaimed when it finishes.
+/// Buffers are freed as calls go, so an instance that stays loaded, as a media worker's
+/// does, keeps the same memory across any number of calls.
 #[macro_export]
 macro_rules! export {
 	($handler:path) => {
 		#[unsafe(no_mangle)]
 		pub extern "C" fn serein_alloc(length: u32) -> u32 {
-			if length == 0 || length as usize > $crate::MAX_IO_BYTES {
-				return 0;
-			}
-			let buffer = ::std::vec![0_u8; length as usize].into_boxed_slice();
-			::std::boxed::Box::into_raw(buffer) as *mut u8 as u32
+			$crate::abi::alloc(length)
 		}
 
 		/// # Safety
 		/// The Serein host supplies the pointer returned by `serein_alloc` and its allocated length.
 		#[unsafe(no_mangle)]
 		pub unsafe extern "C" fn serein_invoke(pointer: u32, length: u32) -> u64 {
-			if pointer == 0 || length == 0 || length as usize > $crate::MAX_IO_BYTES {
-				return 0;
+			// SAFETY: the host ABI passes back the buffer `serein_alloc` gave it.
+			unsafe {
+				$crate::abi::invoke(pointer, length, |input| {
+					$crate::dispatch_typed(input, $handler).ok()
+				})
 			}
-			// SAFETY: the host ABI owns this allocation and writes exactly `length` bytes.
-			let input =
-				unsafe { ::std::slice::from_raw_parts(pointer as *const u8, length as usize) };
-			let Ok(output) = $crate::dispatch_typed(input, $handler) else {
-				return 0;
-			};
-			let length = output.len() as u64;
-			let pointer = ::std::boxed::Box::into_raw(output.into_boxed_slice()) as *mut u8 as u32;
-			((pointer as u64) << 32) | length
 		}
 	};
 }
