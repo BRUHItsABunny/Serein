@@ -3074,6 +3074,13 @@ impl MessagingUi {
 			&crate::i18n::translate("voice-voice-settings-content-camera"),
 			|ui| self.camera_settings_content(ui, demo),
 		);
+		if !compact {
+			design::group(
+				ui,
+				&crate::i18n::translate("voice-screen-share-settings"),
+				|ui| self.screen_share_settings_content(ui),
+			);
+		}
 		if active && let Some(code) = &self.voice_privacy_code {
 			egui::CollapsingHeader::new(crate::i18n::translate(
 				"voice-voice-settings-content-voice-privacy-code",
@@ -3092,6 +3099,49 @@ impl MessagingUi {
 					.color(colors.muted),
 				);
 			});
+		}
+	}
+
+	/// The ceiling a screen share's bitrate stays under; congestion control still lowers it.
+	fn screen_share_settings_content(&mut self, ui: &mut egui::Ui) {
+		ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+		design::section(
+			ui,
+			"voice-screen-share-bitrate",
+			Some("voice-screen-share-bitrate-help"),
+		);
+		let range = model::voice_settings::SCREEN_BIT_RATES;
+		let chosen = &mut self.screen.max_bit_rate;
+		if design::radio_row(
+			ui,
+			chosen.is_none(),
+			"voice-screen-share-bitrate-automatic",
+			Some("voice-screen-share-bitrate-automatic-detail"),
+		)
+		.clicked()
+		{
+			*chosen = None;
+		}
+		if design::radio_row(
+			ui,
+			chosen.is_some(),
+			"voice-screen-share-bitrate-custom",
+			Some("voice-screen-share-bitrate-custom-detail"),
+		)
+		.clicked()
+			&& chosen.is_none()
+		{
+			*chosen = Some(8_000_000);
+		}
+		if let Some(bits) = chosen {
+			// Edited in Mb/s, kept in steps of 100 kb/s.
+			let mut megabits = *bits as f32 / 1_000_000.0;
+			let low = *range.start() as f32 / 1_000_000.0;
+			let high = *range.end() as f32 / 1_000_000.0;
+			if design::slider(ui, &mut megabits, low..=high, " Mb/s").changed() {
+				let rounded = (megabits.clamp(low, high) * 10.0).round() as u32 * 100_000;
+				*bits = rounded.clamp(*range.start(), *range.end());
+			}
 		}
 	}
 

@@ -76,6 +76,7 @@ impl Settings {
 				!= model::voice_settings::NoiseSuppression::Off,
 			voice_processing: Some(ui.voice_processing),
 			voice_microphone_quality: ui.voice_microphone_quality,
+			voice_screen_max_bitrate_kbps: ui.screen.max_bit_rate.map(|bits| bits / 1000),
 			voice_push_to_talk: ui.voice_push_to_talk,
 			confirm_call_switch: !ui.skip_call_switch_confirmation,
 			voice_muted: ui.voice_muted,
@@ -141,6 +142,11 @@ impl Settings {
 			model::voice_settings::VoiceProcessing::from_legacy(value.voice_noise_suppression)
 		});
 		ui.voice_microphone_quality = value.voice_microphone_quality;
+		// A ceiling outside the choosable range, from an edited file, falls back to automatic.
+		ui.screen.max_bit_rate = value
+			.voice_screen_max_bitrate_kbps
+			.and_then(|kbps| kbps.checked_mul(1000))
+			.filter(|bits| model::voice_settings::SCREEN_BIT_RATES.contains(bits));
 		ui.voice_push_to_talk = value.voice_push_to_talk;
 		ui.skip_call_switch_confirmation = !value.confirm_call_switch;
 		ui.voice_muted = value.voice_muted;
@@ -818,6 +824,42 @@ mod tests {
 			ui.voice_processing.effective().suppression,
 			model::voice_settings::NoiseSuppression::Off
 		);
+	}
+
+	#[test]
+	fn screen_bitrate_ceiling_round_trips_and_ignores_edited_values_out_of_range() {
+		let mut settings = Settings {
+			loaded: true,
+			..Default::default()
+		};
+		let mut ui = ui::MessagingUi::default();
+		settings.apply(&mut ui);
+		assert_eq!(ui.screen.max_bit_rate, None);
+		ui.screen.max_bit_rate = Some(12_300_000);
+		settings.observe(&ui);
+		assert!(settings.state.dirty);
+		let saved = serde_json::to_string(&settings.current).unwrap();
+		let restored: AppPreferences = serde_json::from_str(&saved).unwrap();
+		assert_eq!(restored.voice_screen_max_bitrate_kbps, Some(12_300));
+
+		let mut reopened = ui::MessagingUi::default();
+		for (kbps, expected) in [
+			(Some(12_300), Some(12_300_000)),
+			(Some(100), None),
+			(Some(16_001), None),
+			(Some(u32::MAX), None),
+			(None, None),
+		] {
+			Settings {
+				current: AppPreferences {
+					voice_screen_max_bitrate_kbps: kbps,
+					..restored.clone()
+				},
+				..Default::default()
+			}
+			.apply(&mut reopened);
+			assert_eq!(reopened.screen.max_bit_rate, expected, "{kbps:?}");
+		}
 	}
 
 	struct TestWindow {

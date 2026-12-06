@@ -4437,6 +4437,13 @@ voice-voice-processing-controls-suppression-strength = 억제 강도
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = 카메라
+voice-screen-share-settings = 화면 공유
+voice-screen-share-bitrate = 최대 비트레이트
+voice-screen-share-bitrate-help = 화면 공유가 보낼 수 있는 최대치입니다. 연결이 따라가지 못하면 Serein이 여전히 낮춥니다. 다음 화면 공유부터 적용됩니다.
+voice-screen-share-bitrate-automatic = 자동
+voice-screen-share-bitrate-automatic-detail = 공유하는 해상도와 프레임 속도에 따라 정해집니다: 1080p 30fps에서 8Mb/s, 최대 16Mb/s.
+voice-screen-share-bitrate-custom = 사용자 지정
+voice-screen-share-bitrate-custom-detail = 해상도와 프레임 속도에 관계없이 0.5~16Mb/s 사이에서 직접 정하는 상한입니다. 높을수록 선명하지만 업로드가 더 필요합니다.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = 다른 참여자와 비교하세요. 이 코드는 암호화된 통화 그룹에 따라 변경됩니다.
 # Context: voice_settings_content

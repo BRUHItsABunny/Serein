@@ -2811,6 +2811,7 @@ mod tests {
 				fps: 30,
 				cursor: true,
 				audio: true,
+				max_bit_rate: None,
 			},
 			max_bitrate: 4_000_000,
 			frames,

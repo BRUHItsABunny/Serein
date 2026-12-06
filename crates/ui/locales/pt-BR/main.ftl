@@ -4479,6 +4479,13 @@ voice-voice-processing-controls-suppression-strength = Força de supressão
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Câmera
+voice-screen-share-settings = Compartilhamento de tela
+voice-screen-share-bitrate = Taxa de bits máxima
+voice-screen-share-bitrate-help = O máximo que seu compartilhamento de tela pode enviar. O Serein ainda a reduz quando a conexão não acompanha. Vale a partir do próximo compartilhamento de tela.
+voice-screen-share-bitrate-automatic = Automática
+voice-screen-share-bitrate-automatic-detail = Definida pela resolução e taxa de quadros compartilhadas: 8 Mb/s em 1080p a 30 fps, até 16 Mb/s.
+voice-screen-share-bitrate-custom = Personalizada
+voice-screen-share-bitrate-custom-detail = Seu próprio limite, de 0,5 a 16 Mb/s, em qualquer resolução e taxa de quadros. Mais alto fica mais nítido, mas exige mais upload.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Compare com os outros participantes. Este código muda com o grupo de chamadas criptografadas.
 # Context: voice_settings_content

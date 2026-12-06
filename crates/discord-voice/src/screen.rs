@@ -939,6 +939,7 @@ mod tests {
 			fps: 30,
 			cursor: true,
 			audio: false,
+			max_bit_rate: None,
 		};
 		let mut encoder = encoder(settings, settings.bit_rate()).unwrap();
 		let mut yuv = YUVBuffer::new(1280, 720);

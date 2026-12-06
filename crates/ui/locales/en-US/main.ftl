@@ -4631,6 +4631,13 @@ voice-voice-processing-controls-suppression-strength = Suppression strength
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Camera
+voice-screen-share-settings = Screen share
+voice-screen-share-bitrate = Bitrate ceiling
+voice-screen-share-bitrate-help = The most your screen share may send. Serein still lowers it when the connection struggles. Applies to your next screen share.
+voice-screen-share-bitrate-automatic = Automatic
+voice-screen-share-bitrate-automatic-detail = Set by the resolution and frame rate you share at: 8 Mb/s for 1080p at 30 fps, up to 16 Mb/s.
+voice-screen-share-bitrate-custom = Custom
+voice-screen-share-bitrate-custom-detail = Your own ceiling, from 0.5 to 16 Mb/s, at any resolution and frame rate. Higher looks sharper but needs more upload.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Compare with the other participants. This code changes with the encrypted call group.
 # Context: voice_settings_content

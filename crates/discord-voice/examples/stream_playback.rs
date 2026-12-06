@@ -29,6 +29,7 @@ pub(crate) fn main() {
 			fps,
 			cursor: true,
 			audio: false,
+			max_bit_rate: None,
 		};
 		assert!(settings.valid());
 		assert_eq!(

@@ -4479,6 +4479,13 @@ voice-voice-processing-controls-suppression-strength = Force de suppression
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Caméra
+voice-screen-share-settings = Partage d’écran
+voice-screen-share-bitrate = Débit maximal
+voice-screen-share-bitrate-help = Le maximum que votre partage d’écran peut envoyer. Serein le réduit quand même si la connexion ne suit pas. S’applique à votre prochain partage d’écran.
+voice-screen-share-bitrate-automatic = Automatique
+voice-screen-share-bitrate-automatic-detail = Fixé par la résolution et la fréquence d’images partagées : 8 Mb/s en 1080p à 30 i/s, jusqu’à 16 Mb/s.
+voice-screen-share-bitrate-custom = Personnalisé
+voice-screen-share-bitrate-custom-detail = Votre propre plafond, de 0,5 à 16 Mb/s, quelles que soient la résolution et la fréquence d’images. Plus haut est plus net mais demande plus d’envoi.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Comparez avec les autres participants. Ce code change avec le groupe d'appel crypté.
 # Context: voice_settings_content
