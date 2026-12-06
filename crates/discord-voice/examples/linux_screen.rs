@@ -77,6 +77,7 @@ fn nvenc_exit() {
 		fps: 30,
 		cursor: true,
 		audio: false,
+		max_bit_rate: None,
 	};
 	let stop = Arc::new(AtomicBool::new(false));
 	let worker_stop = stop.clone();

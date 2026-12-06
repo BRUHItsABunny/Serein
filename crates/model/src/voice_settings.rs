@@ -19,6 +19,10 @@ impl CameraFrameRate {
 	}
 }
 
+/// Screen share bitrate ceilings a user may choose, in bits per second. The top is the
+/// automatic ceiling's own maximum.
+pub const SCREEN_BIT_RATES: std::ops::RangeInclusive<u32> = 500_000..=16_000_000;
+
 /// Bitrate a voice channel uses when the service did not send one, as in DM and group calls.
 pub const DEFAULT_CHANNEL_BITRATE: u32 = 64_000;
 

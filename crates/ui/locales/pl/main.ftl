@@ -4358,6 +4358,13 @@ voice-voice-processing-controls-suppression-strength = Siła tłumienia
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Kamera
+voice-screen-share-settings = Udostępnianie ekranu
+voice-screen-share-bitrate = Maksymalna przepływność
+voice-screen-share-bitrate-help = Najwięcej, ile może wysyłać udostępnianie ekranu. Serein i tak ją obniży, gdy połączenie nie nadąża. Działa od następnego udostępniania ekranu.
+voice-screen-share-bitrate-automatic = Automatycznie
+voice-screen-share-bitrate-automatic-detail = Zależy od rozdzielczości i liczby klatek udostępniania: 8 Mb/s dla 1080p przy 30 kl./s, najwyżej 16 Mb/s.
+voice-screen-share-bitrate-custom = Własna
+voice-screen-share-bitrate-custom-detail = Twój własny limit, od 0,5 do 16 Mb/s, przy dowolnej rozdzielczości i liczbie klatek. Wyższy wygląda ostrzej, ale wymaga szybszego wysyłania.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Porównaj ten kod z kodem u pozostałych uczestników. Zmienia się wraz ze składem grupy uczestniczącej w szyfrowanej rozmowie.
 # Context: voice_settings_content

@@ -521,6 +521,7 @@ mod tests {
 			fps: 30,
 			cursor: true,
 			audio: false,
+			max_bit_rate: None,
 		}
 	}
 

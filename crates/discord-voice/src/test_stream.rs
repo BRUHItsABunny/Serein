@@ -133,6 +133,7 @@ async fn exchange(rekey_timeout: bool) {
 			fps: 30,
 			cursor: false,
 			audio: true,
+			max_bit_rate: None,
 		},
 		max_bitrate: 1_000_000,
 		frames,

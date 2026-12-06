@@ -4473,6 +4473,13 @@ voice-voice-processing-controls-suppression-strength = Bastırma gücü
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Kamera
+voice-screen-share-settings = Ekran paylaşımı
+voice-screen-share-bitrate = En yüksek bit hızı
+voice-screen-share-bitrate-help = Ekran paylaşımının gönderebileceği en fazla miktar. Bağlantı yetişemediğinde Serein yine de düşürür. Bir sonraki ekran paylaşımından itibaren geçerlidir.
+voice-screen-share-bitrate-automatic = Otomatik
+voice-screen-share-bitrate-automatic-detail = Paylaştığın çözünürlük ve kare hızına göre belirlenir: 30 fps'de 1080p için 8 Mb/s, en fazla 16 Mb/s.
+voice-screen-share-bitrate-custom = Özel
+voice-screen-share-bitrate-custom-detail = Her çözünürlük ve kare hızında 0,5 ile 16 Mb/s arasında kendi sınırın. Daha yüksek daha net görünür ama daha fazla yükleme gerektirir.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Diğer katılımcılarla karşılaştırın. Bu kod şifreli çağrı grubuna göre değişir.
 # Context: voice_settings_content

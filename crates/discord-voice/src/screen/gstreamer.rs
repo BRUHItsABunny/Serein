@@ -553,6 +553,7 @@ mod tests {
 			fps: 30,
 			cursor: true,
 			audio: false,
+			max_bit_rate: None,
 		};
 		Capture::new(
 			settings,
@@ -655,6 +656,7 @@ mod tests {
 				fps: 30,
 				cursor: false,
 				audio: false,
+				max_bit_rate: None,
 			};
 			if !settings.valid() {
 				continue;

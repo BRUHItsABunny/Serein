@@ -151,6 +151,9 @@ pub struct Settings {
 	pub cursor: bool,
 	/// Share system audio with the screen; call microphone settings are independent.
 	pub audio: bool,
+	/// The user's bitrate ceiling in bits per second, in place of the one the resolution and
+	/// frame rate set; `None` keeps that one.
+	pub max_bit_rate: Option<u32>,
 }
 impl Settings {
 	/// Narrows a bound chosen before the pick to the picked source's size, never upscaling.
@@ -180,7 +183,16 @@ impl Settings {
 			&& matches!(self.fps, 15 | 30 | 60 | 90 | 120)
 	}
 
+	/// The encoder's ceiling; congestion control keeps the stream at or below it.
 	pub fn bit_rate(self) -> u32 {
+		let range = model::voice_settings::SCREEN_BIT_RATES;
+		match self.max_bit_rate {
+			Some(chosen) => chosen.clamp(*range.start(), *range.end()),
+			None => self.automatic_bit_rate(),
+		}
+	}
+
+	fn automatic_bit_rate(self) -> u32 {
 		let pixels = u64::from(self.width) * u64::from(self.height);
 		let base = if pixels <= 854 * 480 {
 			2_000_000

@@ -4502,6 +4502,13 @@ voice-voice-processing-controls-suppression-strength = 抑制強度
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = 攝影機
+voice-screen-share-settings = 螢幕分享
+voice-screen-share-bitrate = 最大位元率
+voice-screen-share-bitrate-help = 螢幕分享最多可傳送的位元率。連線跟不上時，Serein 仍會降低位元率。從下次螢幕分享開始生效。
+voice-screen-share-bitrate-automatic = 自動
+voice-screen-share-bitrate-automatic-detail = 依分享的解析度與影格率決定：1080p 30 fps 為 8 Mb/s，最高 16 Mb/s。
+voice-screen-share-bitrate-custom = 自訂
+voice-screen-share-bitrate-custom-detail = 自行設定上限，範圍 0.5 到 16 Mb/s，適用於任何解析度與影格率。越高越清晰，但需要更多上傳頻寬。
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = 請與其他參加者比對。這個碼會隨加密通話群組改變。
 # Context: voice_settings_content

@@ -48,6 +48,9 @@ pub struct ScreenUi {
 	fps: u32,
 	cursor: bool,
 	audio: bool,
+	/// The bitrate ceiling chosen in Voice & Video settings, in bits per second; `None` lets
+	/// the resolution and frame rate set it.
+	pub max_bit_rate: Option<u32>,
 }
 impl Default for ScreenUi {
 	fn default() -> Self {
@@ -71,6 +74,7 @@ impl Default for ScreenUi {
 			fps: 30,
 			cursor: true,
 			audio: cfg!(target_os = "macos"),
+			max_bit_rate: None,
 		}
 	}
 }
@@ -178,6 +182,7 @@ impl ScreenUi {
 			fps: self.fps,
 			cursor: self.cursor,
 			audio: self.audio,
+			max_bit_rate: self.max_bit_rate,
 		};
 		settings.valid().then_some(settings)
 	}
@@ -672,6 +677,7 @@ mod tests {
 			fps: 30,
 			cursor: true,
 			audio: false,
+			max_bit_rate: None,
 		};
 		let picked = bound.fitted_to(2560, 1440);
 		assert_eq!((picked.width, picked.height), (2560, 1440));
@@ -687,6 +693,26 @@ mod tests {
 		let fitted = full_hd.fitted_to(3440, 1440);
 		assert_eq!((fitted.width, fitted.height), (1920, 804));
 		assert_eq!(bound.fitted_to(0, 0).width, 3840);
+		// A chosen ceiling replaces the automatic one, above or below it, within the range.
+		let chosen = |bits| {
+			Settings {
+				max_bit_rate: Some(bits),
+				..full_hd
+			}
+			.bit_rate()
+		};
+		assert_eq!(full_hd.bit_rate(), 8_000_000);
+		assert_eq!(chosen(12_000_000), 12_000_000);
+		assert_eq!(chosen(1_000_000), 1_000_000);
+		assert_eq!(chosen(1_000), 500_000);
+		assert_eq!(chosen(u32::MAX), 16_000_000);
+		// Fitting to the picked source keeps the chosen ceiling.
+		let fitted = Settings {
+			max_bit_rate: Some(9_000_000),
+			..full_hd
+		}
+		.fitted_to(3440, 1440);
+		assert_eq!(fitted.bit_rate(), 9_000_000);
 	}
 
 	#[test]

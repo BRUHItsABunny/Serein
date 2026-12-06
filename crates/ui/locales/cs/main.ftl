@@ -4493,6 +4493,13 @@ voice-voice-processing-controls-suppression-strength = Síla potlačení
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Fotoaparát
+voice-screen-share-settings = Sdílení obrazovky
+voice-screen-share-bitrate = Maximální datový tok
+voice-screen-share-bitrate-help = Nejvíce, co může sdílení obrazovky odesílat. Serein ho přesto sníží, když spojení nestačí. Platí od příštího sdílení obrazovky.
+voice-screen-share-bitrate-automatic = Automaticky
+voice-screen-share-bitrate-automatic-detail = Podle rozlišení a snímkové frekvence sdílení: 8 Mb/s pro 1080p při 30 fps, nejvýše 16 Mb/s.
+voice-screen-share-bitrate-custom = Vlastní
+voice-screen-share-bitrate-custom-detail = Vlastní strop od 0,5 do 16 Mb/s při libovolném rozlišení a snímkové frekvenci. Vyšší vypadá ostřeji, ale potřebuje rychlejší odesílání.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = Porovnejte s ostatními účastníky. Tento kód se mění se šifrovanou hovorovou skupinou.
 # Context: voice_settings_content

@@ -130,6 +130,8 @@ pub struct AppPreferences {
 	pub voice_processing: Option<model::voice_settings::VoiceProcessing>,
 	/// Absent in older preferences, which then follow the channel bitrate.
 	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
+	/// Screen share bitrate ceiling in kb/s; absent follows the resolution and frame rate.
+	pub voice_screen_max_bitrate_kbps: Option<u32>,
 	pub voice_push_to_talk: bool,
 	/// Ask before leaving one call to join another; older preferences keep asking.
 	pub confirm_call_switch: bool,
@@ -208,6 +210,7 @@ impl Default for AppPreferences {
 			voice_noise_suppression: true,
 			voice_processing: Some(model::voice_settings::VoiceProcessing::default()),
 			voice_microphone_quality: Default::default(),
+			voice_screen_max_bitrate_kbps: None,
 			voice_push_to_talk: false,
 			confirm_call_switch: true,
 			voice_muted: false,

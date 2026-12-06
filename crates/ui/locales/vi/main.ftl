@@ -4629,6 +4629,13 @@ voice-voice-processing-controls-suppression-strength = Sức mạnh đàn áp
 # Context: voice_settings_content
 # Context: voice_settings_content
 voice-voice-settings-content-camera = Máy ảnh
+voice-screen-share-settings = Chia sẻ màn hình
+voice-screen-share-bitrate = Tốc độ bit tối đa
+voice-screen-share-bitrate-help = Mức tối đa mà chia sẻ màn hình có thể gửi. Serein vẫn hạ xuống khi kết nối không theo kịp. Áp dụng cho lần chia sẻ màn hình tiếp theo.
+voice-screen-share-bitrate-automatic = Tự động
+voice-screen-share-bitrate-automatic-detail = Theo độ phân giải và tốc độ khung hình bạn chia sẻ: 8 Mb/s cho 1080p ở 30 fps, tối đa 16 Mb/s.
+voice-screen-share-bitrate-custom = Tùy chỉnh
+voice-screen-share-bitrate-custom-detail = Giới hạn của riêng bạn, từ 0,5 đến 16 Mb/s, ở mọi độ phân giải và tốc độ khung hình. Cao hơn thì sắc nét hơn nhưng cần tốc độ tải lên lớn hơn.
 # Context: voice_settings_content
 voice-voice-settings-content-compare-with-the-other-participants-this-code-changes-with-the = So sánh với những người tham gia khác. Mã này thay đổi theo nhóm cuộc gọi được mã hóa.
 # Context: voice_settings_content

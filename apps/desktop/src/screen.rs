@@ -689,6 +689,7 @@ mod tests {
 				fps: 30,
 				cursor: true,
 				audio: false,
+				max_bit_rate: None,
 			}));
 			let call = Call {
 				generation: state.generation,
@@ -772,6 +773,7 @@ mod tests {
 					fps: 30,
 					cursor: true,
 					audio: false,
+					max_bit_rate: None,
 				},
 			)),
 			..Screen::default()
@@ -817,6 +819,7 @@ mod tests {
 						fps: 30,
 						cursor: true,
 						audio: false,
+						max_bit_rate: None,
 					},
 				)
 			}),
