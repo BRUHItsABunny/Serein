@@ -995,6 +995,13 @@ host-call budgets and fresh fuel: 50,000,000 plus 16 per byte of the batch's dat
 full 4 MiB batch gets about 117,000,000. Its `media_read` and `file_write` copies cost 1
 fuel per 64 bytes, as Wasm's own `memory.copy` does, instead of 4 per byte.
 
+Because the instance stays loaded, every buffer must be freed. The SDK's `export!` frees
+each call's input once handled and its output when the next call starts; build media
+workers with an SDK that has `serein_extension_sdk::abi`. Earlier SDKs left both behind,
+about 2 KiB per batch at 50 batches a second in a busy call, so a worker ran out of its
+64 MiB within about ten minutes and was restarted. A plugin with its own ABI glue must
+free them too.
+
 The action receives `media`: `seq`, `dropped` (batches the host discarded because the
 plugin fell behind), `data_bytes` and up to 256 `items` in time order:
 

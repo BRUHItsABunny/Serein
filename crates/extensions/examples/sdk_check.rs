@@ -1,8 +1,8 @@
 //! Offline ABI compatibility and timing check after building the standalone SDK examples.
 //! `cargo run --locked --release -p extensions --example sdk_check -- <wasm-directory> <catalog-wasm-directory>`
 use extensions::{
-	Element, Invocation, MAX_MODULE_BYTES, MessageEvent, MessageEventKind, Output, Package, invoke,
-	parse_package,
+	Capability, Element, Invocation, MAX_MODULE_BYTES, MediaInstance, MessageEvent,
+	MessageEventKind, NoHostImports, Output, Package, invoke, parse_package,
 };
 use std::{
 	io::Read,
@@ -154,6 +154,60 @@ fn check_message_counter(name: &str, package: &Package) {
 	println!(
 		"{name}/create: invoke_median_us={:.3} (5 samples x 20 calls; one warmup; new runtime per call; excludes worker IO)",
 		samples[2] as f64 / 1000.0
+	);
+}
+
+/// A media worker's instance stays loaded for a whole call, so the SDK's ABI glue must free
+/// every call's input and output; a leak of each would exhaust the 64 MiB sandbox within
+/// minutes of 50 batches a second.
+fn check_long_lived_memory(name: &str, mut package: Package) {
+	package.manifest.capabilities.push(Capability::MediaWorker);
+	package.manifest.actions.push(extensions::Action {
+		id: "media".into(),
+		label: "Media".into(),
+		surface: extensions::Surface::Media,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
+	});
+	let grants = package.manifest.capabilities.clone();
+	let mut instance = MediaInstance::new(package, &grants, Box::new(NoHostImports))
+		.expect("a media instance starts");
+	// A full batch, as a worker gets 50 a second in a busy call.
+	let items: Vec<_> = (0..extensions::media::MAX_MEDIA_ITEMS)
+		.map(|n| extensions::MediaItem::Gap {
+			stream: format!("voice:{}", 100_000_000_000_000_000_u64 + n as u64),
+			time_us: n as u64 * 20_000,
+			lost: 1,
+		})
+		.collect();
+	let input = Invocation {
+		action: "media".into(),
+		media: Some(Box::new(extensions::MediaBatch {
+			seq: 1,
+			dropped: 0,
+			data_bytes: 0,
+			items,
+		})),
+		..Default::default()
+	};
+	instance
+		.invoke(&input, Vec::new())
+		.expect("first batch succeeds");
+	let settled = instance.memory_bytes();
+	for _ in 0..300 {
+		instance.invoke(&input, Vec::new()).expect("batch succeeds");
+	}
+	let grown = instance.memory_bytes() - settled;
+	println!(
+		"{name}: memory {settled} bytes after one batch, +{grown} after 300 more full batches"
+	);
+	assert!(
+		grown <= 256 * 1024,
+		"{name}: a long-lived instance grew {grown} bytes over 300 calls"
 	);
 }
 
@@ -719,13 +773,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			"../../../examples/extensions/packages/message-counter.serein-extension"
 		))?,
 	);
-	check_message_counter(
-		"message-counter/rebuilt",
-		&rebuilt(
-			include_str!("../../../examples/extensions/message-counter/manifest.json"),
-			&wasm_dir.join("message_counter.wasm"),
-		)?,
-	);
+	let counter = rebuilt(
+		include_str!("../../../examples/extensions/message-counter/manifest.json"),
+		&wasm_dir.join("message_counter.wasm"),
+	)?;
+	check_message_counter("message-counter/rebuilt", &counter);
+	check_long_lived_memory("message-counter/rebuilt", counter);
 	check_app_toolbox(
 		"app-toolbox/committed",
 		&parse_package(include_bytes!(

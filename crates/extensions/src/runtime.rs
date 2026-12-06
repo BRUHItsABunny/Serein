@@ -669,6 +669,12 @@ impl MediaInstance {
 			package,
 		})
 	}
+	/// Bytes of linear memory the instance has grown to; it never shrinks.
+	pub fn memory_bytes(&self) -> usize {
+		self.instance
+			.get_memory(&self.store, "memory")
+			.map_or(0, |memory| memory.data_size(&self.store))
+	}
 	/// Runs one call with `data`, the batch's binary payload `media_read` copies from.
 	pub fn invoke(&mut self, input: &Invocation, data: Vec<u8>) -> Result<Output, Error> {
 		let bytes = prepare(&self.package, input)?;
