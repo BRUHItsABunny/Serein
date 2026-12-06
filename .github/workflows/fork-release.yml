@@ -11,9 +11,15 @@ on:
         description: Release tag, the upstream nightly it builds on plus -fork.N (v1.0.0-nightly.20261123.102-fork.1)
         type: string
         required: true
+      recheck:
+        description: Run the checks even if this code already passed them in CI
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  # Looks up markers of code CI already checked (.github/scripts/checked.sh).
+  actions: read
 
 concurrency:
   group: serein-fork-release
@@ -50,6 +56,43 @@ jobs:
           python3 .github/release/version.py "$version"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # A release dispatched right after a merge would otherwise check the code at the same
+      # time as CI does on the push. Wait for CI's checks on this commit to finish, so the
+      # builds below skip what passed and check only what did not.
+      - name: Wait for CI still checking this commit
+        if: ${{ !inputs.recheck }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          labels="native-macOS-ARM64 native-Windows-X64 native-Windows-ARM64"
+          for attempt in $(seq 1 90); do
+            missing=""
+            for label in $labels; do
+              out=$(mktemp)
+              GITHUB_OUTPUT=$out bash .github/scripts/checked.sh "$label" >/dev/null
+              grep -q '^hit=true$' "$out" || missing="$missing $label"
+            done
+            if [ -z "$missing" ]; then
+              echo "CI already checked this code on every release OS."
+              exit 0
+            fi
+            runs=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --json status --jq '"\(length) \([.[] | select(.status != "completed")] | length)"')
+            # A run for a commit pushed seconds ago may not exist yet; give it 3 minutes.
+            if [ "${runs% *}" = "0" ] && [ "$attempt" -le 3 ]; then
+              echo "Waiting for CI to start on this commit"
+              sleep 60
+              continue
+            fi
+            if [ "${runs#* }" = "0" ]; then
+              echo "Not checked by CI on:$missing; those builds check it themselves."
+              exit 0
+            fi
+            echo "CI is still checking this commit (not yet on:$missing)"
+            sleep 60
+          done
+          echo "Stopped waiting for CI; unchecked builds check the code themselves."
       - uses: actions/upload-artifact@v7.0.1
         with:
           name: release-manifests
@@ -83,18 +126,29 @@ jobs:
         with:
           name: release-manifests
           path: .
-      - uses: dtolnay/rust-toolchain@1.99.1
+      # Same code CI passed on this OS: skip the checks rather than run them again.
+      - name: Already checked?
+        id: checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEREIN_RECHECK: ${{ inputs.recheck }}
+        run: bash .github/scripts/checked.sh "native-$RUNNER_OS-$RUNNER_ARCH"
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1
           components: rustfmt, clippy
       - name: Install NSIS
         if: runner.os == 'Windows'
         run: choco install nsis --no-progress -y
       - name: Offline checks
+        if: steps.checked.outputs.hit != 'true'
         run: cargo xtask check
       - uses: oven-sh/setup-bun@v2.2.0
+        if: steps.checked.outputs.hit != 'true'
         with:
           bun-version: 1.4.2
-      - run: bun tests/login-handoff.cjs
+      - if: steps.checked.outputs.hit != 'true'
+        run: bun tests/login-handoff.cjs
       - name: Package app
         run: |
           cargo xtask package
