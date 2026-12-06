@@ -107,10 +107,12 @@ jobs:
         run: cargo replay
       - if: github.event_name != 'pull_request'
         run: cargo replay --soak 5
+      # Fork releases package each merge to main moments later with their own version, so a
+      # push does not package it as well; dispatch this workflow for an unreleased package.
       - name: Package app without demo or developer features
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         run: cargo xtask package
-      - if: github.event_name != 'pull_request'
+      - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7.0.1
         with:
           name: serein-${{ runner.os }}-${{ runner.arch }}-unsigned
@@ -171,13 +173,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
-      - uses: Swatinem/rust-cache@v2.9.2
+      # A prebuilt cargo-audit, rather than one compiled and kept in the Actions cache, whose
+      # 10 GB the native jobs' caches need.
+      - uses: taiki-e/install-action@v2.90.15
         with:
-          key: cargo-audit-0.22.2
-          cache-targets: false
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo install cargo-audit --version 0.22.2 --locked --no-default-features
+          tool: cargo-audit@0.22.2
       - run: cargo audit --deny warnings
   licenses:
     needs: checked
@@ -188,13 +188,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
+      - uses: taiki-e/install-action@v2.90.15
+        with:
+          tool: cargo-deny@0.20.2
       - uses: Swatinem/rust-cache@v2.9.2
         with:
-          key: cargo-deny-0.20.2
+          key: licenses
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - parallel:
-          - run: cargo install cargo-deny --version 0.20.2 --locked
           - run: cargo fetch --locked
           - run: cargo fetch --locked --manifest-path fuzz/Cargo.toml
           - uses: oven-sh/setup-bun@v2.2.0

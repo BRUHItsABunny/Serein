@@ -137,6 +137,12 @@ jobs:
         with:
           toolchain: 1.100.1
           components: rustfmt, clippy
+      # CI's cache for this OS (its native job's key), restored read only: the release build's
+      # own version would churn it, and the Actions cache has no room for a second copy.
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          shared-key: native
+          save-if: false
       - name: Install NSIS
         if: runner.os == 'Windows'
         run: choco install nsis --no-progress -y
