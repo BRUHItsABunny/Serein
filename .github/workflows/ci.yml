@@ -13,7 +13,7 @@ permissions:
   # Looks up markers of code that already passed (.github/scripts/checked.sh).
   actions: read
 jobs:
-  # Which Linux-only checks already passed on this exact code; those jobs are skipped.
+  # Which Linux-only checks already passed on this exact code; pull requests skip those jobs.
   # cargo audit always runs: new advisories appear without the code changing.
   checked:
     runs-on: ubuntu-latest
@@ -72,31 +72,49 @@ jobs:
           # The windows-11-arm cache restores without bun.exe; download it there instead.
           no-cache: ${{ matrix.os == 'windows-11-arm' }}
       - uses: Swatinem/rust-cache@v2.9.2
+        id: cache
         with:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Only main saves the cache, and only a run that compiles the checks saves a useful one.
+      # So main skips them only when its cache was restored exactly (nothing to save); after
+      # a dependency change or an eviction it checks again and saves the cache warm.
+      - name: Skip the checks?
+        id: skip
+        shell: bash
+        env:
+          CHECKED: ${{ steps.checked.outputs.hit }}
+          EXACT_CACHE: ${{ steps.cache.outputs.cache-hit }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          skip=false
+          if [ "$CHECKED" = true ] && { [ "$EVENT" = pull_request ] || [ "$EXACT_CACHE" = true ]; }; then
+            skip=true
+          fi
+          echo "Checks skipped: $skip"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
       # The production build without development fixtures is checked by cargo xtask check.
       - name: Check offline demo targets
-        if: steps.checked.outputs.hit != 'true'
+        if: steps.skip.outputs.skip != 'true'
         run: cargo check --locked -p serein -p ui --all-targets --features serein/demo
       - name: Test offline typing with demo support
-        if: steps.checked.outputs.hit != 'true'
+        if: steps.skip.outputs.skip != 'true'
         run: cargo test --locked -p serein -p ui -p client-core -p discord-api --features serein/demo --lib --bins typing
-      - if: steps.checked.outputs.hit != 'true'
+      - if: steps.skip.outputs.skip != 'true'
         run: cargo xtask check
       - parallel:
           - name: Flatpak encoding after GTK initialization (synthetic)
-            if: runner.os == 'Linux' && steps.checked.outputs.hit != 'true'
+            if: runner.os == 'Linux' && steps.skip.outputs.skip != 'true'
             run: xvfb-run -a cargo test --locked -p platform --features winit/x11,winit/wayland --lib flatpak_locale_tests::post_gtk_flatpak_encoding_preflight -- --exact --ignored
-          - if: steps.checked.outputs.hit != 'true'
+          - if: steps.skip.outputs.skip != 'true'
             run: bun tests/login-handoff.cjs
-          - if: steps.checked.outputs.hit != 'true'
+          - if: steps.skip.outputs.skip != 'true'
             run: bun tests/xtask-workspace.cjs
           - name: Linux package regression
-            if: runner.os == 'Linux' && steps.checked.outputs.hit != 'true'
+            if: runner.os == 'Linux' && steps.skip.outputs.skip != 'true'
             run: PYTHONDONTWRITEBYTECODE=1 python3 packaging/linux/test_package.py
       - name: Mark this code as checked on this OS
-        if: steps.checked.outputs.hit != 'true'
+        if: steps.skip.outputs.skip != 'true'
         uses: actions/upload-artifact@v7.0.1
         with:
           name: ${{ steps.checked.outputs.name }}
@@ -119,7 +137,8 @@ jobs:
           path: dist/
   extension-sdk:
     needs: checked
-    if: needs.checked.outputs.extension-sdk != 'true'
+    # Always on main, which keeps this job's cache warm; pull requests skip code that passed.
+    if: needs.checked.outputs.extension-sdk != 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -181,7 +200,7 @@ jobs:
       - run: cargo audit --deny warnings
   licenses:
     needs: checked
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.checked.outputs.licenses != 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.checked.outputs.licenses != 'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -213,7 +232,7 @@ jobs:
           retention-days: 30
   fuzz:
     needs: checked
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.checked.outputs.fuzz != 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.checked.outputs.fuzz != 'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
