@@ -10,7 +10,32 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+  # Looks up markers of code that already passed (.github/scripts/checked.sh).
+  actions: read
 jobs:
+  # Which Linux-only checks already passed on this exact code; those jobs are skipped.
+  # cargo audit always runs: new advisories appear without the code changing.
+  checked:
+    runs-on: ubuntu-latest
+    outputs:
+      extension-sdk: ${{ steps.extension-sdk.outputs.hit }}
+      extension-sdk-name: ${{ steps.extension-sdk.outputs.name }}
+      licenses: ${{ steps.licenses.outputs.hit }}
+      licenses-name: ${{ steps.licenses.outputs.name }}
+      fuzz: ${{ steps.fuzz.outputs.hit }}
+      fuzz-name: ${{ steps.fuzz.outputs.name }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: extension-sdk
+        run: bash .github/scripts/checked.sh extension-sdk
+      - id: licenses
+        run: bash .github/scripts/checked.sh licenses
+      - id: fuzz
+        run: bash .github/scripts/checked.sh fuzz
   native:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
@@ -20,10 +45,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
+      # Code that already passed these checks on this OS (the same git tree, as when a pull
+      # request that was up to date merges) is not checked again; replay and packaging still run.
+      - name: Already checked?
+        id: checked
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/checked.sh "native-$RUNNER_OS-$RUNNER_ARCH"
       # Steps in one parallel group must not share a Cargo target directory.
       - parallel:
           - name: Mac signing regression (offline)
-            if: runner.os != 'Windows'
+            if: runner.os != 'Windows' && steps.checked.outputs.hit != 'true'
             run: bash packaging/macos/test_sign_release.sh
           - name: Linux native dependencies
             if: runner.os == 'Linux'
@@ -42,22 +75,33 @@ jobs:
         with:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Check production build without development fixtures
-        run: cargo check --locked -p serein --bin serein --no-default-features
+      # The production build without development fixtures is checked by cargo xtask check.
       - name: Check offline demo targets
+        if: steps.checked.outputs.hit != 'true'
         run: cargo check --locked -p serein -p ui --all-targets --features serein/demo
       - name: Test offline typing with demo support
+        if: steps.checked.outputs.hit != 'true'
         run: cargo test --locked -p serein -p ui -p client-core -p discord-api --features serein/demo --lib --bins typing
-      - run: cargo xtask check
+      - if: steps.checked.outputs.hit != 'true'
+        run: cargo xtask check
       - parallel:
           - name: Flatpak encoding after GTK initialization (synthetic)
-            if: runner.os == 'Linux'
+            if: runner.os == 'Linux' && steps.checked.outputs.hit != 'true'
             run: xvfb-run -a cargo test --locked -p platform --features winit/x11,winit/wayland --lib flatpak_locale_tests::post_gtk_flatpak_encoding_preflight -- --exact --ignored
-          - run: bun tests/login-handoff.cjs
-          - run: bun tests/xtask-workspace.cjs
+          - if: steps.checked.outputs.hit != 'true'
+            run: bun tests/login-handoff.cjs
+          - if: steps.checked.outputs.hit != 'true'
+            run: bun tests/xtask-workspace.cjs
           - name: Linux package regression
-            if: runner.os == 'Linux'
+            if: runner.os == 'Linux' && steps.checked.outputs.hit != 'true'
             run: PYTHONDONTWRITEBYTECODE=1 python3 packaging/linux/test_package.py
+      - name: Mark this code as checked on this OS
+        if: steps.checked.outputs.hit != 'true'
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: ${{ steps.checked.outputs.name }}
+          path: .github/scripts/checked.sh
+          retention-days: 30
       # Release builds run on main and on manual dispatch; pull requests stop at the checks above.
       - if: github.event_name != 'pull_request'
         run: cargo replay
@@ -72,6 +116,8 @@ jobs:
           name: serein-${{ runner.os }}-${{ runner.arch }}-unsigned
           path: dist/
   extension-sdk:
+    needs: checked
+    if: needs.checked.outputs.extension-sdk != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -111,6 +157,12 @@ jobs:
       - name: Check existing and rebuilt plugins in the host sandbox (offline)
         run: cargo run --locked --release -p extensions --example sdk_check -- examples/extensions/target/wasm32-unknown-unknown/release extensions/target/wasm32-unknown-unknown/release
       - run: cargo run --locked --release -p extensions --example legacy_sdk_check
+      - name: Mark this code as checked
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: ${{ needs.checked.outputs.extension-sdk-name }}
+          path: .github/scripts/checked.sh
+          retention-days: 30
   security:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -128,7 +180,8 @@ jobs:
       - run: cargo install cargo-audit --version 0.22.2 --locked --no-default-features
       - run: cargo audit --deny warnings
   licenses:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: checked
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.checked.outputs.licenses != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -150,8 +203,15 @@ jobs:
       - parallel:
           - run: cargo xtask licenses
           - run: bun tests/license-policy.cjs
+      - name: Mark this code as checked
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: ${{ needs.checked.outputs.licenses-name }}
+          path: .github/scripts/checked.sh
+          retention-days: 30
   fuzz:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: checked
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.checked.outputs.fuzz != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -174,6 +234,12 @@ jobs:
           - run: cargo fetch --locked --manifest-path fuzz/Cargo.toml
           - run: cargo fmt --manifest-path fuzz/Cargo.toml --all -- --check
       - run: cargo xtask fuzz
+      - name: Mark this code as checked
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: ${{ needs.checked.outputs.fuzz-name }}
+          path: .github/scripts/checked.sh
+          retention-days: 30
       - uses: actions/upload-artifact@v7.0.1
         if: failure()
         with:

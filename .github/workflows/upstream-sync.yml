@@ -109,9 +109,10 @@ jobs:
       - name: Linux native dependencies
         if: steps.plan.outputs.step == 'merge'
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxrandr-dev libxcursor-dev libvulkan-dev libasound2-dev libpulse-dev cmake libclang-dev python3 dpkg-dev desktop-file-utils
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@master
         if: steps.plan.outputs.step == 'merge'
         with:
+          toolchain: 1.100.1
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2.9.2
         if: steps.plan.outputs.step == 'merge'
