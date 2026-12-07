@@ -659,6 +659,13 @@ when the invocation succeeds and its output is accepted, immediately after the
 plugin's database commits. A failed, cancelled or rejected invocation sees the same
 entries again, so entries should be stored idempotently (by `seq` or message ID).
 
+A batch too large for the plugin's fuel or memory would otherwise fail every time, so
+after a failed invocation `journal_read` returns at most half as many entries as that
+invocation read, down to one, whatever the plugin asks for. The smaller size stays
+while a backlog drains and ends once a delivery leaves nothing unread; it is kept in
+memory only. Read a batch size that fits the plugin's budget anyway: a call gets 10
+million fuel, and each failure is retried only when new entries arrive.
+
 | Entry `kind` | Fields | Meaning |
 | --- | --- | --- |
 | `create` | `channel_id`, `guild_id`, `conversation`, `message` | A new message |

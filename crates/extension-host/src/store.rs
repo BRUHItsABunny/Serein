@@ -553,6 +553,39 @@ type SharedTopics = Arc<std::sync::Mutex<TopicSession>>;
 type SharedDatabase = Arc<std::sync::Mutex<PluginDatabase>>;
 type SharedJournal = Arc<std::sync::Mutex<JournalSession>>;
 
+/// Journal entries a delivery may read once a plugin's earlier delivery failed, by plugin.
+/// A failed delivery reads the same entries again, so a batch too large for a plugin's
+/// fuel or memory would fail forever. Each failure halves what the plugin is given; the
+/// limit stays while the backlog drains (growing it again would fail every other delivery)
+/// and goes once a delivery leaves nothing unread. Kept in memory only.
+#[derive(Clone, Default)]
+pub(crate) struct JournalLimits(Arc<std::sync::Mutex<std::collections::BTreeMap<String, u32>>>);
+
+impl JournalLimits {
+	fn get(&self, plugin: &str) -> Option<u32> {
+		self.0.lock().ok()?.get(plugin).copied()
+	}
+
+	/// Records how a delivery that read `delivered` entries under `limit` went, and whether
+	/// entries remain.
+	fn record(&self, plugin: &str, limit: Option<u32>, delivered: u32, accepted: bool, more: bool) {
+		let next = if accepted {
+			limit.filter(|_| more)
+		} else if delivered > 1 {
+			Some(delivered / 2)
+		} else {
+			// Nothing left to halve, or the failure had nothing to do with the journal.
+			limit.or((delivered == 1).then_some(1))
+		};
+		if let Ok(mut limits) = self.0.lock() {
+			match next {
+				Some(next) => limits.insert(plugin.to_owned(), next),
+				None => limits.remove(plugin),
+			};
+		}
+	}
+}
+
 /// Work an invocation's host services did that the host keeps only once it accepts the
 /// output: the plugin's database first, then its journal position, so a crash in between
 /// redelivers entries instead of losing them.
@@ -597,6 +630,19 @@ impl Pending {
 			.as_ref()
 			.and_then(|journal| journal.lock().ok().map(|journal| journal.more()))
 			.unwrap_or(false)
+	}
+
+	fn limit_journal(&self, limit: Option<u32>) {
+		if let Some(Ok(mut journal)) = self.journal.as_ref().map(|journal| journal.lock()) {
+			journal.limit(limit);
+		}
+	}
+
+	fn journal_delivered(&self) -> u32 {
+		self.journal
+			.as_ref()
+			.and_then(|journal| journal.lock().ok().map(|journal| journal.delivered()))
+			.unwrap_or(0)
 	}
 }
 
@@ -818,6 +864,7 @@ pub struct ExtensionHost {
 	root: PathBuf,
 	broker: Arc<Broker>,
 	archive: Arc<crate::archive::Archive>,
+	journal_limits: JournalLimits,
 	generation: Arc<AtomicU64>,
 	wake_cancel: Arc<tokio::sync::Notify>,
 	queue: VecDeque<(u64, Job)>,
@@ -832,6 +879,7 @@ impl ExtensionHost {
 			root,
 			broker: Arc::new(Broker::default()),
 			archive: Arc::default(),
+			journal_limits: JournalLimits::default(),
 			generation: Arc::new(AtomicU64::new(0)),
 			wake_cancel: Arc::new(tokio::sync::Notify::new()),
 			queue: VecDeque::new(),
@@ -883,6 +931,7 @@ impl ExtensionHost {
 			wake_cancel: Arc::clone(&self.wake_cancel),
 			broker: Arc::clone(&self.broker),
 			archive: Arc::clone(&self.archive),
+			journal_limits: self.journal_limits.clone(),
 		};
 		let (id, account) = (id.to_owned(), account.to_owned());
 		crate::media::MediaWorker::spawn(
@@ -978,6 +1027,7 @@ impl ExtensionHost {
 			wake_cancel: self.wake_cancel.clone(),
 			broker: self.broker.clone(),
 			archive: self.archive.clone(),
+			journal_limits: self.journal_limits.clone(),
 		};
 		let wake = self.wake.clone();
 		self.active = Some((token, receiver));
@@ -1016,6 +1066,8 @@ pub(crate) struct Gate {
 	pub(crate) broker: Arc<Broker>,
 	/// The host's attachment archive queue.
 	pub(crate) archive: Arc<crate::archive::Archive>,
+	/// Per plugin, how many journal entries its next delivery may read after one failed.
+	pub(crate) journal_limits: JournalLimits,
 }
 impl Gate {
 	/// A gate no job cancellation reaches, for device files written outside the job queue.
@@ -1026,6 +1078,7 @@ impl Gate {
 			wake_cancel: Arc::new(tokio::sync::Notify::new()),
 			broker: Arc::new(Broker::default()),
 			archive: Arc::default(),
+			journal_limits: JournalLimits::default(),
 		}
 	}
 	pub(crate) fn check(&self) -> Result<(), String> {
@@ -1793,9 +1846,22 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 				return Err("Plugin access was not granted".into());
 			}
 			let (services, pending) = SystemImports::for_plugin(&stored, Some(&data), gate);
-			let mut output =
-				extensions::invoke_with(&stored.package, &invocation, &stored.grants, services)
-					.map_err(|e| e.to_string())?;
+			let journal_limit = journal_action
+				.then(|| gate.journal_limits.get(&id))
+				.flatten();
+			pending.limit_journal(journal_limit);
+			let invoked =
+				extensions::invoke_with(&stored.package, &invocation, &stored.grants, services);
+			if journal_action {
+				gate.journal_limits.record(
+					&id,
+					journal_limit,
+					pending.journal_delivered(),
+					invoked.is_ok(),
+					pending.journal_more(),
+				);
+			}
+			let mut output = invoked.map_err(|e| e.to_string())?;
 			gate.check()?;
 			if output.rich_presence.is_some() && !stored.grants.contains(&Capability::RichPresence)
 			{
@@ -4519,6 +4585,97 @@ mod tests {
 		stored.grants.clear();
 		fs::write(&package_path, serde_json::to_vec(&stored).unwrap()).unwrap();
 		assert!(deliver().is_err());
+	}
+
+	/// A plugin that asks for more entries than it can process must not fail on the same
+	/// batch forever: deliveries shrink until one fits, the backlog drains, and the plugin
+	/// gets its own batch size back once nothing is left.
+	#[test]
+	fn a_journal_batch_too_large_for_its_plugin_shrinks_until_it_fits() {
+		let profile = Profile::new();
+		let root = profile.0.join("extensions");
+		let path = data_scope(&root, Some("account"))
+			.unwrap()
+			.join(journal::FILE_NAME);
+		let recorder =
+			journal::Recorder::open(path.clone(), vec!["journal-plugin".into()], Arc::new(|| {}));
+		recorder.record(
+			(0..8)
+				.map(|n| journal::Record::Entry {
+					body: serde_json::json!({ "kind": "create", "n": n }).to_string(),
+					latest: None,
+				})
+				.collect(),
+		);
+		drop(recorder);
+		// The plugin asks for 8 entries and fails (as on exhausted fuel) on more than 2: any
+		// reply shorter than three entries.
+		let two = match JournalSession::new(path.clone(), "journal-plugin".into()).read(3) {
+			extensions::Reply::Ok(bytes) => bytes.len() - 1,
+			_ => panic!("journal read failed"),
+		};
+		let mut package = journal_plugin("{}");
+		package.wasm = wat::parse_str(format!(
+			r#"(module
+			(import "serein" "journal_read" (func $read (param i32) (result i32)))
+			(memory (export "memory") 1)
+			(data (i32.const 4096) "{{}}")
+			(func (export "serein_alloc") (param i32) (result i32) (i32.const 8192))
+			(func (export "serein_invoke") (param i32 i32) (result i64)
+				(if (i32.gt_s (call $read (i32.const 8)) (i32.const {two})) (then unreachable))
+				(i64.const {})))"#,
+			(4096_u64 << 32) | 2,
+		))
+		.unwrap();
+		enable(
+			&root,
+			source(&profile, &package),
+			vec![Capability::MessageJournal],
+			Some("account"),
+			&gate(),
+		)
+		.unwrap();
+		let gate = gate();
+		let deliver = || {
+			run(
+				&root,
+				Job::Invoke {
+					id: "journal-plugin".into(),
+					account: "account".into(),
+					invocation: Invocation {
+						action: "journal".into(),
+						..Default::default()
+					},
+				},
+				&gate,
+			)
+		};
+		let mut outcomes = Vec::new();
+		loop {
+			match deliver() {
+				Ok(Event::JournalDelivered { more, .. }) => {
+					outcomes.push(true);
+					if !more {
+						break;
+					}
+				}
+				Err(_) => outcomes.push(false),
+				Ok(_) => panic!("a journal delivery returned another event"),
+			}
+			assert!(outcomes.len() < 12, "no progress: {outcomes:?}");
+		}
+		// 8 fails, 4 fails, then four deliveries of 2 drain the journal.
+		assert_eq!(outcomes, [false, false, true, true, true, true]);
+		let unread = match JournalSession::new(path.clone(), "journal-plugin".into()).read(256) {
+			extensions::Reply::Ok(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes)
+				.unwrap()["entries"]
+				.as_array()
+				.unwrap()
+				.len(),
+			_ => panic!("journal read failed"),
+		};
+		assert_eq!(unread, 0);
+		assert_eq!(gate.journal_limits.get("journal-plugin"), None);
 	}
 
 	#[test]
