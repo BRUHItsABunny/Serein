@@ -897,6 +897,21 @@ impl Bridge {
 			Err(error) => messaging.extensions.report_error(error),
 		}
 	}
+	/// Whether an action the user started is still running, which disables the extension
+	/// controls. Work the host does on its own (previews, the catalog, ticks, reactive events
+	/// and journal or topic deliveries) does not count: deliveries run whenever messages
+	/// arrive, and counting them greyed the controls out and back many times a second.
+	fn foreground_busy(&self) -> bool {
+		self.picker.is_some()
+			|| self.theme_picker.is_some()
+			|| self.pending.values().any(|pending| {
+				pending.preview.is_none()
+					&& !pending.catalog
+					&& !pending.reactive()
+					&& pending.tick.is_none()
+					&& pending.delivery.is_none()
+			})
+	}
 	/// Re-reads plugin data sizes after something added or removed a plugin.
 	fn refresh_data_usage(
 		&mut self,
@@ -2073,14 +2088,7 @@ impl Bridge {
 				"This device supports background images up to {max_texture} pixels per edge. Choose a smaller image."
 			));
 		}
-		messaging.extensions.busy = self.picker.is_some()
-			|| self.theme_picker.is_some()
-			|| self.pending.values().any(|pending| {
-				pending.preview.is_none()
-					&& !pending.catalog
-					&& !pending.reactive()
-					&& pending.tick.is_none()
-			});
+		messaging.extensions.busy = self.foreground_busy();
 		messaging.extensions.catalog_refreshing =
 			self.pending.values().any(|pending| pending.catalog);
 		if self.refresh_catalog_on_open(
@@ -3543,6 +3551,28 @@ fn alternative_origin_current(state: &State, input: &Invocation) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// Journal and topic deliveries run whenever messages arrive; counted as busy, they
+	/// greyed the extension controls and the composer's Tools menu out and back in.
+	#[test]
+	fn background_deliveries_leave_the_controls_usable_and_user_actions_do_not() {
+		let job = |delivery: Option<&str>| Pending {
+			catalog: false,
+			theme_save: false,
+			generation: 1,
+			cleanup: false,
+			reconcile: false,
+			preview: None,
+			invocation: None,
+			tick: None,
+			delivery: delivery.map(Into::into),
+		};
+		let mut bridge = Bridge::default();
+		bridge.pending.insert(1, job(Some("serein-archive")));
+		assert!(!bridge.foreground_busy());
+		bridge.pending.insert(2, job(None));
+		assert!(bridge.foreground_busy());
+	}
 
 	#[test]
 	fn tick_pending_tracks_the_current_job_and_color_blending_is_continuous() {
