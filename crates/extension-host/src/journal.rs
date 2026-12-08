@@ -630,6 +630,11 @@ pub struct JournalSession {
 	/// Committed cursor and the position read up to, once the first read ran.
 	position: Option<(i64, i64)>,
 	more: bool,
+	/// Most entries this invocation may read, whatever the plugin asks for; see
+	/// [`JournalSession::limit`].
+	limit: Option<u32>,
+	/// Entries this invocation has read.
+	delivered: u32,
 }
 
 impl JournalSession {
@@ -640,12 +645,26 @@ impl JournalSession {
 			connection: None,
 			position: None,
 			more: false,
+			limit: None,
+			delivered: 0,
 		}
 	}
 
 	/// Whether the last read left entries for another delivery.
 	pub fn more(&self) -> bool {
 		self.more
+	}
+
+	/// Caps the entries this invocation reads, for a plugin whose last delivery failed: it
+	/// gets fewer than it asks for until a batch fits its budget, instead of the same failing
+	/// batch again.
+	pub fn limit(&mut self, limit: Option<u32>) {
+		self.limit = limit;
+	}
+
+	/// Entries this invocation has read.
+	pub fn delivered(&self) -> u32 {
+		self.delivered
 	}
 
 	pub fn read(&mut self, max: u32) -> Reply {
@@ -681,6 +700,14 @@ impl JournalSession {
 			self.position = Some((cursor, cursor));
 		}
 		let (committed, mut read) = self.position.expect("set above");
+		let max = self
+			.limit
+			.map_or(max, |limit| max.min(limit.saturating_sub(self.delivered)));
+		if max == 0 {
+			// The limit is spent; whatever remains is delivered next time.
+			self.more = true;
+			return Ok(br#"{"entries":[],"more":true}"#.to_vec());
+		}
 		let mut out = br#"{"entries":["#.to_vec();
 		let mut count = 0_u32;
 		self.more = false;
@@ -744,6 +771,7 @@ impl JournalSession {
 		}
 		out.extend_from_slice(format!(r#"],"more":{}}}"#, self.more).as_bytes());
 		self.position = Some((committed, read));
+		self.delivered += count;
 		Ok(out)
 	}
 
