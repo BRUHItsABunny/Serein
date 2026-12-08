@@ -9,7 +9,7 @@ mod forwarding;
 mod role_names;
 pub use audio::{AudioCommand, AudioOrigin, AudioState, AudioUi};
 mod video;
-pub use video::{VideoCommand, VideoState, VideoUi};
+pub use video::{VideoCommand, VideoOrigin, VideoState, VideoUi};
 mod attachments;
 pub mod external_upload;
 pub use attachments::DownloadUi;
@@ -426,6 +426,9 @@ pub struct MessagingUi {
 	user_action: Option<user_menu::Action>,
 	/// A context menu role change is in flight; its failure becomes a toast.
 	menu_role_change: bool,
+	/// A context menu group member removal in flight, by group and request; its failure
+	/// becomes a toast.
+	menu_group_removal: Option<(Id, u64)>,
 	pending_mention: Option<Id>,
 	contact_editor: contact_editor::ContactEditor,
 	moderation: moderation::Moderation,
@@ -439,6 +442,8 @@ pub struct MessagingUi {
 	pub hide_ignored_messages: bool,
 	/// Server tags stay in profiles and lists; this only leaves them out of message headers.
 	pub hide_chat_server_tags: bool,
+	/// How concealed spoiler images and videos appear in chat before the reader reveals them.
+	pub spoiler_media_style: model::SpoilerMediaStyle,
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
 	/// Folds the home list's message requests away; the device preference restores it.
@@ -463,6 +468,9 @@ pub struct MessagingUi {
 	pub native_title_bar_required: bool,
 	pub hide_window_decorations: bool,
 	pub custom_title_bar: bool,
+	/// Hides the server icon column left of the channel list. Stored inverted on disk as
+	/// `show_server_list`, so a default `MessagingUi` shows the rail.
+	pub hide_server_list: bool,
 	pub custom_font: fonts::Settings,
 	/// Which GPU renders the window; the running adapter only changes on restart.
 	pub gpu_preference: model::GpuPreference,
@@ -633,6 +641,7 @@ pub struct MessagingUi {
 	voice_chrome_hidden: f32,
 	/// Session-only visibility of the selected guild voice channel's chat.
 	pub voice_chat_open: bool,
+	pub(crate) stage_ui: voice::StageUiState,
 	watch_request: Option<voice::WatchRequest>,
 	ring_request: Option<(Id, u64, Id, bool)>,
 	voice_moderation: Option<(Id, Id, Id, model::server_admin::VoiceChange)>,
@@ -646,6 +655,9 @@ pub struct MessagingUi {
 	plugin_interface: Option<std::sync::Arc<interface_ui::PluginInterface>>,
 	/// The chat window channel the plugin interface last opened through selection.
 	interface_chat: Option<Id>,
+	/// The Friends control shows the client's Friends page in place of the plugin layout's
+	/// tree and window.
+	interface_home: bool,
 	pub voice_inputs: Vec<(String, String)>,
 	pub voice_outputs: Vec<(String, String)>,
 	pub voice_input: Option<String>,
@@ -1658,6 +1670,7 @@ impl MessagingUi {
 			hide_blocked_messages: self.hide_blocked_messages,
 			hide_ignored_messages: self.hide_ignored_messages,
 			hide_chat_server_tags: self.hide_chat_server_tags,
+			spoiler_media_style: self.spoiler_media_style,
 			startup_enabled: self.startup_enabled,
 			startup_minimized: self.startup_minimized,
 			startup_available: self.startup_available,
@@ -2068,7 +2081,7 @@ impl MessagingUi {
 		commands: &mut Vec<Command>,
 	) {
 		use model::KeybindAction as Action;
-		const ACTIONS: [Action; 12] = [
+		const ACTIONS: [Action; 13] = [
 			Action::NavigateBack,
 			Action::NavigateForward,
 			Action::PreviousChannel,
@@ -2077,6 +2090,7 @@ impl MessagingUi {
 			Action::NextUnreadChannel,
 			Action::PreviousServer,
 			Action::NextServer,
+			Action::ToggleServerList,
 			Action::MarkChannelRead,
 			Action::OpenEmojiPicker,
 			Action::OpenGifPicker,
@@ -2124,6 +2138,10 @@ impl MessagingUi {
 					.step(state.selected, action == Action::NextUnreadChannel, |id| {
 						reachable(id) && state.unread(id) == Some(true)
 					})
+			}
+			Action::ToggleServerList => {
+				self.set_server_list_hidden(!self.hide_server_list);
+				None
 			}
 			Action::PreviousServer | Action::NextServer => {
 				let order = server_order(state);
@@ -2734,6 +2752,9 @@ impl MessagingUi {
 				));
 				ui.horizontal_centered(|ui| {
 					if let Some(guild) = self.guild {
+						if self.server_list_hidden() {
+							self.home_button(ui, state, commands, on_banner);
+						}
 						self.server_menu.header(ui, state, guild, title, on_banner);
 						return;
 					}
@@ -3370,8 +3391,8 @@ impl MessagingUi {
 				}
 				Some(c) => {
 					let icon = match c.kind {
-						2 | 13 => icons::Icon::Speaker,
-						5 => icons::Icon::Megaphone,
+						2 => icons::Icon::Speaker,
+						5 | 13 => icons::Icon::Megaphone,
 						15 | 16 => icons::Icon::Forum,
 						10..=12 => icons::Icon::Thread,
 						_ => icons::Icon::Hash,
@@ -5653,6 +5674,23 @@ impl MessagingUi {
 	/// Replaces the interface a granted plugin asked to show in place of the main panes;
 	/// `None` restores the normal layout.
 	pub fn set_plugin_interface(&mut self, interface: Option<interface_ui::PluginInterface>) {
+		// The Friends page stands in for the plugin's tree and window only while the same
+		// plugin keeps offering its control for the same window: a switched or closed window
+		// (a double-clicked channel, a joined call) takes the pane back, and an interface that
+		// drops the control, or another plugin's, must not leave the user on a page they can no
+		// longer close.
+		self.interface_home &= self
+			.plugin_interface
+			.as_deref()
+			.zip(interface.as_ref())
+			.is_some_and(|(previous, next)| {
+				previous.plugin == next.plugin
+					&& previous.tree.window == next.tree.window
+					&& next
+						.tree
+						.controls
+						.contains(&extensions::InterfaceControl::Friends)
+			});
 		if interface.is_none() {
 			self.interface_chat = None;
 		}
@@ -6036,6 +6074,9 @@ impl MessagingUi {
 		}
 		// Server rail and channel list share one resizable column so the account card can
 		// span both, like Discord's bottom-left user pill.
+		// A hidden rail gives its width to the list: the column, and the account card that spans
+		// it, keep their width, and the saved list width means the same in both states.
+		let hidden = self.server_list_hidden();
 		let rail = notifications::RAIL_WIDTH;
 		let sidebar_max = self.prepare_reading_sidebar(ui, "navigation", rail);
 		// See-through chrome paints each section once; a shared column coat would stack under
@@ -6085,11 +6126,17 @@ impl MessagingUi {
 							}),
 					)
 					.show(ui, |ui| self.account_card(ui, state, &mut commands));
-				self.notification_rail(ui, state, &mut commands);
+				if hidden {
+					// Previous/Next Server still follow the folder order the rail would load.
+					self.request_guild_folders(state, &mut commands);
+				} else {
+					self.notification_rail(ui, state, &mut commands);
+				}
 				// The lists sit on their own rounded surface beside the rail, above the card.
 				let lists = ui.available_rect_before_wrap();
 				// A window image continues the lists into the card strip, so only it stays square.
-				let rounded = !design::has_window_background(ui);
+				// Without the rail the lists start at the window edge, which is square too.
+				let rounded = !hidden && !design::has_window_background(ui);
 				let fill = design::section_surface(
 					ui,
 					background.sidebar,
@@ -6165,16 +6212,16 @@ impl MessagingUi {
 		if let Some(command) = state.continue_mark_all_read() {
 			commands.push(command);
 		}
-		let selected_voice = state
-			.selected
-			.and_then(|id| state.channel(id))
-			.is_some_and(|c| c.kind == 2);
-		let selected_forum = state.selected.is_some_and(|id| state.is_forum(id));
 		if let Some(id) = state.posting.created.take()
 			&& let Some(command) = state.select(id)
 		{
 			commands.push(command);
 		}
+		let selected_voice = state
+			.selected
+			.and_then(|id| state.channel(id))
+			.is_some_and(model::Channel::is_guild_voice);
+		let selected_forum = state.selected.is_some_and(|id| state.is_forum(id));
 		let wide_members = ui.available_width() >= 720.0;
 		if !settings_open
 			&& !self.switcher_frame
@@ -6679,6 +6726,7 @@ impl MessagingUi {
 				self.timeline.hide_ignored_messages = self.hide_ignored_messages;
 				self.timeline.hide_server_tags =
 					self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
+				self.timeline.spoiler_media_style = self.spoiler_media_style;
 				self.timeline.compact_messages = self.reading_preferences.compact_messages;
 				self.timeline.double_click_reaction = self
 					.reading_preferences
@@ -7183,6 +7231,14 @@ impl MessagingUi {
 				state.close_server_admin();
 			}
 		}
+		if let Some((channel, request)) = self.menu_group_removal
+			&& let Some(success) = state.group_action_completed(channel, request)
+		{
+			self.menu_group_removal = None;
+			if !success && let Some(status) = state.group_action_status(channel) {
+				self.toasts.push(design::Level::Error, status);
+			}
+		}
 		if let Some(action) = self.user_action.take().or(self.timeline.user_action.take()) {
 			let role_change = matches!(action, user_menu::Action::SetRole { .. });
 			let command = match action {
@@ -7222,6 +7278,13 @@ impl MessagingUi {
 			};
 			if let Some(command) = command {
 				self.menu_role_change |= role_change;
+				if let Command::GroupAction {
+					action: client_core::group_actions::Action::RemoveRecipient { channel, .. },
+					request,
+				} = &command
+				{
+					self.menu_group_removal = Some((*channel, *request));
+				}
 				commands.push(command);
 			}
 		}
@@ -7350,6 +7413,11 @@ impl MessagingUi {
 					change,
 				},
 			) {
+			commands.push(command);
+		}
+		if let Some((guild, channel, user, suppress)) = self.stage_ui.moderation.take()
+			&& let Some(command) = state.moderate_stage_speaker(guild, channel, user, suppress)
+		{
 			commands.push(command);
 		}
 		self.verification.show(&ctx, state);
@@ -12639,6 +12707,8 @@ pub fn debug_member_voice_status_check(mut state: State, mut private: State) {
 			server_deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		}]),
 	});
 	private.demo = true;
@@ -12974,6 +13044,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 				view.composer(ui, state, channel, &ctx, &mut commands);
 				markdown::Formatted::parse(&mixed).show_with_images(
 					ui,
+					&mut None,
 					&mut None,
 					&[],
 					None,
