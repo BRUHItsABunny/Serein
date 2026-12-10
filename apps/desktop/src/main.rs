@@ -1668,6 +1668,7 @@ fn demo_fetch(command: &Command) -> bool {
 		| Command::ThreadPreview { .. }
 		| Command::Gifs { .. }
 		| Command::Profile { .. }
+		| Command::GuildTagProfile { .. }
 		| Command::StreamPreview { .. }
 		| Command::Members { .. }
 		| Command::History { .. } => true,
@@ -2232,7 +2233,7 @@ impl Desktop {
 			);
 			messaging.toasts.push(
 				ui::design::Level::Warning,
-				"Attachments must total at most 500 MB; account limits may be lower",
+				"Attachments must total at most 1 GB; account limits may be lower",
 			);
 			messaging
 				.toasts
@@ -3491,6 +3492,7 @@ impl Desktop {
 				platform::tray::VoiceState::Unmuted
 			};
 			tray.set_voice_state(voice_state);
+			tray.set_light_background(self.system_theme.dark() == Some(false));
 			tray.set_menu(&platform::tray::Menu {
 				account: self
 					.state
@@ -5093,6 +5095,14 @@ impl Desktop {
 					guild,
 					request,
 					result: Err(Failure::Protocol),
+				},
+				Command::GuildTagProfile { guild, request } => Event::GuildTagProfile {
+					guild,
+					request,
+					result: Ok(Box::new(test_support::guild_tag_profile(
+						guild,
+						self.state.guild(guild),
+					))),
 				},
 				Command::StreamPreview {
 					guild,
@@ -6765,7 +6775,8 @@ impl eframe::App for Desktop {
 			&self.window,
 			ctx.pixels_per_point(),
 			track,
-			self.messaging.wants_mouse_buttons(),
+			|button| self.messaging.button_claimed(button),
+			self.messaging.middle_click_pastes(),
 		);
 		self.messaging.middle_button(intercepted.middle);
 		self.messaging.side_buttons(intercepted.side);
