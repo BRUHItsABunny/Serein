@@ -173,6 +173,13 @@ fn check_long_lived_memory(name: &str, mut package: Package) {
 		icon_on: None,
 		needs_draft: false,
 	});
+	check_media_worker(name, package);
+}
+
+/// Runs a media worker's package through 300 full batches without host services and
+/// checks its memory settles.
+fn check_media_worker(name: &str, package: Package) {
+	package.validate().expect("media worker package is valid");
 	let grants = package.manifest.capabilities.clone();
 	let mut instance = MediaInstance::new(package, &grants, Box::new(NoHostImports))
 		.expect("a media instance starts");
@@ -779,6 +786,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	)?;
 	check_message_counter("message-counter/rebuilt", &counter);
 	check_long_lived_memory("message-counter/rebuilt", counter);
+	// Live Captions is a media worker of its own: the committed package and a rebuild.
+	check_media_worker(
+		"live-captions/packaged",
+		parse_package(include_bytes!(
+			"../../../examples/extensions/packages/live-captions.serein-extension"
+		))
+		.expect("live-captions package is valid"),
+	);
+	check_media_worker(
+		"live-captions/rebuilt",
+		rebuilt(
+			include_str!("../../../examples/extensions/live-captions/manifest.json"),
+			&wasm_dir.join("live_captions.wasm"),
+		)?,
+	);
 	check_app_toolbox(
 		"app-toolbox/committed",
 		&parse_package(include_bytes!(

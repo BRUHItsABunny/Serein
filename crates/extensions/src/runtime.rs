@@ -62,8 +62,11 @@ fn required_capabilities(module: &Module) -> Result<BTreeSet<Capability>, Error>
 			| Kind::Broadcast
 			| Kind::HasSubscribers
 			| Kind::FileRequest
-			| Kind::AttachmentFetch => FuncType::new([ValType::I32, ValType::I32], [ValType::I32]),
-			Kind::FileWrite => FuncType::new([ValType::I32; 4], [ValType::I32]),
+			| Kind::AttachmentFetch
+			| Kind::SpeechRequest => FuncType::new([ValType::I32, ValType::I32], [ValType::I32]),
+			Kind::FileWrite | Kind::SpeechSubmit => {
+				FuncType::new([ValType::I32; 4], [ValType::I32])
+			}
 			Kind::MediaRead => FuncType::new([ValType::I32; 3], [ValType::I32]),
 			Kind::JournalRead | Kind::TopicRead => FuncType::new([ValType::I32], [ValType::I32]),
 		};
@@ -343,6 +346,58 @@ fn linker(engine: &Engine) -> Result<Linker<HostState>, Error> {
 					.and_then(|()| memory.read(&caller, data, &mut bytes))
 					.map_err(|_| wasmi::Error::from(TrapCode::MemoryOutOfBounds))?;
 				let reply = caller.data_mut().services.file_write(&header, &bytes);
+				hold(&mut caller, reply)
+			},
+		)
+		.map_err(|_| Error::Execution)?;
+	linker
+		.func_wrap(
+			module,
+			"speech_request",
+			|mut caller: Caller<'_, HostState>, pointer: i32, length: i32| {
+				caller.data_mut().pending = None;
+				let Some((pointer, length)) =
+					span(pointer, length, crate::speech::MAX_SPEECH_REQUEST_BYTES)
+				else {
+					charge(&mut caller, 0)?;
+					return Ok(status::INVALID);
+				};
+				charge(&mut caller, length as u64)?;
+				let mut request = vec![0; length];
+				exported_memory(&caller)?
+					.read(&caller, pointer, &mut request)
+					.map_err(|_| wasmi::Error::from(TrapCode::MemoryOutOfBounds))?;
+				let reply = caller.data_mut().services.speech_request(&request);
+				hold(&mut caller, reply)
+			},
+		)
+		.map_err(|_| Error::Execution)?;
+	linker
+		.func_wrap(
+			module,
+			"speech_submit",
+			|mut caller: Caller<'_, HostState>,
+			 pointer: i32,
+			 length: i32,
+			 data: i32,
+			 data_length: i32| {
+				caller.data_mut().pending = None;
+				let (Some((pointer, length)), Some((data, data_length))) = (
+					span(pointer, length, crate::speech::MAX_SPEECH_REQUEST_BYTES),
+					span(data, data_length, crate::speech::MAX_SPEECH_CLIP_BYTES),
+				) else {
+					charge(&mut caller, 0)?;
+					return Ok(status::INVALID);
+				};
+				charge_media(&mut caller, (length + data_length) as u64)?;
+				let memory = exported_memory(&caller)?;
+				let mut header = vec![0; length];
+				let mut samples = vec![0; data_length];
+				memory
+					.read(&caller, pointer, &mut header)
+					.and_then(|()| memory.read(&caller, data, &mut samples))
+					.map_err(|_| wasmi::Error::from(TrapCode::MemoryOutOfBounds))?;
+				let reply = caller.data_mut().services.speech_submit(&header, &samples);
 				hold(&mut caller, reply)
 			},
 		)
@@ -684,6 +739,7 @@ impl MediaInstance {
 		state.calls = 0;
 		state.pending = None;
 		state.media = data;
+		state.services.begin();
 		let output = run(
 			&mut self.store,
 			&self.instance,

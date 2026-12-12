@@ -86,6 +86,13 @@ pub(crate) enum Kind {
 	/// `(ptr: i32, len: i32) -> i32`: queues one JSON [`crate::AttachmentFetch`];
 	/// [`status::OK`] or a [`status`] code.
 	AttachmentFetch,
+	/// `(ptr: i32, len: i32) -> i32`: runs one JSON [`crate::SpeechRequest`]; the pending
+	/// reply's length, or a [`status`] code.
+	SpeechRequest,
+	/// `(ptr: i32, len: i32, data: i32, data_len: i32) -> i32`: queues a clip of 16 kHz
+	/// mono 16-bit samples as a JSON [`crate::SpeechSubmit`] header says; [`status::OK`]
+	/// or a [`status`] code.
+	SpeechSubmit,
 }
 
 /// One importable host function.
@@ -166,6 +173,16 @@ pub const HOST_IMPORTS: &[HostImport] = &[
 		capability: Some(Capability::MediaArchive),
 		kind: Kind::AttachmentFetch,
 	},
+	HostImport {
+		name: "speech_request",
+		capability: Some(Capability::SpeechRecognition),
+		kind: Kind::SpeechRequest,
+	},
+	HostImport {
+		name: "speech_submit",
+		capability: Some(Capability::SpeechRecognition),
+		kind: Kind::SpeechSubmit,
+	},
 ];
 
 pub(crate) fn find(name: &str) -> Option<&'static HostImport> {
@@ -186,6 +203,9 @@ pub enum Reply {
 /// Services behind the host functions. The front end supplies one per invocation; it runs
 /// on the extension worker thread, never the UI thread.
 pub trait HostImports: Send {
+	/// A long-lived instance, such as a media worker's, starts another call: budgets that
+	/// are per invocation, such as network requests and time, start over.
+	fn begin(&mut self) {}
 	/// Current Unix time in milliseconds.
 	fn now_ms(&mut self) -> Option<i64>;
 	/// Fills `out` with cryptographically secure random bytes.
@@ -234,6 +254,17 @@ pub trait HostImports: Send {
 	}
 	/// Queues a [`crate::AttachmentFetch`]; an empty reply once queued.
 	fn attachment_fetch(&mut self, _request: &[u8]) -> Reply {
+		Reply::Unavailable
+	}
+	/// Runs one [`crate::SpeechRequest`]: the host's speech models and, in a media worker,
+	/// the results of its finished clips, as JSON.
+	fn speech_request(&mut self, _request: &[u8]) -> Reply {
+		Reply::Unavailable
+	}
+	/// Queues `samples`, 16 kHz mono 16-bit little-endian, for the recognizer as the
+	/// [`crate::SpeechSubmit`] header says; an empty reply once queued. Must not wait for
+	/// the text.
+	fn speech_submit(&mut self, _header: &[u8], _samples: &[u8]) -> Reply {
 		Reply::Unavailable
 	}
 }

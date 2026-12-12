@@ -62,6 +62,7 @@ may not be available in a released build.
 | [Conversation Inspector](conversation-inspector/src/lib.rs) | Rich summaries, forum flags, typing/pins and host discovery |
 | [Message Counter](message-counter/src/lib.rs) | Reactive events, saved counters and a reset button |
 | [Message Delete Protector](../../extensions/plugins/message-delete-protector/src/lib.rs) | Opt-in activation enabling host-managed message retention |
+| [Live Captions](live-captions) | Preview: a media worker that captions call audio with the offline speech recognizer, a settings panel that drives its worker with `media_state`, HTTPS translation and the captions topic |
 | [RGB Cycle](rgb-cycle/src/lib.rs) | Host-scheduled, smoothly eased appearance updates with saved settings |
 | [Custom Rich Presence](../../extensions/plugins/custom-rpc) | Native activity editor/preview, saved Apply/Stop controls and activation restore through the bounded `rich_presence` capability |
 | [Equicord-derived safe tools](../../extensions/plugins/README.md#equicord-derived-safe-tools) | Least-privilege offline transformations, stored tags/rules, selected-message display, and Apply-reviewed browser navigation |

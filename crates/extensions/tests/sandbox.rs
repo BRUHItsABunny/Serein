@@ -1918,6 +1918,97 @@ fn media_workers_copy_large_batches_at_the_price_of_wasm_copies() {
 		.expect("a full batch has fuel to move its data");
 }
 
+/// A media worker hands the host a clip with its header, reads results back, and cannot
+/// pass a clip over 30 seconds; each batch starts the services' per-invocation budgets
+/// again, and without the grant the module does not load.
+#[test]
+fn speech_clips_reach_the_host_and_each_batch_renews_its_budgets() {
+	#[derive(Default)]
+	struct Seen {
+		begun: u32,
+		clips: Vec<(String, Vec<u8>)>,
+	}
+	struct Speech(std::sync::Arc<std::sync::Mutex<Seen>>);
+	impl HostImports for Speech {
+		fn begin(&mut self) {
+			self.0.lock().unwrap().begun += 1;
+		}
+		fn now_ms(&mut self) -> Option<i64> {
+			None
+		}
+		fn fill_random(&mut self, _: &mut [u8]) -> bool {
+			false
+		}
+		fn speech_request(&mut self, request: &[u8]) -> Reply {
+			Reply::Ok(request.to_vec())
+		}
+		fn speech_submit(&mut self, header: &[u8], samples: &[u8]) -> Reply {
+			let header = String::from_utf8(header.to_vec()).unwrap();
+			self.0
+				.lock()
+				.unwrap()
+				.clips
+				.push((header, samples.to_vec()));
+			Reply::Ok(Vec::new())
+		}
+	}
+	let too_long = extensions::speech::MAX_SPEECH_CLIP_BYTES + 2;
+	let mut package = plugin(&format!(
+		r#"(module
+		(import "serein" "speech_submit" (func $submit (param i32 i32 i32 i32) (result i32)))
+		(import "serein" "speech_request" (func $request (param i32 i32) (result i32)))
+		(import "serein" "result_read" (func $result (param i32 i32) (result i32)))
+		(memory (export "memory") 32)
+		(data (i32.const 16) "{{}}")
+		(data (i32.const 32) "{{\"id\":7}}")
+		(data (i32.const 64) "\01\00\02\00")
+		(data (i32.const 96) "{{\"op\":\"poll\"}}")
+		(func (export "serein_alloc") (param i32) (result i32) (i32.const 4096))
+		(func (export "serein_invoke") (param i32 i32) (result i64)
+			(if (i32.ne (call $submit (i32.const 32) (i32.const 8) (i32.const 64) (i32.const 4)) (i32.const 0))
+				(then unreachable))
+			(if (i32.ne (call $request (i32.const 96) (i32.const 13)) (i32.const 13))
+				(then unreachable))
+			(if (i32.ne (call $result (i32.const 512) (i32.const 13)) (i32.const 13))
+				(then unreachable))
+			(if (i32.ne (call $submit (i32.const 32) (i32.const 8) (i32.const 65536) (i32.const {too_long})) (i32.const -1))
+				(then unreachable))
+			(i64.const {}))
+		)"#,
+		(16_u64 << 32) | 2,
+	));
+	package.manifest.actions = vec![plain("media", "Media", Surface::Media)];
+	package.manifest.capabilities = vec![Capability::MediaWorker];
+	assert!(matches!(package.validate(), Err(Error::Capability)));
+	package
+		.manifest
+		.capabilities
+		.push(Capability::SpeechRecognition);
+	let grants = package.manifest.capabilities.clone();
+	let seen = std::sync::Arc::new(std::sync::Mutex::new(Seen::default()));
+	let services = Box::new(Speech(std::sync::Arc::clone(&seen)));
+	let mut worker = MediaInstance::new(package, &grants, services).unwrap();
+	let batch = Invocation {
+		action: "media".into(),
+		media: Some(Box::new(MediaBatch {
+			seq: 1,
+			dropped: 0,
+			data_bytes: 0,
+			items: vec![extensions::MediaItem::Tick { time_us: 5 }],
+		})),
+		..Default::default()
+	};
+	worker.invoke(&batch, Vec::new()).expect("first batch");
+	worker.invoke(&batch, Vec::new()).expect("second batch");
+	let seen = seen.lock().unwrap();
+	assert_eq!(seen.begun, 2);
+	assert_eq!(
+		seen.clips,
+		vec![(r#"{"id":7}"#.to_owned(), vec![1, 0, 2, 0]); 2],
+		"the oversized clip never reached the host"
+	);
+}
+
 /// Decoding its input is work every plugin must do, and the input's size is mostly the
 /// snapshot the host chose to send, so an invocation's fuel grows with it: work that
 /// does not fit next to a small input fits next to a large one.

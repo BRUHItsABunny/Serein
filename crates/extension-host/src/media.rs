@@ -112,8 +112,12 @@ impl MediaSender {
 	}
 }
 
+/// Items a worker that falls behind may lose: media, and the ticks that stand in for it.
 fn is_media(item: &MediaItem) -> bool {
-	matches!(item, MediaItem::Chunk { .. } | MediaItem::Gap { .. })
+	matches!(
+		item,
+		MediaItem::Chunk { .. } | MediaItem::Gap { .. } | MediaItem::Tick { .. }
+	)
 }
 
 pub struct MediaWorker {

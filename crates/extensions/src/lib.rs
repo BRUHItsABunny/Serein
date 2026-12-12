@@ -25,6 +25,8 @@ pub mod pages;
 pub use notification_hook::{NotificationDecision, NotificationInput, NotificationSource};
 pub use pages::{Page, PageList, PageRequest, PageRevision, PageRow, PageRowState, PageRows};
 pub mod network;
+pub mod speech;
+pub use speech::{SpeechRequest, SpeechSubmit};
 pub mod topics;
 pub use imports::{HostImports, NoHostImports, Reply};
 mod rich_presence;
@@ -222,6 +224,10 @@ pub enum Capability {
 	/// Also receive the user's own microphone, camera, screen share and screen share audio,
 	/// as sent, in `media` batches. Requires `media_packets`.
 	MediaOwn,
+	/// Turn clips of call audio into text with the host's offline recognizer, and have the
+	/// host download or remove its speech models, through `serein.speech_request` and
+	/// `serein.speech_submit`. Requires `media_worker`.
+	SpeechRecognition,
 	/// Add a dismissible, client-only preview to the selected conversation.
 	LocalMessages,
 	/// Apply allowed notification and mute changes for your own account from message- and
@@ -1262,6 +1268,11 @@ impl Manifest {
 		}
 		if capabilities.contains(&Capability::MediaOwn)
 			&& !capabilities.contains(&Capability::MediaPackets)
+		{
+			return Err(Error::Capability);
+		}
+		if capabilities.contains(&Capability::SpeechRecognition)
+			&& !capabilities.contains(&Capability::MediaWorker)
 		{
 			return Err(Error::Capability);
 		}

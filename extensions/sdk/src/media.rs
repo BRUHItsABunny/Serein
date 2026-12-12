@@ -61,6 +61,9 @@ pub enum MediaItem {
 		time_us: u64,
 		state: serde_json::Value,
 	},
+	/// No media arrived for a tenth of a second. Sent only with `speech_recognition`, so a
+	/// worker can end a clip and collect results while the call is silent.
+	Tick { time_us: u64 },
 	/// An item this SDK version does not know.
 	#[serde(other)]
 	Other,

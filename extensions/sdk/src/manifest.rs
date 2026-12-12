@@ -160,6 +160,9 @@ pub enum Capability {
 	/// Also receive the user's own microphone, camera and screen share, as sent, in media
 	/// batches. Requires `media_packets`.
 	MediaOwn,
+	/// Use [`crate::host::speech`], the host's offline speech recognizer. Requires
+	/// `media_worker`.
+	SpeechRecognition,
 	/// Add a dismissible, client-only preview to the selected conversation.
 	LocalMessages,
 	/// Apply allowed notification and mute changes for your own account from message- and

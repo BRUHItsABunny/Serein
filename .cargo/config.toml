@@ -6,5 +6,14 @@ replay = "run --release -p replay-bench --"
 # The local store and plugin databases use plain tables only; drop libsqlite3-sys' default
 # full-text, R-tree, dbstat, soundex and STAT4 extensions from the bundled SQLite.
 LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_FTS3 -USQLITE_ENABLE_FTS3_PARENTHESIS -USQLITE_ENABLE_FTS5 -USQLITE_ENABLE_RTREE -USQLITE_ENABLE_DBSTAT_VTAB -USQLITE_ENABLE_STAT4 -USQLITE_SOUNDEX"
+# whisper.cpp otherwise builds for the build machine's own processor: with GCC and Clang
+# that ships instructions other machines lack, and with MSVC it leaves AVX2 off entirely.
+# Off, x86-64 builds use AVX2, FMA, F16C and BMI2, which `speech::supported` checks.
+GGML_NATIVE = "OFF"
+# With the Visual Studio generator the cmake crate replaces CMake's release flags with
+# ones that carry no optimization level, which made whisper.cpp about 30 times slower.
+# whisper-rs-sys passes these on, and they read the same to MSVC, GCC and Clang.
+CMAKE_C_FLAGS_RELEASE = "-O2 -DNDEBUG"
+CMAKE_CXX_FLAGS_RELEASE = "-O2 -DNDEBUG"
 # BoringSSL's ARM64 assembly cannot be assembled by MSBuild; see the toolchain file.
 CMAKE_TOOLCHAIN_FILE_aarch64_pc_windows_msvc = { value = "packaging/windows/boringssl-arm64-msvc.cmake", relative = true }
