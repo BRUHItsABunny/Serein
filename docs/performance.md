@@ -36,10 +36,25 @@ interval with room to spare on an idle GPU. Before the capture took the H.264 ed
 the fallback scaled on the encode thread and spent 17.3 ms a picture there, over the
 interval.
 
-**Under GPU load:** pending. The owner runs the same benchmark with a game in the
-foreground; stage times, picture rate and the game's own frame rate decide whether native
-60 fps holds while playing, or whether readback through system memory (a CPU copy of
-29.5 MB a picture) must give way to GPU conversion and encoder surfaces.
+**With a game in the foreground.** The owner ran three 30 s phases on the G9 while playing
+Hearts of Iron IV: no share, the baseline share, then the HEVC share, each sampling the
+GPU engines' utilization every 2 s.
+
+| Hearts of Iron IV, 5120×1440 at 60 fps | No share | Baseline | HEVC |
+| --- | ---: | ---: | ---: |
+| Picture sent | — | 3840×1080 H.264 | 5120×1440 HEVC |
+| Pictures a second | — | 56.3 | 57.4 |
+| Process CPU | — | 161% of a core | 78% of a core |
+| Conversion and encode, mean | — | not instrumented | 10.5 ms |
+| Readback and copy-out, mean | — | not instrumented | 5.1 ms |
+| GPU 3D engine, mean | 25% | 29% | 37% |
+
+The HEVC share dropped and stalled no picture; its longest gap between pictures was 47 ms.
+Both shares stop near the game's own presentation rate, which bounds what capture can
+deliver. The game loads the GPU lightly, so this does not yet show the share under heavy
+GPU load: a GPU-bound game, with its frame rate in each phase, is still to be measured.
+If native 60 fps fails there, readback through system memory (a CPU copy of 29.5 MB a
+picture) should give way to GPU conversion and encoder surfaces.
 
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
