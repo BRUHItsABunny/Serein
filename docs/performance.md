@@ -51,10 +51,30 @@ GPU engines' utilization every 2 s.
 
 The HEVC share dropped and stalled no picture; its longest gap between pictures was 47 ms.
 Both shares stop near the game's own presentation rate, which bounds what capture can
-deliver. The game loads the GPU lightly, so this does not yet show the share under heavy
-GPU load: a GPU-bound game, with its frame rate in each phase, is still to be measured.
-If native 60 fps fails there, readback through system memory (a CPU copy of 29.5 MB a
-picture) should give way to GPU conversion and encoder surfaces.
+deliver. The game loads the GPU lightly.
+
+**Under a saturated GPU.** A synthetic load stood in for a GPU-bound game: a borderless
+5120×1440 Vulkan window drawing an animated fragment shader (1,000 iterations a pixel)
+with immediate presentation, logging its own frame rate once a second. The same three
+phases ran with it in the foreground.
+
+| Synthetic load, 3D engine 95–97% busy | No share | Baseline | HEVC |
+| --- | ---: | ---: | ---: |
+| Picture sent | — | 3840×1080 H.264 | 5120×1440 HEVC |
+| Share pictures a second | — | 35.8 | 40.3 |
+| Load's own frame rate | 104.9 | 99.1 (−5.5%) | 98.5 (−6.1%) |
+| Process CPU | — | 111% of a core | 71% of a core |
+| Readback and copy-out, mean | — | not instrumented | 13.6 ms (5.0 idle) |
+| Conversion and encode, mean | — | not instrumented | 15.2 ms (10.1 idle) |
+
+Neither share holds 60 fps with the GPU saturated. The HEVC share sends 1.78× the pixels
+at a higher rate than the baseline, for the same cost to the load's frame rate. The GPU
+steps are what slow down: the readback copy (29.5 MB a picture into system memory) and
+the encoder's upload of the converted picture both wait behind the load's work, while the
+CPU conversion does not. The stages overlap, but a picture is read only after the encoder
+took the previous one, so a cycle is about one encode plus the wait for the load's next
+presentation. Keeping the picture on the GPU (conversion to NV12 there and encoder input
+surfaces, as a D3D11-aware encoder takes) removes both copies.
 
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
