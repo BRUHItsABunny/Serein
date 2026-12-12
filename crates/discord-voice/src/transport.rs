@@ -877,7 +877,7 @@ async fn run_inner(
 						   let Some(decoder)=&decoder else{continue;};
 						   if !dave.ready {metrics.video(Video::NotReady,1);continue;}
 						   if receivers.has_source(rtp.ssrc) {receive_reports.receive(rtp.ssrc,rtp.sequence,rtp.timestamp,Instant::now().into_std());}
-						   let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
+						   let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,rtp.rotation,&rtp.payload);
 						   receive_video(&mut receivers,decoder,&mut dave,&mut metrics,first)?;
 						   continue;
 					   }
@@ -1223,17 +1223,19 @@ fn decrypt_video(
 	receivers: &mut Receivers,
 	dave: &mut Dave,
 	metrics: &mut crate::diagnostics::Metrics,
-	user: u64,
-	codec: Codec,
-	frame: Vec<u8>,
+	received: &crate::video_receive::Received,
 	tapped: (crate::tap::Source, u32),
 ) -> Option<Encoded> {
+	let (user, codec) = (received.user, received.codec);
 	if !dave.contains(user) {
 		metrics.video(Video::NotReady, 1);
 		return None;
 	}
 	let start = metrics.start();
-	let Ok(data) = dave.session.decrypt(user, davey::MediaType::VIDEO, &frame) else {
+	let Ok(data) = dave
+		.session
+		.decrypt(user, davey::MediaType::VIDEO, &received.data)
+	else {
 		receivers.require_keyframe(user);
 		metrics.video(Video::DecryptFailed, 1);
 		return None;
@@ -1283,6 +1285,7 @@ fn decrypt_video(
 		user,
 		data,
 		keyframe,
+		rotation: received.rotation,
 	})
 }
 
@@ -1300,9 +1303,7 @@ fn receive_video(
 			receivers,
 			dave,
 			metrics,
-			user,
-			Codec::H264,
-			received.data,
+			&received,
 			(crate::tap::Source::Camera, received.timestamp),
 		) else {
 			continue;
@@ -1328,9 +1329,7 @@ fn receive_stream_video(
 			receivers,
 			dave,
 			metrics,
-			received.user,
-			received.codec,
-			received.data,
+			&received,
 			(crate::tap::Source::Screen, received.timestamp),
 		) else {
 			continue;
@@ -2061,7 +2060,7 @@ async fn run_stream_inner(
 				let Some((rtp,changed))=stream_video_packet(&mut receivers,&mut metrics,hevc,av1,rtp) else{continue;};
 				if let Some(user)=changed {playout.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}}
 				if video.is_none() && receivers.has_source(rtp.ssrc) {receive_reports.receive(rtp.ssrc,rtp.sequence,rtp.timestamp,Instant::now().into_std());}
-				let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
+				let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,rtp.rotation,&rtp.payload);
 				receive_stream_video(&mut receivers,&mut playout,&mut sync,&mut dave,&mut metrics,first);
 			},
 			event=ws.next()=>{
@@ -2275,6 +2274,7 @@ mod tests {
 			marker,
 			timestamp: 900,
 			transport_sequence: None,
+			rotation: None,
 			payload: payload.to_vec(),
 		};
 		let mut push = |receivers: &mut Receivers, rtp, hevc| {
@@ -2284,6 +2284,7 @@ mod tests {
 					rtp.sequence,
 					rtp.timestamp,
 					rtp.marker,
+					rtp.rotation,
 					&rtp.payload,
 				);
 				(changed, frame)
@@ -2300,12 +2301,10 @@ mod tests {
 			.1
 			.is_none()
 		);
-		let (changed, frame) = push(
-			&mut receivers,
-			packet(103, 700, 100, true, &[38, 1, 7]),
-			true,
-		)
-		.unwrap();
+		// The first HEVC picture carries a turn; untagged pictures after a codec switch keep it.
+		let mut turned = packet(103, 700, 100, true, &[38, 1, 7]);
+		turned.rotation = Some(90);
+		let (changed, frame) = push(&mut receivers, turned, true).unwrap();
 		let frame = frame.unwrap();
 		assert_eq!(
 			(changed, frame.codec, frame.user, frame.data),
@@ -2326,7 +2325,11 @@ mod tests {
 			true,
 		)
 		.unwrap();
-		assert_eq!((changed, frame.unwrap().codec), (Some(7), Codec::H264));
+		let frame = frame.unwrap();
+		assert_eq!(
+			(changed, frame.codec, frame.rotation),
+			(Some(7), Codec::H264, 90)
+		);
 		let frame = push(
 			&mut receivers,
 			packet(101, 800, 11, true, &[124, 0x45, 2]),
@@ -2536,7 +2539,7 @@ mod tests {
 		assert_eq!(changed, None);
 		let (ssrc, seq) = (rtp.ssrc, rtp.sequence);
 		let received = receivers
-			.push_timed(ssrc, seq, rtp.timestamp, false, &rtp.payload)
+			.push_timed(ssrc, seq, rtp.timestamp, false, None, &rtp.payload)
 			.unwrap();
 		assert_eq!(received.codec, Codec::H265);
 		assert_eq!(received.data, encrypted);
@@ -2610,6 +2613,7 @@ mod tests {
 						rtp.sequence,
 						rtp.timestamp,
 						rtp.marker,
+						None,
 						&rtp.payload
 					)
 					.is_none()
@@ -2632,6 +2636,7 @@ mod tests {
 				rtp.sequence,
 				rtp.timestamp,
 				rtp.marker,
+				None,
 				&rtp.payload,
 			)
 			.unwrap();
