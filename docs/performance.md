@@ -1,5 +1,81 @@
 # Performance findings
 
+## Native wide screen shares with HEVC on Windows — December 12, 2026
+
+Compared with `a59506f3` on Windows 11 Pro 26200, AMD Ryzen 7 9800X3D (8 cores, 16
+threads), AMD Radeon RX 7900 XTX, sharing a 5120×1440 display at Source and 60 fps, with
+the pinned Rust 1.100.1 and `Cargo.lock`. No Discord connection was made.
+
+**Encoder probe.** Media Foundation's AMD hardware encoders were driven directly from
+system-memory NV12, paced at 60 fps with a low-latency, one-picture-in-flight setup like
+the share's. H.264 refuses 5120×1440 (`MF_E_INVALIDMEDIATYPE`); its widest accepted picture
+is 4096. HEVC encoded 5120×1440 in about 8.6 ms a picture and kept every picture on time.
+AV1 took 15–18 ms a picture, so it reached only 39–56 fps, and is not offered. AMD's HEVC
+encoder ignores the rate-control buffer for keyframes: a worst-case (noise) keyframe was
+2.6 MB, over the 2 MiB frame limit, at any bitrate. A minimum quantizer of 30 brings it to
+1.85 MB (`hevc_keyframes_fit_the_frame_limit_through_the_quality_floor`); floors of 22 and
+26 made no difference, so the share applies 30 only after a picture overflows.
+
+**Share pipeline.** `screen_share_benchmark` runs the real Windows capture, conversion and
+encoder for 20 s and discards the pictures; `SEREIN_VOICE_DIAGNOSTICS=1` times the stages.
+Windows Graphics Capture delivers a picture only when the screen changes, so an idle
+desktop limits the picture rate rather than the pipeline: none of these runs dropped a
+picture or stalled. CPU is the test process's user and kernel time per picture.
+
+| Idle desktop, 5120×1440 source at 60 fps | Baseline | HEVC | H.264 fallback |
+| --- | ---: | ---: | ---: |
+| Picture sent | 3840×1080 H.264 | 5120×1440 HEVC | 4096×1152 H.264 |
+| Conversion and encode, mean a picture | not instrumented | 10.1 ms | 10.3 ms |
+| Readback and copy-out (capture thread), mean | not instrumented | 5.0 ms | 8.6 ms (scaling) |
+| Process CPU a picture | 2.4% of a core | 1.3% of a core | 3.1% of a core |
+| Largest keyframe | 567 KB | 1.3 MB | 32 KB (static) |
+
+The baseline scales 5120×1440 to 3840×1080 on the CPU for every picture; the HEVC share
+sends 1.78× the pixels for about half its CPU a picture. Both stages fit the 16.7 ms frame
+interval with room to spare on an idle GPU. Before the capture took the H.264 edge limit,
+the fallback scaled on the encode thread and spent 17.3 ms a picture there, over the
+interval.
+
+**With a game in the foreground.** The owner ran three 30 s phases on the G9 while playing
+Hearts of Iron IV: no share, the baseline share, then the HEVC share, each sampling the
+GPU engines' utilization every 2 s.
+
+| Hearts of Iron IV, 5120×1440 at 60 fps | No share | Baseline | HEVC |
+| --- | ---: | ---: | ---: |
+| Picture sent | — | 3840×1080 H.264 | 5120×1440 HEVC |
+| Pictures a second | — | 56.3 | 57.4 |
+| Process CPU | — | 161% of a core | 78% of a core |
+| Conversion and encode, mean | — | not instrumented | 10.5 ms |
+| Readback and copy-out, mean | — | not instrumented | 5.1 ms |
+| GPU 3D engine, mean | 25% | 29% | 37% |
+
+The HEVC share dropped and stalled no picture; its longest gap between pictures was 47 ms.
+Both shares stop near the game's own presentation rate, which bounds what capture can
+deliver. The game loads the GPU lightly.
+
+**Under a saturated GPU.** A synthetic load stood in for a GPU-bound game: a borderless
+5120×1440 Vulkan window drawing an animated fragment shader (1,000 iterations a pixel)
+with immediate presentation, logging its own frame rate once a second. The same three
+phases ran with it in the foreground.
+
+| Synthetic load, 3D engine 95–97% busy | No share | Baseline | HEVC |
+| --- | ---: | ---: | ---: |
+| Picture sent | — | 3840×1080 H.264 | 5120×1440 HEVC |
+| Share pictures a second | — | 35.8 | 40.3 |
+| Load's own frame rate | 104.9 | 99.1 (−5.5%) | 98.5 (−6.1%) |
+| Process CPU | — | 111% of a core | 71% of a core |
+| Readback and copy-out, mean | — | not instrumented | 13.6 ms (5.0 idle) |
+| Conversion and encode, mean | — | not instrumented | 15.2 ms (10.1 idle) |
+
+Neither share holds 60 fps with the GPU saturated. The HEVC share sends 1.78× the pixels
+at a higher rate than the baseline, for the same cost to the load's frame rate. The GPU
+steps are what slow down: the readback copy (29.5 MB a picture into system memory) and
+the encoder's upload of the converted picture both wait behind the load's work, while the
+CPU conversion does not. The stages overlap, but a picture is read only after the encoder
+took the previous one, so a cycle is about one encode plus the wait for the load's next
+presentation. Keeping the picture on the GPU (conversion to NV12 there and encoder input
+surfaces, as a D3D11-aware encoder takes) removes both copies.
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,

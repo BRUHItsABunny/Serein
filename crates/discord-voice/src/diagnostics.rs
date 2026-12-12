@@ -17,10 +17,10 @@ pub(crate) enum Scope {
 	StreamReceive,
 	#[cfg_attr(not(any(target_os = "windows", target_os = "linux")), allow(dead_code))]
 	ScreenAudio,
-	/// Linux screen capture: `receive` counts pictures taken from the pipeline, `encode`
-	/// times the software encoder, `drops` counts pictures left in the pipeline while the
-	/// transport was behind, and `stalls` counts passes where the pipeline had none.
-	#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+	/// Screen capture: `receive` counts pictures taken from capture, `encode` times
+	/// conversion and encoding, `drops` counts pictures skipped while the transport was
+	/// behind, and `stalls` counts passes where capture had none. Windows adds
+	/// `capture_read`, the GPU readback and copy-out of each picture.
 	ScreenVideo,
 }
 
@@ -890,6 +890,9 @@ fn write_report(report: Report, bytes: &mut usize, writer: &mut impl Write) -> b
 		line.push_str(&format!(
 			" signal: text={text} binary={binary} other={other} ready={ready} session={session} clients={clients} sender={sender} prepare_transition={prepare_transition} execute_transition={execute_transition} prepare_epoch={prepare_epoch} external_sender={external_sender} proposals={proposals} commit={commit} key_package_sent={key_package_sent} transition_ready_sent={transition_ready_sent} subscribe_sent={subscribe_sent} sink_wants_sent={sink_wants_sent}"
 		));
+	}
+	if matches!(report.scope, Scope::ScreenVideo) && report.stages[8][0] != 0 {
+		line.push_str(&format!(" capture_read={:?}", report.stages[8]));
 	}
 	if matches!(report.scope, Scope::ScreenAudio) {
 		let [inputs, started, excluded, chunks, ready, dropped] = report.capture;
