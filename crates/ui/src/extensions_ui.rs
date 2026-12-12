@@ -5882,6 +5882,9 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::MediaArchive => {
 			"Save original attachments of messages it receives into its own folder"
 		}
+		Capability::SpeechRecognition => {
+			"Turn call audio it receives into text on this device, and download or delete Serein's speech models (60 to 190 MB each, from huggingface.co)"
+		}
 		Capability::MediaOwn => {
 			"Also receive your own microphone, camera and screen share in your calls, as sent"
 		}

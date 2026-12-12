@@ -14,6 +14,8 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 const INTERVAL: Duration = Duration::from_millis(20);
+/// How often a worker that asked for ticks hears from a silent call.
+const TICK: Duration = Duration::from_millis(100);
 
 /// A media worker and what it may receive.
 #[derive(Clone)]
@@ -26,6 +28,8 @@ pub struct Target {
 	pub audio: bool,
 	/// The user's own media too (`media_own`).
 	pub own: bool,
+	/// A tick while nothing arrives (`speech_recognition`), so clips end during silence.
+	pub ticks: bool,
 	/// The worker's media clock starts here.
 	pub started: Instant,
 }
@@ -91,15 +95,26 @@ impl Drop for Pump {
 
 fn run(targets: &Mutex<Vec<Target>>, running: &AtomicBool) {
 	let mut converter = AudioConverter::default();
+	let mut ticked = Instant::now();
 	while running.load(Ordering::Acquire) {
 		std::thread::sleep(INTERVAL);
 		let (packets, lost) = tap::drain();
-		if packets.is_empty() && lost.is_empty() {
+		if packets.is_empty() && lost.is_empty() && ticked.elapsed() < TICK {
 			continue;
 		}
 		let Ok(targets) = targets.lock().map(|targets| targets.clone()) else {
 			return;
 		};
+		if packets.is_empty() && lost.is_empty() {
+			ticked = Instant::now();
+			for target in targets.iter().filter(|target| target.ticks) {
+				let time_us = ticked.saturating_duration_since(target.started).as_micros() as u64;
+				target
+					.sender
+					.push(vec![MediaItem::Tick { time_us }], Vec::new());
+			}
+			continue;
+		}
 		let samples: Vec<Option<Vec<u8>>> = if targets.iter().any(|target| target.audio) {
 			packets
 				.iter()
@@ -244,6 +259,7 @@ mod tests {
 			packets,
 			audio,
 			own: false,
+			ticks: false,
 			started,
 		};
 		let at = started + Duration::from_millis(5);

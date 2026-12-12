@@ -214,6 +214,7 @@ supports 77 capabilities, with at most 96 distinct declarations per manifest.
 | `media_packets` | Receive the decrypted Opus, H.264, H.265 and AV1 packets of everyone else in the call in `media` batches, and ask senders for keyframes | Preview; [media taps](#media-taps-preview); requires `media_worker`; the user's own media needs `media_own` |
 | `media_own` | Also receive the user's own microphone, camera, screen share and screen share audio, as sent | Preview; [media taps](#media-taps-preview); requires `media_packets` |
 | `media_audio` | Receive each other speaker's audio as 16 kHz mono 16-bit samples in `media` batches | Preview; [media taps](#media-taps-preview); requires `media_worker` |
+| `speech_recognition` | Turn clips of call audio into text with Serein's offline recognizer, and have Serein download or delete its speech models | Preview; [speech recognition](#speech-recognition-preview); requires `media_worker`; audio and text stay in memory on this device; a model is fetched from huggingface.co only when the plugin asks |
 | `media_archive` | Save original message attachments from Discord's CDN into the private folder with `serein.attachment_fetch` | Preview; [attachment archive](#attachment-archive-preview); requires `files`; counts against the data limit |
 | `background_effects` | Preview: change your own server, channel and conversation notification or mute settings from message and app events without asking each time | One change per event result; only those notification and mute actions, each still needing `channel_control`; rechecked when applied, dropped if the account or conversation changed, and skipped when the setting already matches |
 | `message_send` | Propose sending text, replies, loaded stickers, a loaded-message forward, or opening the native attachment picker | Apply; selected accessible targets; picker discloses no file path/bytes to Wasm; preserves existing composition |
@@ -544,7 +545,7 @@ invocation input/output, panel complexity, queues and plugin storage.
 | Execution fuel | 10,000,000 plus 150 per byte of encoded input (about 49,000,000 for a full 256 KiB input) | Shared by parsing and execution. Decoding JSON costs roughly 70–200 fuel per byte, so a large snapshot brings fuel for itself; decode only the fields you use. A valid-sized input can still exhaust it. |
 | Wasm call depth / interpreter stack | 128 calls / 256 KiB | Avoid deep recursion. |
 | Serialized input and output | 256 KiB each | Count UTF-8 and JSON escaping, including nested storage JSON. |
-| Manifest actions / capabilities | 16 / 96 distinct | Only the 73 supported capability names are currently accepted. |
+| Manifest actions / capabilities | 16 / 96 distinct | Only the 74 supported capability names are currently accepted. |
 | Network | 16 declared origins; 32 requests and 30 s per invocation; 15 s, 192 KiB sent and 160 KiB received per request | See [network](#network-preview). |
 | Host calls | 4,096 per invocation; 1,000 fuel each plus 4 per byte copied (1 per 64 bytes for a media worker's `media_read` and `file_write`) | Exceeding either ends the call with the fuel error. |
 | Panel | 64 elements / 8 row levels | Includes nested children; text and input values are at most 4 KiB each. |
@@ -596,6 +597,8 @@ granted by the user:
 | `file_write` | `(ptr, len, data, data_len) -> i32` | `files` | Writes up to 1 MiB of raw bytes as a JSON header says; `0`, or `-3` with a message pending |
 | `media_read` | `(ptr, offset, len) -> i32` | `media_worker` | Copies bytes of the current media batch's data; the copied length, or `-1` outside the data |
 | `attachment_fetch` | `(ptr, len) -> i32` | `media_archive` | Queues `{"url", "size", "path"}`; `0` once queued, or `-3` with a message pending |
+| `speech_request` | `(ptr, len) -> i32` | `speech_recognition` | Runs one JSON speech request of at most 1 KiB (`status`, `download`, `remove`, `poll`); the pending reply's length |
+| `speech_submit` | `(ptr, len, data, data_len) -> i32` | `speech_recognition` | Queues up to 30 seconds of 16 kHz mono 16-bit samples as a JSON header says; `0` once queued, `-2` while the recognizer's queue is full, or `-3` with a message pending |
 | `result_read` | `(ptr: i32, cap: i32) -> i32` | none | Copies the pending reply when it fits in `cap` bytes and clears it; its length, or `-1` when nothing is pending or `cap` is too small |
 
 Installation rejects a module that imports an unknown name, uses a different
@@ -1020,11 +1023,16 @@ plugin fell behind), `data_bytes` and up to 256 `items` in time order:
   these; until then batches carry only events.
 - `{"type": "state", "time_us", "state"}`: what the plugin's other actions last set with
   `media_state` (below), in each worker's first batch and again whenever it changes.
+- `{"type": "tick", "time_us"}`: no media arrived for a tenth of a second. Only workers
+  granted `speech_recognition` get it, while they receive audio, so they can end a clip
+  and collect results when the call goes silent.
 
 The action may return only `captions` (with `call_captions`), shown above the call
 controls, `keyframes` and `media_chunks` (see [media taps](#media-taps-preview)). It may
-also call the clock, randomness, its files, its network origins and `broadcast`; the
-database, journal and topic deliveries are not available, and it cannot save `storage`.
+also call the clock, randomness, its files, its network origins, `broadcast` and the
+speech recognizer; the database, journal and topic deliveries are not available, and it
+cannot save `storage`. The network's per-invocation limits (32 requests and 30 seconds)
+apply to each batch.
 
 The worker has no database, so the plugin's other actions tell it what it needs to know
 by returning `media_state`: any JSON value of at most 16 KiB, such as its settings or the
@@ -1038,8 +1046,8 @@ an `activation` action should set it again. A running worker gets it in its next
 ```
 
 The host queues at most 32 batches or 16 MiB per worker (about 0.6 seconds), or 256 batches
-or 64 MiB (about 5 seconds) for a plugin granted `files`, so a disk that stalls for a moment
-does not cut holes into what it writes. Past that it drops the oldest batches with media;
+or 64 MiB (about 5 seconds) for a plugin granted `files` or `network`, so a disk or server
+that stalls for a moment does not cut holes into the call. Past that it drops the oldest batches with media;
 batches of only call events and state are kept. An error ends the worker; a new one starts
 10 seconds later in the same call, and its `started` event's `restarted_after` gives the
 error that ended the one before (at most 512 bytes), such as running out of fuel or
@@ -1085,6 +1093,49 @@ the copy happens only while such a worker runs. A separate thread drains the que
 
 Not included: audio while the user is deafened (it is not decrypted then), and video
 Discord does not send, such as streams the user is not watching.
+
+## Speech recognition (preview)
+
+With `speech_recognition` (requires `media_worker`), a plugin turns call audio into text
+with the recognizer built into Serein: [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+running on the processor, with no account, key or service. The plugin never sees a model
+file and cannot supply one.
+
+- **Models.** Serein offers a fixed list, currently the multilingual `base` (60 MB) and
+  `small` (190 MB) models in 5-bit quantization. `speech_request` with
+  `{"op": "status"}` returns `supported` (false on x86-64 processors without AVX2, FMA,
+  F16C and BMI2, and on other architectures than x86-64 and ARM64), `queued` and, per
+  model, `id`, `name`, `bytes` and `state`: `missing`, `downloading` (with `received`),
+  `ready` or `failed` (with `error`).
+- **Download.** `{"op": "download", "model"}` starts fetching that model from its pinned
+  `huggingface.co` address, one model at a time, with no proxy, cookies or account data.
+  The file is kept only when its size and SHA-256 match the values built into Serein.
+  `{"op": "remove", "model"}` stops a download and deletes the file. These three requests
+  work from any action, such as a settings panel; granting the capability is the consent
+  for the download, which the permission text states. Models live in
+  `extensions/speech-models/`, shared by all accounts.
+- **Clips.** In its `media` action a worker calls `speech_submit` with a header
+  `{"id", "model", "language"?, "translate"?}` and up to 30 seconds of the samples
+  `media_audio` delivers. `language` is a two- or three-letter code; without it the model
+  detects the language. `translate` makes the model write English instead of the spoken
+  language. The call returns at once. The recognizer takes one clip at a time on its own
+  thread, and holds at most 8 waiting clips or one minute of audio across all plugins; a
+  full queue answers `-2` and the plugin keeps or drops the clip.
+- **Results.** `{"op": "poll"}` returns `results`, oldest first: `{"id", "text",
+  "language"}` or `{"id", "error"}`. `text` is empty for a clip without speech and at
+  most 4 KiB. The host keeps the last 16 unread results per worker. A worker's waiting
+  clips are dropped when it ends.
+- **Resources.** The model is loaded into memory with the first clip, uses up to four
+  threads while a clip is transcribed, and is freed after a minute without clips. Clips
+  and text are never written to disk.
+
+Rust authors use `serein_extension_sdk::host::speech`: `status()`, `download(model)`,
+`remove(model)`, `submit(id, model, language, translate, samples)` and `poll()`.
+`SpeechError::Host(HostError::Unavailable)` from `submit` is the full queue.
+
+The [Live Captions example](../examples/extensions/live-captions) cuts each speaker's
+audio at pauses, shows the text with `call_captions`, broadcasts it on
+`serein.captions/1` and can translate it.
 
 ## Attachment archive (preview)
 

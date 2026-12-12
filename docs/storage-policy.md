@@ -2238,6 +2238,17 @@ plugins return live only in RAM, at most 2,000 messages and 2 MiB of notes with 
 oldest dropped first, and are cleared on logout or an account switch; which messages each
 plugin was given is remembered in RAM for at most 4,096 messages.
 
+## Speech models (preview, December 12, 2026)
+
+A `speech_recognition` plugin can have Serein download the speech models built into its
+list, at most two files of 60 MB and 190 MB, into `extensions/speech-models/`. They are
+public model weights, shared by all accounts and kept on logout; the plugin that asked
+can delete them, and removing the folder is safe. A download in progress lives as
+`<file>.part` and is removed on failure or when its size or SHA-256 differs from the
+pinned values. Call audio handed to the recognizer and the text it returns live in RAM
+only: at most 8 clips or one minute of audio waiting, and 16 unread results per media
+worker.
+
 ## Plugin attachment archive (preview, November 22, 2026)
 
 Attachments a `media_archive` plugin fetches are saved in its private folder

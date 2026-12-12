@@ -539,6 +539,7 @@ pub struct SystemImports {
 	topics: Option<SharedTopics>,
 	files: Option<crate::files::PluginFiles>,
 	archive: Option<ArchiveAccess>,
+	speech: Option<crate::speech::SpeechSession>,
 }
 
 /// A `media_archive` plugin's way into the host's archive queue.
@@ -717,6 +718,12 @@ impl SystemImports {
 					}
 					network
 				}),
+				// A media worker swaps this for a session that may queue clips.
+				speech: stored
+					.grants
+					.contains(&Capability::SpeechRecognition)
+					.then(|| gate.speech.session(false))
+					.flatten(),
 			}),
 			Pending {
 				database,
@@ -728,6 +735,11 @@ impl SystemImports {
 }
 
 impl extensions::HostImports for SystemImports {
+	fn begin(&mut self) {
+		if let Some(network) = &mut self.network {
+			network.renew();
+		}
+	}
 	fn now_ms(&mut self) -> Option<i64> {
 		let elapsed = std::time::SystemTime::now()
 			.duration_since(std::time::UNIX_EPOCH)
@@ -838,6 +850,18 @@ impl extensions::HostImports for SystemImports {
 			None => extensions::Reply::Unavailable,
 		}
 	}
+	fn speech_request(&mut self, request: &[u8]) -> extensions::Reply {
+		match &mut self.speech {
+			Some(speech) => speech.request(request),
+			None => extensions::Reply::Unavailable,
+		}
+	}
+	fn speech_submit(&mut self, header: &[u8], samples: &[u8]) -> extensions::Reply {
+		match &mut self.speech {
+			Some(speech) => speech.submit(header, samples),
+			None => extensions::Reply::Unavailable,
+		}
+	}
 	fn topic_read(&mut self, max: u32) -> extensions::Reply {
 		match self.topics.as_ref().and_then(|topics| topics.lock().ok()) {
 			Some(mut topics) => topics.read(max),
@@ -864,6 +888,7 @@ pub struct ExtensionHost {
 	root: PathBuf,
 	broker: Arc<Broker>,
 	archive: Arc<crate::archive::Archive>,
+	speech: crate::speech::Speech,
 	journal_limits: JournalLimits,
 	generation: Arc<AtomicU64>,
 	wake_cancel: Arc<tokio::sync::Notify>,
@@ -876,6 +901,7 @@ pub struct ExtensionHost {
 impl ExtensionHost {
 	pub fn new(root: PathBuf) -> Self {
 		Self {
+			speech: crate::speech::Speech::new(&root),
 			root,
 			broker: Arc::new(Broker::default()),
 			archive: Arc::default(),
@@ -915,8 +941,8 @@ impl ExtensionHost {
 	/// The broker plugin broadcasts go through; the front end sets its subscriptions.
 	/// Starts `id`'s media worker for `account`. The worker thread loads the plugin, which
 	/// must hold the `media_worker` grant and declare a `media` action. It gets the clock,
-	/// randomness, its files, its network origins and broadcasts; no database, journal or
-	/// topic deliveries.
+	/// randomness, its files, its network origins, broadcasts and the speech recognizer; no
+	/// database, journal or topic deliveries.
 	pub fn start_media(
 		&self,
 		id: &str,
@@ -931,6 +957,7 @@ impl ExtensionHost {
 			wake_cancel: Arc::clone(&self.wake_cancel),
 			broker: Arc::clone(&self.broker),
 			archive: Arc::clone(&self.archive),
+			speech: self.speech.clone(),
 			journal_limits: self.journal_limits.clone(),
 		};
 		let (id, account) = (id.to_owned(), account.to_owned());
@@ -954,6 +981,9 @@ impl ExtensionHost {
 				// Batches have no invocation to commit with, so nothing waits for one.
 				imports.database = None;
 				imports.journal = None;
+				if imports.speech.is_some() {
+					imports.speech = gate.speech.session(true);
+				}
 				if let Some(topics) = imports.topics.take() {
 					drop(topics);
 					let manifest = &stored.package.manifest;
@@ -1027,6 +1057,7 @@ impl ExtensionHost {
 			wake_cancel: self.wake_cancel.clone(),
 			broker: self.broker.clone(),
 			archive: self.archive.clone(),
+			speech: self.speech.clone(),
 			journal_limits: self.journal_limits.clone(),
 		};
 		let wake = self.wake.clone();
@@ -1066,6 +1097,8 @@ pub(crate) struct Gate {
 	pub(crate) broker: Arc<Broker>,
 	/// The host's attachment archive queue.
 	pub(crate) archive: Arc<crate::archive::Archive>,
+	/// The host's speech models and recognizer.
+	pub(crate) speech: crate::speech::Speech,
 	/// Per plugin, how many journal entries its next delivery may read after one failed.
 	pub(crate) journal_limits: JournalLimits,
 }
@@ -1078,6 +1111,7 @@ impl Gate {
 			wake_cancel: Arc::new(tokio::sync::Notify::new()),
 			broker: Arc::new(Broker::default()),
 			archive: Arc::default(),
+			speech: crate::speech::Speech::default(),
 			journal_limits: JournalLimits::default(),
 		}
 	}

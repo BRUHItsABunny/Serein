@@ -25,6 +25,7 @@ pub mod notify;
 pub mod secrets;
 pub mod snapshot;
 pub mod sources;
+pub mod speech;
 pub mod store;
 
 pub use snapshot::{HostLocal, RosterRow};

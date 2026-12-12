@@ -64,6 +64,10 @@ pub enum MediaItem {
 		time_us: u64,
 		state: serde_json::Value,
 	},
+	/// No media arrived for a tenth of a second. Sent only to workers granted
+	/// `speech_recognition`, so they can end a clip and collect results while the call is
+	/// silent.
+	Tick { time_us: u64 },
 }
 
 /// Largest `media_state`, as JSON.
@@ -160,6 +164,7 @@ impl MediaBatch {
 				},
 				MediaItem::Gap { stream, .. } => name(stream)?,
 				MediaItem::State { state, .. } => validate_state(state)?,
+				MediaItem::Tick { .. } => {}
 				MediaItem::Chunk {
 					stream,
 					codec,

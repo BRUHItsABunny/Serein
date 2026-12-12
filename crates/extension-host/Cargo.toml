@@ -22,6 +22,7 @@ serde_json.workspace = true
 # Plugin databases need the authorizer, progress handler and limits.
 rusqlite = { workspace = true, features = ["hooks", "limits"] }
 sha2 = "=0.10.9"
+speech.workspace = true
 tokio.workspace = true
 url.workspace = true
 wreq.workspace = true

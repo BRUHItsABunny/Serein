@@ -1,0 +1,21 @@
+{
+  "api_version": 1,
+  "id": "live-captions",
+  "name": "Live Captions",
+  "version": "0.1.0",
+  "author": "Serein contributors",
+  "license": "MIT OR Apache-2.0",
+  "source": "https://github.com/BRUHItsABunny/Serein/tree/main/examples/extensions/live-captions",
+  "kind": "plugin",
+  "capabilities": ["media_worker", "media_audio", "speech_recognition", "call_captions", "network", "storage"],
+  "network": ["https://translate.googleapis.com"],
+  "broadcasts": ["serein.captions/1"],
+  "actions": [
+    {"id": "activate", "label": "Restore caption settings", "surface": "activation"},
+    {"id": "media", "label": "Caption the call", "surface": "media"},
+    {"id": "settings", "label": "Caption settings", "surface": "panel"},
+    {"id": "save", "label": "Save caption settings", "surface": "panel"},
+    {"id": "download", "label": "Download the speech model", "surface": "panel"},
+    {"id": "remove", "label": "Delete the speech model", "surface": "panel"}
+  ]
+}

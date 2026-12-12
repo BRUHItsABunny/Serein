@@ -136,6 +136,13 @@ impl PluginNetwork {
 		self.resolve = Some(resolve);
 	}
 
+	/// Starts the next invocation of a long-lived instance: its request count and network
+	/// time start over.
+	pub(crate) fn renew(&mut self) {
+		self.requests = 0;
+		self.started = None;
+	}
+
 	pub fn request(&mut self, request: &[u8]) -> Reply {
 		match self.try_request(request) {
 			Ok(bytes) => Reply::Ok(bytes),
@@ -685,9 +692,11 @@ mod tests {
 				.contains("user-agent: serein plugin")
 		);
 		assert!(!seen[0].to_ascii_lowercase().contains("cookie"));
-		// The request budget is per invocation.
+		// The request budget is per invocation, and a media worker's next batch is one.
 		network.requests = MAX_REQUESTS;
 		assert!(failure(&mut network, json!({ "url": url })).contains("At most"));
+		network.renew();
+		assert!(!failure(&mut network, json!({ "url": url })).contains("At most"));
 	}
 
 	fn with_secret(

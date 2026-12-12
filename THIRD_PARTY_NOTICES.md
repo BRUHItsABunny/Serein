@@ -215,6 +215,13 @@ strength_reduce 0.2.4 and transpose 0.2.3. Their license declarations and retain
 texts/notices are recorded in docs/dependency-versions.md and
 assets/licenses/voice/PROVENANCE.md and staged by the existing voice packager.
 
+Speech recognition for `speech_recognition` plugins is `crates/speech` over **whisper-rs
+0.16.0** and **whisper-rs-sys 0.15.0** (Unlicense), which statically link their bundled
+**whisper.cpp** and **ggml** sources (MIT, Georgi Gerganov and The ggml authors). No model
+weights are shipped: on a plugin's request the client downloads OpenAI's **Whisper**
+weights (MIT) in ggml form from the `ggerganov/whisper.cpp` model repository on
+huggingface.co, pinned by commit, size and SHA-256 in `crates/extension-host/src/speech.rs`.
+
 The optional DeepFilterNet microphone suppressor is `crates/deepfilternet`, Serein's Rust
 port of the real-time path of **DeepFilterNet** (MIT OR Apache-2.0, Hendrik Schröter and
 contributors). Its framing, feature and gain code follows `libDF` from

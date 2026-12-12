@@ -39,6 +39,13 @@ mod raw {
 		) -> i32;
 		pub fn media_read(pointer: *mut u8, offset: i32, length: i32) -> i32;
 		pub fn attachment_fetch(pointer: *const u8, length: i32) -> i32;
+		pub fn speech_request(pointer: *const u8, length: i32) -> i32;
+		pub fn speech_submit(
+			pointer: *const u8,
+			length: i32,
+			data: *const u8,
+			data_length: i32,
+		) -> i32;
 	}
 }
 
@@ -1312,5 +1319,239 @@ pub mod archive {
 	#[cfg(not(target_arch = "wasm32"))]
 	fn call(_: &[u8]) -> Result<(), FileError> {
 		Err(FileError::Host(HostError::Unavailable))
+	}
+}
+
+/// The host's offline speech recognizer (preview). Requires `speech_recognition`.
+///
+/// A media worker cuts call audio into clips of at most 30 seconds, hands each to
+/// [`submit`] and collects the text from [`poll`] in a later batch: recognition runs on the
+/// host's own thread and never holds up a batch. The host owns the models. [`status`] lists
+/// them, [`download`] has the host fetch one (60 to 190 MB) and [`remove`] deletes it; those
+/// three work from any action, such as a settings panel. Audio stays in memory on this
+/// device.
+pub mod speech {
+	use super::HostError;
+	use serde::Deserialize;
+
+	/// Largest clip: 30 seconds of 16 kHz mono 16-bit samples.
+	pub const MAX_CLIP_BYTES: usize = 30 * 16_000 * 2;
+
+	#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+	pub struct Status {
+		/// False when this device's processor cannot run the recognizer.
+		#[serde(default)]
+		pub supported: bool,
+		#[serde(default)]
+		pub models: Vec<Model>,
+		/// Clips waiting across every plugin.
+		#[serde(default)]
+		pub queued: u32,
+	}
+
+	#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+	pub struct Model {
+		pub id: String,
+		/// A short description, such as "Base (faster)".
+		#[serde(default)]
+		pub name: String,
+		/// The size of its download.
+		#[serde(default)]
+		pub bytes: u64,
+		pub state: ModelState,
+		/// Bytes downloaded so far while `state` is [`ModelState::Downloading`].
+		#[serde(default)]
+		pub received: u64,
+		/// Why the last download failed.
+		#[serde(default)]
+		pub error: Option<String>,
+	}
+
+	#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+	#[serde(rename_all = "snake_case")]
+	pub enum ModelState {
+		Missing,
+		Downloading,
+		Ready,
+		Failed,
+		#[serde(other)]
+		Other,
+	}
+
+	/// The outcome of one submitted clip.
+	#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+	pub struct Transcript {
+		/// The number given to [`submit`].
+		pub id: u64,
+		/// Empty when the clip held no speech.
+		#[serde(default)]
+		pub text: String,
+		/// The spoken language's code, such as `de`.
+		#[serde(default)]
+		pub language: Option<String>,
+		/// Set instead of `text` when the clip could not be transcribed.
+		#[serde(default)]
+		pub error: Option<String>,
+	}
+
+	#[derive(Clone, Debug, PartialEq, Eq)]
+	pub enum SpeechError {
+		/// [`HostError::Unavailable`] from [`submit`] means the host's queue is full (try
+		/// again in a later batch) or this is not a media worker.
+		Host(HostError),
+		/// The host refused, such as a model that is not downloaded. At most 1 KiB.
+		Failed(String),
+		/// The host's reply could not be decoded.
+		Reply,
+	}
+
+	/// The host's models and whether each is on this device.
+	pub fn status() -> Result<Status, SpeechError> {
+		decode(request(r#"{"op":"status"}"#.as_bytes())?)
+	}
+
+	/// Starts downloading `model`; [`status`] reports its progress.
+	pub fn download(model: &str) -> Result<(), SpeechError> {
+		request(&encode(
+			&serde_json::json!({"op": "download", "model": model}),
+		)?)
+		.map(drop)
+	}
+
+	/// Stops `model`'s download and deletes its file.
+	pub fn remove(model: &str) -> Result<(), SpeechError> {
+		request(&encode(
+			&serde_json::json!({"op": "remove", "model": model}),
+		)?)
+		.map(drop)
+	}
+
+	/// Queues a clip of 16 kHz mono 16-bit little-endian samples, as `media_audio` chunks
+	/// carry them, and returns at once. `id` comes back with its [`Transcript`]. `language`
+	/// is a code such as `de`, or `None` to detect it; `translate` asks for English text
+	/// instead of the spoken language. Media workers only.
+	pub fn submit(
+		id: u64,
+		model: &str,
+		language: Option<&str>,
+		translate: bool,
+		samples: &[u8],
+	) -> Result<(), SpeechError> {
+		if samples.is_empty() || samples.len() > MAX_CLIP_BYTES || !samples.len().is_multiple_of(2)
+		{
+			return Err(SpeechError::Host(HostError::Invalid));
+		}
+		let mut header = serde_json::json!({"id": id, "model": model});
+		if let Some(language) = language {
+			header["language"] = language.into();
+		}
+		if translate {
+			header["translate"] = true.into();
+		}
+		call_submit(&encode(&header)?, samples)
+	}
+
+	/// The results of this worker's clips that finished since the last call, oldest first.
+	/// The host keeps at most 16. Media workers only.
+	pub fn poll() -> Result<Vec<Transcript>, SpeechError> {
+		#[derive(Deserialize)]
+		struct Reply {
+			#[serde(default)]
+			results: Vec<Transcript>,
+		}
+		decode::<Reply>(request(r#"{"op":"poll"}"#.as_bytes())?).map(|reply| reply.results)
+	}
+
+	fn encode(value: &serde_json::Value) -> Result<Vec<u8>, SpeechError> {
+		serde_json::to_vec(value).map_err(|_| SpeechError::Reply)
+	}
+
+	fn decode<T: serde::de::DeserializeOwned>(bytes: Vec<u8>) -> Result<T, SpeechError> {
+		serde_json::from_slice(&bytes).map_err(|_| SpeechError::Reply)
+	}
+
+	#[cfg(target_arch = "wasm32")]
+	fn reply(code: i32) -> Result<Vec<u8>, SpeechError> {
+		let (capacity, failed) = match code {
+			0.. => (code as usize, false),
+			-3 => (1024, true),
+			-1 => return Err(SpeechError::Host(HostError::Invalid)),
+			_ => return Err(SpeechError::Host(HostError::Unavailable)),
+		};
+		let mut reply = vec![0_u8; capacity];
+		// SAFETY: the host writes at most `capacity` bytes into this exclusive buffer.
+		let read = unsafe { super::raw::result_read(reply.as_mut_ptr(), capacity as i32) };
+		if read < 0 {
+			return Err(SpeechError::Reply);
+		}
+		reply.truncate(read as usize);
+		if failed {
+			Err(SpeechError::Failed(
+				String::from_utf8_lossy(&reply).into_owned(),
+			))
+		} else {
+			Ok(reply)
+		}
+	}
+
+	#[cfg(target_arch = "wasm32")]
+	fn request(request: &[u8]) -> Result<Vec<u8>, SpeechError> {
+		// SAFETY: the host reads `request.len()` bytes from this live buffer.
+		reply(unsafe { super::raw::speech_request(request.as_ptr(), request.len() as i32) })
+	}
+
+	#[cfg(target_arch = "wasm32")]
+	fn call_submit(header: &[u8], samples: &[u8]) -> Result<(), SpeechError> {
+		// SAFETY: the host reads both live buffers, `header.len()` and `samples.len()` bytes.
+		let code = unsafe {
+			super::raw::speech_submit(
+				header.as_ptr(),
+				header.len() as i32,
+				samples.as_ptr(),
+				samples.len() as i32,
+			)
+		};
+		reply(code).map(drop)
+	}
+
+	#[cfg(not(target_arch = "wasm32"))]
+	fn request(_: &[u8]) -> Result<Vec<u8>, SpeechError> {
+		Err(SpeechError::Host(HostError::Unavailable))
+	}
+
+	#[cfg(not(target_arch = "wasm32"))]
+	fn call_submit(_: &[u8], _: &[u8]) -> Result<(), SpeechError> {
+		Err(SpeechError::Host(HostError::Unavailable))
+	}
+
+	#[cfg(test)]
+	mod tests {
+		use super::*;
+
+		/// The host's status and results decode, a model state this SDK does not know
+		/// stays readable, and a clip that is not whole samples is refused before the host.
+		#[test]
+		fn replies_match_the_host_wire_and_clips_are_checked() {
+			let status: Status = serde_json::from_str(
+				r#"{"supported":true,"queued":2,"models":[
+					{"id":"base","name":"Base","bytes":59707625,"state":"downloading","received":1024},
+					{"id":"next","state":"verifying"}]}"#,
+			)
+			.unwrap();
+			assert_eq!(status.models[0].state, ModelState::Downloading);
+			assert_eq!(status.models[0].received, 1024);
+			assert_eq!(status.models[1].state, ModelState::Other);
+			let result: Transcript =
+				serde_json::from_str(r#"{"id":7,"error":"The speech model could not be loaded"}"#)
+					.unwrap();
+			assert_eq!((result.id, result.text.as_str()), (7, ""));
+			assert!(result.error.is_some());
+			for samples in [&[][..], &[0; 3], &vec![0; MAX_CLIP_BYTES + 2]] {
+				assert_eq!(
+					submit(1, "base", None, false, samples),
+					Err(SpeechError::Host(HostError::Invalid))
+				);
+			}
+		}
 	}
 }
