@@ -11,9 +11,11 @@ pub(super) const MAX_NAME_BYTES: usize = 256;
 pub(super) const MAX_SOURCE_WIDTH: u32 = 7680;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(super) const MAX_SOURCE_HEIGHT: u32 = 4320;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+/// ScreenCaptureKit's picture bound. Windows checks client_core's share bound instead, which
+/// keeps a wide display's native shape.
+#[cfg(target_os = "macos")]
 pub(super) const MAX_FRAME_WIDTH: u32 = 3840;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
 pub(super) const MAX_FRAME_HEIGHT: u32 = 2160;
 /// macOS asks ScreenCaptureKit for the frame budget, so it keeps this bound on what arrives.
 #[cfg(target_os = "macos")]

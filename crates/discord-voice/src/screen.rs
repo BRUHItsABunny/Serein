@@ -1,4 +1,4 @@
-//! Explicitly selected, memory-only screen capture and H.264 encoding.
+//! Explicitly selected, memory-only screen capture and H.264 or (Windows) HEVC encoding.
 pub use client_core::screen::{Settings, Source, SourceId};
 #[cfg(target_os = "linux")]
 #[path = "screen/audio_linux.rs"]
@@ -40,8 +40,39 @@ use std::sync::{
 #[cfg(not(target_os = "linux"))]
 use std::time::{Duration, Instant};
 
+/// A captured BGRA picture: a 4K picture's pixels, in a wide shape too on Windows.
 pub const MAX_RAW_BYTES: usize = 3840 * 2160 * 4;
+/// Every viewer, Serein's own included, reassembles at most about this much per picture.
 pub const MAX_ENCODED_BYTES: usize = 2 * 1024 * 1024;
+
+/// H.264 hardware encoders take at most 4096 pixels on an edge: AMD's refuses 5120×1440 and
+/// NVIDIA's and Intel's stop at 4096 too. A wide share that Discord asked for in H.264 is
+/// fitted inside this; HEVC keeps the native picture.
+#[cfg(not(target_os = "linux"))]
+const H264_MAX_EDGE: u32 = 4096;
+
+/// The picture an encoder sends for `settings`: HEVC keeps it, H.264 fits it to its limit.
+#[cfg(not(target_os = "linux"))]
+fn encoded_settings(settings: Settings, hevc: bool) -> Settings {
+	if hevc {
+		settings
+	} else {
+		settings.fitted_within(H264_MAX_EDGE, H264_MAX_EDGE)
+	}
+}
+
+/// Whether this device may offer Discord HEVC for its screen share: Windows with a hardware
+/// HEVC encoder, unless `SEREIN_SCREEN_HEVC=0` keeps the share on H.264.
+pub fn hevc_sending() -> bool {
+	#[cfg(target_os = "windows")]
+	{
+		static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+		std::env::var_os("SEREIN_SCREEN_HEVC").is_none_or(|value| value != "0")
+			&& *AVAILABLE.get_or_init(crate::video_encode::hardware::hevc_available)
+	}
+	#[cfg(not(target_os = "windows"))]
+	false
+}
 
 pub struct RawFrame {
 	pub width: u32,
@@ -54,6 +85,8 @@ pub struct EncodedFrame {
 	pub data: Vec<u8>,
 	pub timestamp: u32,
 	pub keyframe: bool,
+	/// Annex-B HEVC rather than H.264.
+	pub hevc: bool,
 	/// Settings of this picture when capture supports changing quality in place.
 	pub settings: Option<Settings>,
 }
@@ -96,6 +129,8 @@ pub struct Video {
 	pub keyframe: Arc<AtomicBool>,
 	/// Transport feedback target in bits per second, bounded by the selected quality.
 	pub bitrate: Arc<AtomicU32>,
+	/// Set by the transport when Discord selects HEVC for this stream; the encoder follows.
+	pub hevc: Arc<AtomicBool>,
 	/// Interleaved 48 kHz stereo system audio, present only when the share requested it.
 	pub audio: Option<tokio::sync::mpsc::Receiver<AudioChunk>>,
 	pub audio_epoch: Arc<AtomicU64>,
@@ -265,6 +300,9 @@ impl Worker {
 		let max_bitrate = maximum_bitrate(settings);
 		let bitrate = Arc::new(AtomicU32::new(max_bitrate));
 		let worker_bitrate = bitrate.clone();
+		let hevc = Arc::new(AtomicBool::new(false));
+		#[cfg(not(target_os = "linux"))]
+		let worker_hevc = hevc.clone();
 		let preview = Arc::new(Mutex::new(None));
 		let worker_preview = preview.clone();
 		#[cfg(target_os = "linux")]
@@ -323,6 +361,7 @@ impl Worker {
 					worker_ready,
 					worker_keyframe,
 					worker_bitrate,
+					worker_hevc,
 					send,
 					audio_send,
 					worker_audio_epoch,
@@ -364,6 +403,7 @@ impl Worker {
 				ready,
 				keyframe,
 				bitrate,
+				hevc,
 				audio,
 				audio_epoch,
 			},
@@ -464,6 +504,7 @@ fn encode_loop(
 	ready: Arc<AtomicBool>,
 	keyframe: Arc<AtomicBool>,
 	bitrate: Arc<AtomicU32>,
+	hevc: Arc<AtomicBool>,
 	send: tokio::sync::mpsc::Sender<EncodedFrame>,
 	audio: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
 	audio_epoch: Arc<AtomicU64>,
@@ -512,8 +553,10 @@ fn encode_loop(
 	let interval = Duration::from_secs_f64(1.0 / f64::from(settings.fps));
 	let mut latest_frame = None;
 	let mut preview_shown = preview_visible.load(Ordering::Acquire);
+	let mut metrics = crate::diagnostics::Metrics::new(crate::diagnostics::Scope::ScreenVideo);
 
 	while !stop.load(Ordering::Acquire) && !send.is_closed() {
+		metrics.publish();
 		#[cfg(target_os = "windows")]
 		let incoming = {
 			let mut first_frame = None;
@@ -552,6 +595,7 @@ fn encode_loop(
 					let replacement = ScreenEncoder::prepare_live_change(
 						chosen,
 						encoder_bitrate(&bitrate, chosen),
+						hevc.load(Ordering::Acquire),
 						Some(&prepared.first_frame),
 					);
 					install_live_encoder(&mut encoding, replacement, || {
@@ -586,6 +630,7 @@ fn encode_loop(
 						let replacement = ScreenEncoder::prepare_live_change(
 							chosen,
 							encoder_bitrate(&bitrate, chosen),
+							hevc.load(Ordering::Acquire),
 							latest_frame.as_ref(),
 						);
 						install_live_encoder(&mut encoding, replacement, || {
@@ -647,6 +692,14 @@ fn encode_loop(
 		let visible = preview_visible.load(Ordering::Acquire);
 		let resumed = visible && !preview_shown;
 		preview_shown = visible;
+		if frame.is_some() {
+			metrics.add(crate::diagnostics::Stage::Receive, Duration::ZERO);
+			#[cfg(target_os = "windows")]
+			if let Some(read) = native.take_read_time() {
+				metrics.add(crate::diagnostics::Stage::CaptureRead, read);
+			}
+		}
+		metrics.poll(false, 0, frame.is_none(), 0);
 		if let Some(frame) = &frame {
 			if first_frame_deadline.take().is_some() {
 				captured.store(true, Ordering::Release);
@@ -698,12 +751,27 @@ fn encode_loop(
 		// Drop before encoding while the transport is behind, so the encoder never references
 		// a picture the receiver did not get.
 		if send.capacity() == 0 {
+			metrics.poll(false, 1, false, 0);
 			continue;
 		}
 		let target = encoder_bitrate(&bitrate, settings);
-		if encoding.is_none() {
-			encoding = Some(ScreenEncoder::new(settings, target)?);
+		let want_hevc = hevc.load(Ordering::Acquire);
+		if encoding
+			.as_ref()
+			.is_some_and(|encoding: &ScreenEncoder| encoding.requested_hevc != want_hevc)
+		{
+			// Discord changed the stream's codec; only the new encoder's keyframe starts it.
+			encoding = None;
+			keyframe.store(true, Ordering::Release);
 		}
+		if encoding.is_none() {
+			encoding = Some(ScreenEncoder::new(settings, target, want_hevc)?);
+		}
+		// Later pictures arrive at the encoder's size; this one is scaled while converting.
+		#[cfg(target_os = "windows")]
+		native.set_edge_limit(
+			(!encoding.as_ref().expect("secure screen encoder").hevc).then_some(H264_MAX_EDGE),
+		);
 		if encoding
 			.as_mut()
 			.expect("secure screen encoder")
@@ -716,26 +784,31 @@ fn encode_loop(
 		// (ScreenCaptureKit already scales); other encoders convert the source in one pass.
 		#[cfg(target_os = "macos")]
 		{
+			let encoded = encoding.as_ref().expect("secure screen encoder").settings;
 			let pixels = fit_frame(
 				latest_frame.take().expect("latest screen frame"),
-				settings.width,
-				settings.height,
+				encoded.width,
+				encoded.height,
 			)?;
 			latest_frame = Some(RawFrame {
-				width: settings.width,
-				height: settings.height,
-				stride: settings.width as usize * 4,
+				width: encoded.width,
+				height: encoded.height,
+				stride: encoded.width as usize * 4,
 				data: pixels,
 			});
 		}
 		let force_keyframe = keyframe.swap(false, Ordering::AcqRel);
-		let (data, is_keyframe) = encoding.as_mut().expect("secure screen encoder").encode(
+		let start = metrics.start();
+		let encoder = encoding.as_mut().expect("secure screen encoder");
+		let (data, is_keyframe) = encoder.encode(
 			latest_frame.as_ref().expect("latest screen frame"),
 			force_keyframe,
 		)?;
-		if force_keyframe && (data.is_empty() || !is_keyframe) {
+		metrics.finish(crate::diagnostics::Stage::Encode, start);
+		if encoder.take_dropped() || (force_keyframe && (data.is_empty() || !is_keyframe)) {
 			keyframe.store(true, Ordering::Release);
 		}
+		let (encoded, encoded_hevc) = (encoder.settings, encoder.hevc);
 		if data.is_empty() {
 			continue;
 		}
@@ -747,7 +820,9 @@ fn encode_loop(
 			// A slow encode delays delivery without changing the picture's media timestamp.
 			timestamp: (now.duration_since(origin).as_micros() * 90 / 1000) as u32,
 			keyframe: is_keyframe,
-			settings: cfg!(target_os = "windows").then_some(settings),
+			hevc: encoded_hevc,
+			// The encoded picture, which H.264 may have fitted inside its edge limit.
+			settings: cfg!(target_os = "windows").then_some(encoded),
 		};
 		if send.try_send(frame).is_err() {
 			keyframe.store(true, Ordering::Release);
@@ -790,8 +865,17 @@ struct ScreenEncoder {
 	/// Reused I420 picture for openh264.
 	i420: Vec<u8>,
 	hardware: Option<crate::video_encode::hardware::Encoder>,
+	/// The picture this encoder sends; H.264 may have fitted it inside its edge limit.
 	settings: Settings,
 	bitrate: u32,
+	/// The share settings and codec the stream asked for, kept for reopening.
+	requested: Settings,
+	requested_hevc: bool,
+	/// Whether the pictures are HEVC. Without an HEVC encoder the share sends H.264, whose
+	/// RTP payload type viewers route on its own (unverified for Discord's own clients).
+	hevc: bool,
+	/// An oversized picture was discarded, so the next one must be a keyframe.
+	dropped: bool,
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -800,9 +884,10 @@ impl ScreenEncoder {
 	fn prepare_live_change(
 		settings: Settings,
 		bitrate: u32,
+		hevc: bool,
 		frame: Option<&RawFrame>,
 	) -> Result<Self, &'static str> {
-		let mut encoder = Self::new(settings, bitrate)?;
+		let mut encoder = Self::new(settings, bitrate, hevc)?;
 		if let Some(frame) = frame {
 			// OpenH264 initializes at the first picture size. Try it before retiring the
 			// current encoder, then request a fresh keyframe for the transport.
@@ -811,8 +896,8 @@ impl ScreenEncoder {
 		Ok(encoder)
 	}
 
-	fn new(settings: Settings, bitrate: u32) -> Result<Self, &'static str> {
-		let config = crate::video_encode::Config {
+	fn new(settings: Settings, bitrate: u32, hevc: bool) -> Result<Self, &'static str> {
+		let config = |settings: Settings| crate::video_encode::Config {
 			width: settings.width,
 			height: settings.height,
 			fps: settings.fps,
@@ -820,16 +905,36 @@ impl ScreenEncoder {
 			max_bytes: MAX_ENCODED_BYTES,
 			profile: crate::video_encode::Profile::Main,
 		};
-		#[cfg(target_os = "macos")]
-		let hardware = crate::video_encode::hardware::Encoder::new(
-			config,
-			crate::video_encode::SourceFormat::Bgra,
-		)
-		.ok();
 		#[cfg(target_os = "windows")]
-		let hardware = crate::video_encode::hardware::Encoder::new(config).ok();
+		let (encoded, hardware, produces_hevc) = match hevc
+			.then(|| {
+				crate::video_encode::hardware::Encoder::with_codec(
+					config(settings),
+					crate::video_codec::Codec::H265,
+				)
+				.ok()
+			})
+			.flatten()
+		{
+			Some(native) => (settings, Some(native), true),
+			None => {
+				let fitted = encoded_settings(settings, false);
+				let native = crate::video_encode::hardware::Encoder::new(config(fitted)).ok();
+				(fitted, native, false)
+			}
+		};
+		#[cfg(target_os = "macos")]
+		let (encoded, hardware, produces_hevc) = {
+			let fitted = encoded_settings(settings, false);
+			let native = crate::video_encode::hardware::Encoder::new(
+				config(fitted),
+				crate::video_encode::SourceFormat::Bgra,
+			)
+			.ok();
+			(fitted, native, false)
+		};
 		let software = if hardware.is_none() {
-			Some(encoder(settings, bitrate)?)
+			Some(encoder(encoded, bitrate)?)
 		} else {
 			None
 		};
@@ -838,9 +943,17 @@ impl ScreenEncoder {
 			software,
 			i420: Vec::new(),
 			hardware,
-			settings,
+			settings: encoded,
 			bitrate,
+			requested: settings,
+			requested_hevc: hevc,
+			hevc: produces_hevc,
+			dropped: false,
 		})
+	}
+
+	fn take_dropped(&mut self) -> bool {
+		std::mem::take(&mut self.dropped)
 	}
 
 	fn set_bitrate(&mut self, bitrate: u32) -> Result<bool, &'static str> {
@@ -867,7 +980,7 @@ impl ScreenEncoder {
 			// Reopen native encoders that refuse a live rate change at the target rate.
 			// Release scarce hardware sessions before requesting their replacement.
 			self.hardware = None;
-			*self = Self::new(self.settings, bitrate)?;
+			*self = Self::new(self.requested, bitrate, self.requested_hevc)?;
 		}
 		Ok(true)
 	}
@@ -886,16 +999,34 @@ impl ScreenEncoder {
 			let encoded = hardware.encode_with(width * height * 3 / 2, force_keyframe, |picture| {
 				convert::bgra_to_yuv420(frame, width, height, convert::Chroma::Interleaved, picture)
 			});
-			if let Ok(encoded) = encoded {
-				return Ok(encoded);
+			match encoded {
+				Ok(encoded) => return Ok(encoded),
+				#[cfg(target_os = "windows")]
+				Err(error) if error == crate::video_encode::hardware::OVERSIZED => {
+					// Discard the picture, encode later ones more coarsely, and restart from a
+					// keyframe. Each step is permanent for this encoder, so a busy source cannot
+					// cycle between oversized keyframes and drops.
+					if !hardware.raise_quality_floor() {
+						return Err(
+							"Encoded screen frame exceeds the sharing limit; choose a lower quality",
+						);
+					}
+					self.dropped = true;
+					return Ok((Vec::new(), false));
+				}
+				Err(_) => {}
 			}
 			// The viewer must restart from a keyframe once the software encoder takes over.
+			// OpenH264 sends H.264, so a wide HEVC picture is fitted to its edge limit.
 			self.hardware = None;
 			self.diagnostics.set(None);
+			self.settings = encoded_settings(self.settings, false);
+			self.hevc = false;
 			self.software = Some(encoder(self.settings, self.bitrate)?);
 			self.diagnostics.set(Some(false));
 			software_force = true;
 		}
+		let (width, height) = (self.settings.width as usize, self.settings.height as usize);
 		self.i420.resize(width * height * 3 / 2, 0);
 		convert::bgra_to_yuv420(
 			frame,
@@ -1027,8 +1158,7 @@ fn validate_frame(frame: &RawFrame) -> Result<(usize, usize), &'static str> {
 		.ok_or("Screen capture returned an unsupported frame size")?;
 	if frame.width == 0
 		|| frame.height == 0
-		|| frame.width > 3840
-		|| frame.height > 2160
+		|| !client_core::screen::picture_fits(frame.width, frame.height)
 		|| frame.data.len() > MAX_RAW_BYTES
 		|| frame.stride < row_bytes
 		|| required > frame.data.len()
@@ -1259,5 +1389,132 @@ mod tests {
 		i420_to_nv12(&[1, 2, 3, 4, 5, 6, 7, 8], &[9, 10], &[11, 12], &mut nv12).unwrap();
 		assert_eq!(nv12, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 10, 12]);
 		assert!(i420_to_nv12(&[0; 4], &[0; 2], &[0; 2], &mut [0; 8]).is_err());
+	}
+
+	/// Owner-run benchmark of the real Windows share pipeline, without Discord: captures the
+	/// largest display at its Source size, encodes HEVC (H.264 with `SEREIN_BENCH_H264=1`) at
+	/// `SEREIN_BENCH_FPS` (60) for `SEREIN_BENCH_SECONDS` (20) and discards every picture.
+	/// Nothing leaves the process. Run it with a game in the foreground to measure the share
+	/// under GPU load; `SEREIN_VOICE_DIAGNOSTICS=1` adds per-stage timings every 5 seconds.
+	/// `cargo test --release -p discord-voice screen_share_benchmark -- --ignored --nocapture`
+	#[cfg(target_os = "windows")]
+	#[test]
+	#[ignore = "captures the local display and needs a hardware encoder"]
+	#[allow(unsafe_code)] // One FFI read of this process's CPU time.
+	fn screen_share_benchmark() {
+		let number = |name: &str, default: u64| {
+			std::env::var(name)
+				.ok()
+				.and_then(|value| value.parse().ok())
+				.unwrap_or(default)
+		};
+		let (seconds, fps) = (
+			number("SEREIN_BENCH_SECONDS", 20),
+			number("SEREIN_BENCH_FPS", 60),
+		);
+		let hevc = std::env::var_os("SEREIN_BENCH_H264").is_none_or(|value| value != "1");
+		let source = sources()
+			.unwrap()
+			.into_iter()
+			.filter(|source| matches!(source.id, SourceId::Display(_)))
+			.max_by_key(|source| u64::from(source.width) * u64::from(source.height))
+			.expect("a display");
+		let (width, height) = client_core::screen::picture(
+			client_core::screen::Resolution::Source,
+			source.width,
+			source.height,
+			false,
+		)
+		.unwrap();
+		let settings = Settings {
+			source: source.id,
+			width,
+			height,
+			fps: fps as u32,
+			cursor: true,
+			audio: false,
+			max_bit_rate: None,
+		};
+		let (worker, mut video) = Worker::start(settings, || {}).unwrap();
+		// A game in the foreground hides Serein's preview, so the benchmark does too.
+		worker.set_preview_visible(false);
+		video.hevc.store(hevc, Ordering::Release);
+		video.ready.store(true, Ordering::Release);
+		let cpu = || {
+			use windows::Win32::{Foundation::FILETIME, System::Threading::*};
+			let (mut created, mut exited, mut kernel, mut user) = Default::default();
+			// SAFETY: The pseudo-handle names this process; the outputs are plain values.
+			unsafe {
+				GetProcessTimes(
+					GetCurrentProcess(),
+					&mut created,
+					&mut exited,
+					&mut kernel,
+					&mut user,
+				)
+				.unwrap();
+			}
+			let ticks = |time: FILETIME| {
+				(u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)
+			};
+			let _ = (created, exited);
+			Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)
+		};
+		let deadline = Instant::now() + Duration::from_secs(15 + seconds);
+		let (mut first, mut last, mut cpu_start) = (None, None, Duration::ZERO);
+		let (mut frames, mut bytes, mut keyframes, mut largest, mut worst_gap) =
+			(0u64, 0u64, 0u64, 0, Duration::ZERO);
+		let mut encoded = None;
+		while Instant::now() < deadline {
+			if let Some(result) = worker.result() {
+				panic!("the share stopped: {result:?}");
+			}
+			let frame = match video.frames.try_recv() {
+				Ok(frame) => frame,
+				Err(tokio::sync::mpsc::error::TryRecvError::Empty) => {
+					std::thread::sleep(Duration::from_millis(1));
+					continue;
+				}
+				Err(_) => break,
+			};
+			let now = Instant::now();
+			let Some(started) = first else {
+				// Timing starts after the first picture, so startup and consent are excluded.
+				(first, last, cpu_start) = (Some(now), Some(now), cpu());
+				continue;
+			};
+			worst_gap = worst_gap.max(now - last.unwrap());
+			last = Some(now);
+			frames += 1;
+			bytes += frame.data.len() as u64;
+			keyframes += u64::from(frame.keyframe);
+			largest = largest.max(frame.data.len());
+			encoded = Some((frame.settings, frame.hevc));
+			if now - started >= Duration::from_secs(seconds) {
+				break;
+			}
+		}
+		let elapsed = last.unwrap() - first.expect("no picture arrived");
+		let cores = std::thread::available_parallelism().map_or(1, |cores| cores.get()) as f64;
+		let busy = (cpu() - cpu_start).as_secs_f64() / elapsed.as_secs_f64();
+		let (encoded, encoded_hevc) = encoded.unwrap();
+		let encoded = encoded.unwrap();
+		println!(
+			"source {}x{} requested {width}x{height}@{fps} {}: encoded {}x{} {} | {frames} pictures in {:.1} s = {:.1} fps, worst gap {} ms | {:.1} Mbps, {keyframes} keyframes, largest {} KB | process CPU {:.0}% of one core ({:.1}% of {cores} cores)",
+			source.width,
+			source.height,
+			if hevc { "HEVC" } else { "H.264" },
+			encoded.width,
+			encoded.height,
+			if encoded_hevc { "HEVC" } else { "H.264" },
+			elapsed.as_secs_f64(),
+			frames as f64 / elapsed.as_secs_f64(),
+			worst_gap.as_millis(),
+			bytes as f64 * 8.0 / elapsed.as_secs_f64() / 1e6,
+			largest / 1024,
+			busy * 100.0,
+			busy * 100.0 / cores,
+		);
+		drop(worker);
 	}
 }

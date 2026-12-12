@@ -1,13 +1,11 @@
-use super::{
-	MAX_FRAME_HEIGHT, MAX_FRAME_WIDTH, MAX_SOURCE_BYTES, MAX_SOURCE_HEIGHT, MAX_SOURCE_WIDTH,
-	MAX_SOURCES, bounded_name,
-};
+use super::{MAX_SOURCE_BYTES, MAX_SOURCE_HEIGHT, MAX_SOURCE_WIDTH, MAX_SOURCES, bounded_name};
 use crate::screen::convert::Picture;
 use crate::screen::{AudioChunk, RawFrame, Settings as CaptureSettings, Source, SourceId};
+use client_core::screen::picture_fits;
 use std::borrow::Cow;
 use std::sync::{
 	Arc,
-	atomic::{AtomicBool, AtomicU64, Ordering},
+	atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
 	mpsc::SyncSender,
 };
 use std::time::{Duration, Instant};
@@ -103,6 +101,18 @@ struct Flags {
 	interval: Duration,
 	/// The selected quality: a source over the sharing budget is fitted into it.
 	quality: tokio::sync::watch::Receiver<CaptureSettings>,
+	link: EncoderLink,
+}
+
+/// What the capture callback and the encode loop share besides pictures.
+#[derive(Clone)]
+pub(crate) struct EncoderLink {
+	/// Microseconds the last picture spent in GPU readback and copy-out, or `u64::MAX` once
+	/// the encoder has taken it.
+	read_micros: Arc<AtomicU64>,
+	/// The longest edge the current encoder takes (H.264's 4096 beside a wide share), so the
+	/// callback scales to it instead of the encode thread.
+	edge_limit: Arc<AtomicU32>,
 }
 
 struct Handler(Flags);
@@ -137,6 +147,7 @@ impl GraphicsCaptureApiHandler for Handler {
 			return Ok(());
 		}
 		self.0.next_frame = (self.0.next_frame + self.0.interval).max(now + self.0.interval / 2);
+		let read_start = Instant::now();
 		let (width, height) = (frame.width(), frame.height());
 		if width == 0 || height == 0 || width > MAX_SOURCE_WIDTH || height > MAX_SOURCE_HEIGHT {
 			self.0.stop.store(true, Ordering::Release);
@@ -171,7 +182,8 @@ impl GraphicsCaptureApiHandler for Handler {
 		// displays, or a 4K window whose border and title bar push its rectangle past the
 		// budget — is fitted into the selected quality as it is copied out, so the queue, the
 		// local preview and the encoder keep that bound instead of the share failing.
-		let (picture_width, picture_height) = shared_picture(settings, width, height);
+		let edge = self.0.link.edge_limit.load(Ordering::Acquire);
+		let (picture_width, picture_height) = shared_picture(settings, width, height, edge);
 		let data = if (picture_width, picture_height) == (width, height) {
 			let Some(data_len) = row_bytes.checked_mul(height as usize) else {
 				self.0.stop.store(true, Ordering::Release);
@@ -198,6 +210,11 @@ impl GraphicsCaptureApiHandler for Handler {
 				}
 			}
 		};
+		let read = u64::try_from(read_start.elapsed().as_micros()).unwrap_or(u64::MAX - 1);
+		self.0
+			.link
+			.read_micros
+			.store(read.min(u64::MAX - 1), Ordering::Release);
 		if self
 			.0
 			.frames
@@ -232,6 +249,7 @@ impl Capture {
 	pub(crate) fn start(
 		settings: CaptureSettings,
 		quality: tokio::sync::watch::Receiver<CaptureSettings>,
+		link: EncoderLink,
 		frames: SyncSender<RawFrame>,
 		audio: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
 		stop: Arc<AtomicBool>,
@@ -244,8 +262,7 @@ impl Capture {
 	) -> Result<Self, Cow<'static, str>> {
 		if settings.width == 0
 			|| settings.height == 0
-			|| settings.width > MAX_FRAME_WIDTH
-			|| settings.height > MAX_FRAME_HEIGHT
+			|| !picture_fits(settings.width, settings.height)
 			|| settings.fps == 0
 		{
 			return Err("Invalid screen capture settings".into());
@@ -262,6 +279,7 @@ impl Capture {
 				start_item(
 					settings,
 					quality,
+					link,
 					monitor,
 					frames,
 					stop.clone(),
@@ -285,6 +303,7 @@ impl Capture {
 				start_item(
 					settings,
 					quality,
+					link,
 					window,
 					frames,
 					stop.clone(),
@@ -332,6 +351,7 @@ pub(in crate::screen) struct Session {
 	pending: Arc<AtomicBool>,
 	audio_active: Arc<AtomicBool>,
 	quality: tokio::sync::watch::Sender<CaptureSettings>,
+	link: EncoderLink,
 }
 
 impl Session {
@@ -348,9 +368,14 @@ impl Session {
 		let pending = Arc::new(AtomicBool::new(false));
 		let audio_active = Arc::new(AtomicBool::new(active));
 		let (quality, capture_quality) = tokio::sync::watch::channel(settings);
+		let link = EncoderLink {
+			read_micros: Arc::new(AtomicU64::new(u64::MAX)),
+			edge_limit: Arc::new(AtomicU32::new(u32::MAX)),
+		};
 		let native = Capture::start(
 			settings,
 			capture_quality,
+			link.clone(),
 			send,
 			audio,
 			stop.clone(),
@@ -367,7 +392,21 @@ impl Session {
 			pending,
 			audio_active,
 			quality,
+			link,
 		})
+	}
+
+	/// The longest edge the encoder takes, `None` for no limit beyond the sharing budget.
+	pub(in crate::screen) fn set_edge_limit(&self, edge: Option<u32>) {
+		self.link
+			.edge_limit
+			.store(edge.unwrap_or(u32::MAX), Ordering::Release);
+	}
+
+	/// How long the latest picture took to read back from the GPU and copy out, once.
+	pub(in crate::screen) fn take_read_time(&self) -> Option<Duration> {
+		let micros = self.link.read_micros.swap(u64::MAX, Ordering::AcqRel);
+		(micros != u64::MAX).then(|| Duration::from_micros(micros))
 	}
 
 	pub(in crate::screen) fn failure(&self) -> Option<Cow<'static, str>> {
@@ -443,11 +482,22 @@ impl NativeSource for Window {
 
 /// The picture handed downstream: the captured size, or the selected quality that an
 /// over-budget source is fitted into with its aspect ratio kept.
-fn shared_picture(settings: CaptureSettings, width: u32, height: u32) -> (u32, u32) {
-	if width <= MAX_FRAME_WIDTH && height <= MAX_FRAME_HEIGHT {
+fn shared_picture(settings: CaptureSettings, width: u32, height: u32, edge: u32) -> (u32, u32) {
+	let (width, height) = if picture_fits(width, height) {
+		(width, height)
+	} else {
+		let fitted = settings.fitted_to(width, height);
+		(fitted.width, fitted.height)
+	};
+	if width <= edge && height <= edge {
 		return (width, height);
 	}
-	let fitted = settings.fitted_to(width, height);
+	let fitted = CaptureSettings {
+		width,
+		height,
+		..settings
+	}
+	.fitted_within(edge, edge);
 	(fitted.width, fitted.height)
 }
 
@@ -455,6 +505,7 @@ fn shared_picture(settings: CaptureSettings, width: u32, height: u32) -> (u32, u
 fn start_item<T>(
 	settings: CaptureSettings,
 	quality: tokio::sync::watch::Receiver<CaptureSettings>,
+	link: EncoderLink,
 	item: T,
 	frames: SyncSender<RawFrame>,
 	stop: Arc<AtomicBool>,
@@ -485,6 +536,7 @@ where
 		next_frame: Instant::now(),
 		interval: Duration::from_secs_f64(1.0 / f64::from(settings.fps)),
 		quality,
+		link,
 	};
 	let cursor =
 		if settings.cursor && GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false) {
@@ -642,16 +694,21 @@ mod tests {
 		let settings = quality(1280, 720);
 		// A maximized window on a 4K display also measures its border and title bar, so its
 		// rectangle is over the budget while its picture is not: it is fitted, not refused.
-		assert_eq!(shared_picture(settings, 3856, 2176), (1276, 720));
+		let none = u32::MAX;
+		assert_eq!(shared_picture(settings, 3856, 2176, none), (1276, 720));
 		// A 4K window plus its title bar keeps its full width and loses the chrome.
 		assert_eq!(
-			shared_picture(quality(3840, 2160), 3840, 2191),
+			shared_picture(quality(3840, 2160), 3840, 2191, none),
 			(3786, 2160)
 		);
 		// A larger display scales into the same bound.
-		assert_eq!(shared_picture(settings, 5120, 2880), (1280, 720));
+		assert_eq!(shared_picture(settings, 5120, 2880, none), (1280, 720));
 		// A picture inside the budget keeps its captured size, chrome or not.
-		assert_eq!(shared_picture(settings, 1920, 1080), (1920, 1080));
-		assert_eq!(shared_picture(settings, 3840, 2160), (3840, 2160));
+		assert_eq!(shared_picture(settings, 1920, 1080, none), (1920, 1080));
+		// A 32:9 display is inside the wide budget, so it arrives at its native size, unless
+		// the encoder (H.264) takes a shorter edge: then it is scaled here, at its shape.
+		assert_eq!(shared_picture(settings, 5120, 1440, none), (5120, 1440));
+		assert_eq!(shared_picture(settings, 5120, 1440, 4096), (4096, 1152));
+		assert_eq!(shared_picture(settings, 3840, 2160, 4096), (3840, 2160));
 	}
 }

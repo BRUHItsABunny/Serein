@@ -1,5 +1,29 @@
 # Discord compatibility — checked 2026-09-10
 
+## Windows HEVC screen sharing at native wide sizes (December 12, 2026)
+
+**Unofficial and unverified against Discord: offline synthetic tests, local hardware encoder
+probes and a local capture benchmark only. No Discord call or stream has used this change.**
+
+- **Codec offer.** A Windows sender with a hardware HEVC encoder offers `H265` (payload 103,
+  RTX 104, `encode: true`, `decode: false`) ahead of `H264` (101/102) in the stream
+  connection's opcode 1. The sender encodes the `video_codec` Discord returns in opcode 4 and
+  follows opcode 14 changes at a keyframe. Discord's official client sends HEVC and AV1 Go
+  Live streams (an owner-run Linux viewer received both, see below), but whether Discord
+  selects HEVC for this client, and how it serves viewers that cannot decode it, is
+  unverified. `SEREIN_SCREEN_HEVC=0` withholds the offer.
+- **Packetization.** HEVC frames are DAVE-encrypted with the H.265 codec rules and sent as
+  RFC 7798 single-NAL and FU packets; a synthetic test reassembles and decrypts them through
+  Serein's own receive path, including an RTX repair on payload 104.
+- **Picture size.** Windows shares a source within a 3840×2160 picture's pixels at its own
+  shape, so a 5120×1440 display announces `max_resolution` 5120×1440 under HEVC. H.264
+  streams are fitted inside 4096×4096 (4096×1152 for 5120×1440) because H.264 hardware
+  encoders refuse wider pictures. Whether Discord's servers and clients accept a 5120-wide
+  stream is unverified. Serein's own viewers decode at most 3840 pixels wide, so they cannot
+  watch such a stream.
+- **AV1 sending** is not offered: AMD's AV1 encoder (RX 7900 XTX) misses 60 fps at
+  5120×1440, where its HEVC encoder keeps it (docs/performance.md).
+
 ## Stage channels (December 5, 2026)
 
 **Documented Discord APIs only; live Discord Stage sessions remain unverified (verified with offline synthetic fixtures, bounded protocol/core tests, and mock HTTP/Gateway servers only).**

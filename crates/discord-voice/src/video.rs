@@ -302,7 +302,9 @@ impl History {
 			sent.retries += 1;
 			sent.last_retry = Some(now);
 			let mut header = sent.packet.header;
-			header[1] = (header[1] & 0x80) | 102;
+			// Each advertised media payload type is followed by its RTX type: 101/102 for
+			// H.264, 103/104 for HEVC.
+			header[1] = (header[1] & 0x80) | ((header[1] & 0x7f) + 1);
 			header[2..4].copy_from_slice(&sequence.to_be_bytes());
 			header[8..12].copy_from_slice(&ssrc.to_be_bytes());
 			*sequence = sequence.wrapping_add(1);
@@ -338,6 +340,7 @@ pub(crate) fn packetize(
 				sequence,
 				timestamp,
 				ssrc,
+				H264_PAYLOAD,
 				nalu.to_vec(),
 				last_nalu,
 			)?;
@@ -359,12 +362,85 @@ pub(crate) fn packetize(
 			);
 			payload.extend_from_slice(&nalu[offset..offset + take]);
 			let last = last_nalu && offset + take == nalu.len();
-			push(&mut packets, sequence, timestamp, ssrc, payload, last)?;
+			push(
+				&mut packets,
+				sequence,
+				timestamp,
+				ssrc,
+				H264_PAYLOAD,
+				payload,
+				last,
+			)?;
 			offset += take;
 		}
 	}
 	if packets.is_empty() {
 		return Err("H264 frame has no NAL units");
+	}
+	Ok(packets)
+}
+
+const H264_PAYLOAD: u8 = 101;
+/// This client's advertised HEVC assignment (`transport::stream_codecs`), not a Discord constant.
+const HEVC_PAYLOAD: u8 = 103;
+/// RFC 7798 fragmentation unit NAL type.
+const HEVC_FU: u8 = 49;
+
+/// Packetize an already DAVE-encrypted Annex-B HEVC frame as RFC 7798 single-NAL and FU
+/// RTP. The two-byte NAL header keeps its layer and temporal IDs in each fragment's payload
+/// header, as the receive path's reassembly expects.
+pub(crate) fn packetize_hevc(
+	frame: &[u8],
+	sequence: &mut u16,
+	timestamp: u32,
+	ssrc: u32,
+) -> Result<Vec<Packet>, &'static str> {
+	if frame.len() > MAX_DAVE_FRAME {
+		return Err("DAVE HEVC frame exceeds the sharing limit");
+	}
+	let nalus = nalus(frame)?;
+	let mut packets = Vec::new();
+	for (index, nalu) in nalus.iter().enumerate() {
+		let last_nalu = index + 1 == nalus.len();
+		if nalu.len() < 3 {
+			return Err("Invalid HEVC NAL unit");
+		}
+		if nalu.len() <= MAX_PAYLOAD {
+			push(
+				&mut packets,
+				sequence,
+				timestamp,
+				ssrc,
+				HEVC_PAYLOAD,
+				nalu.to_vec(),
+				last_nalu,
+			)?;
+			continue;
+		}
+		let header = [(nalu[0] & 0x81) | (HEVC_FU << 1), nalu[1]];
+		let kind = (nalu[0] >> 1) & 0x3f;
+		let mut offset = 2;
+		while offset < nalu.len() {
+			let take = (nalu.len() - offset).min(MAX_PAYLOAD - 3);
+			let end = offset + take == nalu.len();
+			let mut payload = Vec::with_capacity(take + 3);
+			payload.extend_from_slice(&header);
+			payload.push(kind | if offset == 2 { 0x80 } else { 0 } | if end { 0x40 } else { 0 });
+			payload.extend_from_slice(&nalu[offset..offset + take]);
+			push(
+				&mut packets,
+				sequence,
+				timestamp,
+				ssrc,
+				HEVC_PAYLOAD,
+				payload,
+				last_nalu && end,
+			)?;
+			offset += take;
+		}
+	}
+	if packets.is_empty() {
+		return Err("HEVC frame has no NAL units");
 	}
 	Ok(packets)
 }
@@ -381,15 +457,16 @@ fn push(
 	sequence: &mut u16,
 	timestamp: u32,
 	ssrc: u32,
+	payload_type: u8,
 	payload: Vec<u8>,
 	marker: bool,
 ) -> Result<(), &'static str> {
 	if packets.len() == MAX_FRAGMENTS {
-		return Err("H264 frame exceeds fragment limit");
+		return Err("Video frame exceeds fragment limit");
 	}
 	let mut header = [0; RTP_HEADER];
 	header[0] = 0x80;
-	header[1] = 101 | u8::from(marker) << 7;
+	header[1] = payload_type | u8::from(marker) << 7;
 	header[2..4].copy_from_slice(&sequence.to_be_bytes());
 	header[4..8].copy_from_slice(&timestamp.to_be_bytes());
 	header[8..12].copy_from_slice(&ssrc.to_be_bytes());
@@ -530,6 +607,102 @@ mod tests {
 		assert_eq!(
 			bob.session
 				.decrypt(1, davey::MediaType::VIDEO, &restored)
+				.unwrap(),
+			original
+		);
+	}
+	#[test]
+	fn dave_hevc_frames_survive_the_receive_reassembly_and_repair_with_hevc_rtx() {
+		use crate::{video_codec::Codec, video_receive::Receivers};
+		let server = Delivery::new();
+		let mut alice = Dave::new(1, Some(2), 3).unwrap();
+		let mut bob = Dave::new(2, Some(1), 3).unwrap();
+		alice.session.set_external_sender(&server.external).unwrap();
+		bob.session.set_external_sender(&server.external).unwrap();
+		let (commit, welcome) = server.add(&mut alice, &bob.key_package().unwrap());
+		let mut committed = vec![0, 5];
+		committed.extend(commit);
+		let mut welcomed = vec![0, 5];
+		welcomed.extend(welcome);
+		alice.group_changed(29, &committed).unwrap();
+		bob.group_changed(30, &welcomed).unwrap();
+		alice.execute(5).unwrap();
+		bob.execute(5).unwrap();
+
+		// VPS, SPS and PPS small enough for single-NAL packets, then an IDR slice that must
+		// fragment; the IDR's temporal ID is 2 so the FU payload header must carry it.
+		let mut original = Vec::new();
+		for kind in [32u8, 33, 34] {
+			original.extend([0, 0, 0, 1, kind << 1, 1]);
+			original.extend([7; 8]);
+		}
+		original.extend([0, 0, 0, 1, 19 << 1, 2]);
+		original.resize(original.len() + MAX_PAYLOAD * 3, 0x55);
+		let encrypted = alice
+			.session
+			.encrypt(davey::MediaType::VIDEO, davey::Codec::H265, &original)
+			.unwrap()
+			.into_owned();
+		let mut sequence = 40;
+		let packets = packetize_hevc(&encrypted, &mut sequence, 90_000, 700).unwrap();
+		assert!(packets.len() > 5);
+		assert!(packets.iter().all(|packet| packet.header[1] & 0x7f == 103));
+		assert!(
+			packets
+				.iter()
+				.all(
+					|packet| packet.header.len() + packet.payload.len() + TRANSPORT_OVERHEAD <= MTU
+				)
+		);
+		let markers: Vec<_> = packets
+			.iter()
+			.map(|packet| packet.header[1] & 0x80 != 0)
+			.collect();
+		assert_eq!(markers.iter().filter(|marker| **marker).count(), 1);
+		assert!(markers.last().unwrap());
+
+		// Withhold one IDR fragment, then repair it from the send history.
+		let lost = packets.len() - 2;
+		let mut receivers = Receivers::default();
+		receivers.announce(1, 700).unwrap();
+		let mut history = History::default();
+		let now = Instant::now();
+		let push = |receivers: &mut Receivers, packet: &Packet| {
+			let seq = u16::from_be_bytes([packet.header[2], packet.header[3]]);
+			receivers
+				.select_codec(700, seq, Codec::H265, false)
+				.unwrap();
+			receivers.push_timed(
+				700,
+				seq,
+				90_000,
+				packet.header[1] & 0x80 != 0,
+				&packet.payload,
+			)
+		};
+		for (index, packet) in packets.iter().enumerate() {
+			let copy = Packet {
+				header: packet.header,
+				payload: packet.payload.clone(),
+			};
+			history.remember(copy, now);
+			if index != lost {
+				assert!(push(&mut receivers, packet).is_none());
+			}
+		}
+		let lost_sequence = u16::from_be_bytes([packets[lost].header[2], packets[lost].header[3]]);
+		assert!(!history.request(&[lost_sequence], now));
+		let mut rtx_sequence = 9;
+		let repair = history.repair(701, &mut rtx_sequence, now).unwrap();
+		assert_eq!(repair.header[1] & 0x7f, 104);
+		assert_eq!(repair.payload[..2], lost_sequence.to_be_bytes());
+		assert_eq!(repair.payload[2..], packets[lost].payload);
+		let received = push(&mut receivers, &packets[lost]).expect("repaired HEVC frame");
+		assert_eq!(received.codec, Codec::H265);
+		assert_eq!(received.data, encrypted);
+		assert_eq!(
+			bob.session
+				.decrypt(1, davey::MediaType::VIDEO, &received.data)
 				.unwrap(),
 			original
 		);

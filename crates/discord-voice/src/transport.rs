@@ -218,11 +218,24 @@ fn h264_negotiated(data: &Value) -> bool {
 		.is_some_and(|codec| codec.eq_ignore_ascii_case("H264"))
 }
 /// Unofficial Go Live codec signaling; payload assignments are chosen by this client.
-/// HEVC/AV1 are receive-only. The sender/camera path continues to encode H.264.
-fn stream_codecs(sending: bool, receiving: bool, hevc: bool, av1: bool) -> Vec<Value> {
+/// A viewer may decode HEVC/AV1; a sender with a hardware HEVC encoder (`hevc_send`)
+/// offers to encode HEVC ahead of H.264, which it always keeps. Whether Discord selects
+/// HEVC from this client is unverified.
+fn stream_codecs(
+	sending: bool,
+	receiving: bool,
+	hevc: bool,
+	av1: bool,
+	hevc_send: bool,
+) -> Vec<Value> {
 	let hevc = hevc && receiving && !sending;
 	let av1 = av1 && receiving && !sending;
 	let mut codecs = vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120})];
+	if sending && hevc_send {
+		codecs.push(json!({"name":"H265","type":"video","priority":1000,"payload_type":103,"rtx_payload_type":104,"encode":true,"decode":false}));
+		codecs.push(json!({"name":"H264","type":"video","priority":2000,"payload_type":101,"rtx_payload_type":102,"encode":true,"decode":receiving}));
+		return codecs;
+	}
 	if av1 {
 		codecs.push(json!({"name":"AV1","type":"video","priority":1000,"payload_type":105,"rtx_payload_type":106,"encode":false,"decode":true}));
 	}
@@ -1487,6 +1500,10 @@ async fn run_stream_inner(
 	} else {
 		[false; 2]
 	};
+	let hevc_send = video.is_some()
+		&& tokio::task::spawn_blocking(crate::screen::hevc_sending)
+			.await
+			.unwrap_or(false);
 	let mut receivers = Receivers::default();
 	let mut metrics = crate::diagnostics::Metrics::new(if video.is_some() {
 		crate::diagnostics::Scope::StreamSend
@@ -1873,10 +1890,17 @@ async fn run_stream_inner(
 				}
 				if awaiting_keyframe && !frame.keyframe {continue;}
 				let start=metrics.start();
-				let normalized=crate::video_sps::normalize(&frame.data)?;
-				crate::tap::push_own(crate::tap::Source::Screen,credentials.user.0,"h264",frame.timestamp,None,frame.keyframe,&normalized);
-				let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE H264 encryption failed")?;
-				let packets=crate::video::packetize(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?;
+				let packets=if frame.hevc {
+					crate::video::validate_source(&frame.data)?;
+					crate::tap::push_own(crate::tap::Source::Screen,credentials.user.0,"h265",frame.timestamp,None,frame.keyframe,&frame.data);
+					let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H265,&frame.data).map_err(|_|"DAVE HEVC encryption failed")?;
+					crate::video::packetize_hevc(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?
+				} else {
+					let normalized=crate::video_sps::normalize(&frame.data)?;
+					crate::tap::push_own(crate::tap::Source::Screen,credentials.user.0,"h264",frame.timestamp,None,frame.keyframe,&normalized);
+					let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE H264 encryption failed")?;
+					crate::video::packetize(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?
+				};
 				outgoing.queue(packets,Instant::now());
 				outgoing_keyframe=frame.keyframe;
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
@@ -1886,7 +1910,7 @@ async fn run_stream_inner(
 				let received_at=Instant::now().into_std();
 				if discovering {
 					let (address,port)=discovery(&packet[..length],audio_ssrc)?;
-					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1)}})).await?;
+					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1,hevc_send)}})).await?;
 					discovering=false;
 					continue;
 				}
@@ -1980,8 +2004,9 @@ async fn run_stream_inner(
 							},
 							4=>{
 								if encryption.is_some()||udp.is_none()||discovering{return Err("Unexpected stream session description");}
-								let codec=stream_codec(data,hevc,av1).ok_or("Discord selected an unavailable stream codec")?;
+								let codec=stream_codec(data,hevc||hevc_send,av1).ok_or("Discord selected an unavailable stream codec")?;
 								if data["mode"].as_str()!=Some(MODE)||data["dave_protocol_version"].as_u64()!=Some(1){return Err("Discord did not negotiate encrypted stream media");}
+								if let Some(video)=&video {video.hevc.store(hevc_send&&codec==Codec::H265,Ordering::Release);}
 								metrics.video(match codec {Codec::H265=>Video::SessionH265,Codec::Av1=>Video::SessionAv1,Codec::H264=>Video::SessionH264},1);
 								let values=data["secret_key"].take();let values=values.as_array().ok_or("Missing stream transport key")?;if values.len()!=32{return Err("Invalid stream transport key");}
 								let mut key=Zeroizing::new([0;32]);for(out,value)in key.iter_mut().zip(values){*out=value.as_u64().and_then(|value|u8::try_from(value).ok()).ok_or("Invalid stream transport key")?;}
@@ -1990,8 +2015,9 @@ async fn run_stream_inner(
 							14=>{
 								if encryption.is_none() {return Err("Stream codec update preceded session description");}
 								if data.get("video_codec").is_some() {
-									let codec=stream_codec(data,hevc,av1).ok_or("Discord selected an unavailable stream codec")?;
+									let codec=stream_codec(data,hevc||hevc_send,av1).ok_or("Discord selected an unavailable stream codec")?;
 									metrics.video(match codec {Codec::H265=>Video::SessionH265,Codec::Av1=>Video::SessionAv1,Codec::H264=>Video::SessionH264},1);
+									if let Some(video)=&video {video.hevc.store(hevc_send&&codec==Codec::H265,Ordering::Release);}
 								}
 							},
 							11=>{let ids=data["user_ids"].as_array().ok_or("Missing stream participants")?;if ids.len()>crate::crypto::MAX_PARTICIPANTS{return Err("Too many stream participants");}let ids=ids.iter().map(|value|value.as_str().and_then(|value|value.parse().ok()).filter(|id|*id!=0).ok_or("Malformed stream participant")).collect::<Result<Vec<_>,_>>()?;let was_ready=dave.ready;if dave.connect(&ids)?{if was_ready{dave.ready=true;}else{deadline=Some(Instant::now()+Duration::from_secs(90));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}}},
@@ -2058,7 +2084,7 @@ mod tests {
 			(true, true, true),
 			(false, false, true),
 		] {
-			let codecs = stream_codecs(sending, receiving, available, false);
+			let codecs = stream_codecs(sending, receiving, available, false, false);
 			let hevc = codecs.iter().find(|c| c["name"] == "H265");
 			assert_eq!(hevc.is_some(), available && receiving && !sending);
 			if let Some(hevc) = hevc {
@@ -2084,7 +2110,7 @@ mod tests {
 				None
 			);
 			assert_eq!(stream_codec(&json!({"sdp":"H265"}), offered, false), None);
-			let codecs = stream_codecs(sending, receiving, available, available);
+			let codecs = stream_codecs(sending, receiving, available, available, false);
 			let av1 = codecs.iter().find(|c| c["name"] == "AV1");
 			assert_eq!(av1.is_some(), available && receiving && !sending);
 			if let Some(codec) = av1 {
@@ -2105,6 +2131,34 @@ mod tests {
 				None
 			);
 		}
+		// A sender with an HEVC encoder offers to encode it ahead of H.264, which it keeps,
+		// and never offers to decode what it only sends. A viewer's offer is unaffected.
+		let codecs = stream_codecs(true, false, true, true, true);
+		let names: Vec<_> = codecs
+			.iter()
+			.map(|c| {
+				(
+					c["name"].as_str().unwrap(),
+					c["encode"].as_bool(),
+					c["decode"].as_bool(),
+				)
+			})
+			.collect();
+		assert_eq!(
+			names,
+			[
+				("opus", None, None),
+				("H265", Some(true), Some(false)),
+				("H264", Some(true), Some(false))
+			]
+		);
+		assert!(codecs[1]["priority"].as_u64() < codecs[2]["priority"].as_u64());
+		assert_eq!(codecs[1]["payload_type"], 103);
+		assert_eq!(codecs[1]["rtx_payload_type"], 104);
+		assert_eq!(
+			stream_codecs(false, true, true, false, true),
+			stream_codecs(false, true, true, false, false)
+		);
 	}
 
 	#[test]
@@ -2890,6 +2944,7 @@ mod tests {
 			ready: Arc::new(AtomicBool::new(true)),
 			keyframe: Arc::new(AtomicBool::new(false)),
 			bitrate: Arc::new(std::sync::atomic::AtomicU32::new(4_000_000)),
+			hevc: Arc::new(AtomicBool::new(false)),
 			audio_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
 			audio: Some(receive),
 		});

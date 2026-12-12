@@ -1,8 +1,10 @@
-//! Bounded Media Foundation hardware H.264 encoder for Windows screen sharing and camera video.
+//! Bounded Media Foundation hardware encoder for Windows screen sharing (H.264 or HEVC) and
+//! camera video (H.264).
 #![allow(unsafe_code)]
 
 use super::{Config, Profile};
 use crate::screen::i420_to_nv12;
+use crate::video_codec::Codec;
 use std::{
 	marker::PhantomData,
 	rc::Rc,
@@ -19,6 +21,9 @@ use windows::{
 
 const UNAVAILABLE: &str = "Windows hardware video encoding is unavailable";
 const FAILED: &str = "Windows hardware video encoding failed";
+/// An encoded picture over the caller's frame limit. It was discarded, so the pictures that
+/// follow reference one no viewer has: the caller must start again from a keyframe.
+pub(crate) const OVERSIZED: &str = "Encoded picture exceeds the frame limit";
 
 struct Runtime(PhantomData<Rc<()>>);
 
@@ -61,6 +66,9 @@ pub(crate) struct Encoder {
 	provides_samples: bool,
 	max_bytes: usize,
 	max_buffer_bytes: usize,
+	format: Codec,
+	/// The lowest quantizer the encoder may use, raised only after an oversized picture.
+	min_qp: u32,
 }
 
 struct Activated(IMFActivate);
@@ -76,11 +84,22 @@ impl Drop for Activated {
 
 impl Encoder {
 	pub(crate) fn new(config: Config) -> Result<Self, &'static str> {
+		Self::with_codec(config, Codec::H264)
+	}
+
+	/// An H.264 or HEVC encoder. AV1 is not offered: AMD's AV1 encoder misses 60 fps at
+	/// 5120×1440 where its HEVC encoder keeps it (see docs/performance.md).
+	pub(crate) fn with_codec(config: Config, format: Codec) -> Result<Self, &'static str> {
+		let subtype = match format {
+			Codec::H264 => MFVideoFormat_H264,
+			Codec::H265 => MFVideoFormat_HEVC,
+			Codec::Av1 => return Err(UNAVAILABLE),
+		};
 		let runtime = Runtime::open()?;
 		// SAFETY: Media Foundation owns returned COM objects; the activation array is cleared
 		// before its CoTaskMem allocation is released.
 		unsafe {
-			let activate = Activated(hardware_encoder()?);
+			let activate = Activated(hardware_encoder(subtype)?);
 			let transform: IMFTransform = activate.0.ActivateObject().map_err(|_| UNAVAILABLE)?;
 			let attributes = transform.GetAttributes().map_err(|_| UNAVAILABLE)?;
 			if attributes.GetUINT32(&MF_TRANSFORM_ASYNC).unwrap_or(0) == 0 {
@@ -120,16 +139,17 @@ impl Encoder {
 				&VARIANT::from(config.fps.saturating_mul(keyframe_seconds(config.profile))),
 			);
 
-			let output = video_type(config, MFVideoFormat_H264)?;
+			let output = video_type(config, subtype)?;
 			output
 				.SetUINT32(&MF_MT_AVG_BITRATE, config.bit_rate)
 				.map_err(|_| UNAVAILABLE)?;
 			// Advisory: an encoder that rejects the attribute keeps its own default profile.
 			let _ = output.SetUINT32(
 				&MF_MT_MPEG2_PROFILE,
-				match config.profile {
-					Profile::Baseline => eAVEncH264VProfile_Base.0 as u32,
-					Profile::Main => eAVEncH264VProfile_Main.0 as u32,
+				match (format, config.profile) {
+					(Codec::H265, _) => eAVEncH265VProfile_Main_420_8.0 as u32,
+					(_, Profile::Baseline) => eAVEncH264VProfile_Base.0 as u32,
+					(_, Profile::Main) => eAVEncH264VProfile_Main.0 as u32,
 				},
 			);
 			transform
@@ -181,8 +201,31 @@ impl Encoder {
 				need_input: 0,
 				have_output: 0,
 				provides_samples,
+				format,
+				min_qp: 0,
 			})
 		}
+	}
+
+	/// Raises the encoder's quantizer floor one step so later pictures, keyframes above all,
+	/// come out smaller. AMD's HEVC encoder ignores the rate-control buffer when it sizes a
+	/// keyframe, so a busy 5120×1440 picture can otherwise exceed the frame limit at any
+	/// bitrate; the floor is the control it honours. False once no higher step remains or
+	/// the encoder refuses the change.
+	pub(crate) fn raise_quality_floor(&mut self) -> bool {
+		let Some(&next) = MIN_QP_STEPS.iter().find(|&&step| step > self.min_qp) else {
+			return false;
+		};
+		// SAFETY: Dynamic codec control stays on the encoder's owning worker.
+		let set = unsafe {
+			self.codec
+				.SetValue(&CODECAPI_AVEncVideoMinQP, &VARIANT::from(next))
+		};
+		if set.is_err() {
+			return false;
+		}
+		self.min_qp = next;
+		true
 	}
 
 	pub(crate) fn set_bitrate(&mut self, bitrate: u32) -> Result<(), &'static str> {
@@ -334,7 +377,7 @@ impl Encoder {
 			let sample = sample.ok_or(FAILED)?;
 			let data = sample_bytes(&sample, self.max_bytes)?;
 			crate::video::validate_source(&data).map_err(|_| FAILED)?;
-			let keyframe = crate::video_receive::is_keyframe(&data);
+			let keyframe = self.format.is_keyframe(&data);
 			Ok((data, keyframe))
 		}
 	}
@@ -351,6 +394,11 @@ fn keyframe_seconds(profile: Profile) -> u32 {
 		Profile::Baseline => 2,
 	}
 }
+
+/// Quantizer floors tried in turn after oversized pictures. 30 brought a worst-case (noise)
+/// 5120×1440 HEVC keyframe on AMD's encoder from 2.6 MB to under 2 MiB; the later steps
+/// cover larger pictures still. HEVC and H.264 quantizers both end at 51.
+const MIN_QP_STEPS: [u32; 4] = [30, 34, 38, 42];
 
 /// Leans toward quality: 0–33 is the speed preset, 34–66 balanced and 67–100 quality on
 /// AMD's MFT. One 1080p60 stream leaves a dedicated encoder block plenty of headroom.
@@ -407,7 +455,17 @@ impl Drop for Encoder {
 	}
 }
 
-unsafe fn hardware_encoder() -> Result<IMFActivate, &'static str> {
+/// Whether a hardware HEVC encoder is installed. Enumeration only: no encoder is opened.
+pub(crate) fn hevc_available() -> bool {
+	let Ok(_runtime) = Runtime::open() else {
+		return false;
+	};
+	// SAFETY: Enumeration on this thread's initialized runtime; the activation is released
+	// unused when it drops.
+	unsafe { hardware_encoder(MFVideoFormat_HEVC).is_ok() }
+}
+
+unsafe fn hardware_encoder(subtype: windows::core::GUID) -> Result<IMFActivate, &'static str> {
 	unsafe {
 		let input = MFT_REGISTER_TYPE_INFO {
 			guidMajorType: MFMediaType_Video,
@@ -415,7 +473,7 @@ unsafe fn hardware_encoder() -> Result<IMFActivate, &'static str> {
 		};
 		let output = MFT_REGISTER_TYPE_INFO {
 			guidMajorType: MFMediaType_Video,
-			guidSubtype: MFVideoFormat_H264,
+			guidSubtype: subtype,
 		};
 		let mut entries = std::ptr::null_mut();
 		let mut count = 0;
@@ -480,7 +538,7 @@ fn sample_bytes(sample: &IMFSample, max_bytes: usize) -> Result<Vec<u8>, &'stati
 	// SAFETY: Length is bounded before allocation; Lock's pointer is borrowed until Unlock.
 	unsafe {
 		if sample.GetTotalLength().map_err(|_| FAILED)? as usize > max_bytes {
-			return Err(FAILED);
+			return Err(OVERSIZED);
 		}
 		let buffer = sample.ConvertToContiguousBuffer().map_err(|_| FAILED)?;
 		let mut data = std::ptr::null_mut();
@@ -502,6 +560,64 @@ fn sample_bytes(sample: &IMFSample, max_bytes: usize) -> Result<Vec<u8>, &'stati
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// A 5120×1440 HEVC keyframe of busy (noise-like) content overflows the frame limit on
+	/// AMD's encoder at any bitrate; the quality floor must bring it under the limit within
+	/// its steps, without falling back. Prints each attempt's size.
+	/// `cargo test --release -p discord-voice hevc_keyframes_fit -- --ignored --nocapture`
+	#[test]
+	#[ignore = "needs a hardware HEVC encoder"]
+	fn hevc_keyframes_fit_the_frame_limit_through_the_quality_floor() {
+		let (width, height, fps) = (5120_u32, 1440_u32, 60_u32);
+		let config = Config {
+			width,
+			height,
+			fps,
+			bit_rate: 16_000_000,
+			max_bytes: crate::screen::MAX_ENCODED_BYTES,
+			profile: Profile::Main,
+		};
+		let mut encoder = Encoder::with_codec(config, Codec::H265).expect("hardware HEVC encoder");
+		let length = (width * height * 3 / 2) as usize;
+		let mut fitted = None;
+		for attempt in 0..=MIN_QP_STEPS.len() {
+			let encoded = encoder.encode_with(length, true, |picture| {
+				let (luma, chroma) = picture.split_at_mut((width * height) as usize);
+				for (row, line) in luma.chunks_exact_mut(width as usize).enumerate() {
+					for (x, pixel) in line.iter_mut().enumerate() {
+						let hash = (x as u32 / 3)
+							.wrapping_mul(0x9e37_79b9)
+							.wrapping_add((row as u32 / 2).wrapping_mul(0x85eb_ca6b));
+						*pixel = if (hash >> 13) & 3 == 0 {
+							30
+						} else {
+							40 + (hash >> 20) as u8 % 180
+						};
+					}
+				}
+				chroma.fill(128);
+				Ok(())
+			});
+			match encoded {
+				Ok((data, keyframe)) => {
+					println!(
+						"attempt {attempt}: min_qp={} keyframe={keyframe} bytes={}",
+						encoder.min_qp,
+						data.len()
+					);
+					assert!(keyframe && Codec::H265.has_parameter_sets(&data));
+					fitted = Some(data.len());
+					break;
+				}
+				Err(OVERSIZED) => {
+					println!("attempt {attempt}: min_qp={} oversized", encoder.min_qp);
+					assert!(encoder.raise_quality_floor(), "no quality floor step left");
+				}
+				Err(error) => panic!("attempt {attempt}: {error}"),
+			}
+		}
+		assert!(fitted.is_some_and(|bytes| bytes <= crate::screen::MAX_ENCODED_BYTES));
+	}
 
 	/// Regression for AMD's MFT: in CBR it padded every picture with filler NAL units and
 	/// sent an oversized IDR every two seconds, which drove a 720p30 share into a

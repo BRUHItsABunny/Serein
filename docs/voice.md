@@ -565,7 +565,7 @@ In a connected call, select **Share your screen**, choose a display/window, then
 
 Starting this device's share plays Discord's screen-share cue. Selecting **Stop sharing** plays the stop cue. Ending the share by leaving the call or logging out does not. The single screen-share sound switch governs both cues.
 
-Like Discord, the quality row offers every choice, smallest first: 480p (854×480), 720p (1280×720), 1080p (1920×1080), 1440p (2560×1440), 2160p (3840×2160), and Source. A preset is an upper bound: a source that fits inside it keeps its native size, rounded down to even pixels, and is never upscaled; a larger source is scaled into the preset. Source is the native size, limited to 3840×2160. The Linux portal picks its display only after Share, so the choice is sent as a bound and the capture worker narrows it to the picked stream's pixel size. The portal's optional `size` is only a first guess, because it is in logical coordinates and xdg-desktop-portal-hyprland omits it; the `pipewiresrc` negotiated caps decide, and the worker reopens the same encoder at the fitted size. A shared window that is resized is re-fitted once its new size holds for 500 ms, so a smaller window is not upscaled. An encoder that fails on the provisional bound before the size is known is retried at the fitted size rather than skipped. Other sources of unknown size (the macOS picker, the X11 desktop without XRandR) keep 1080p, 720p, and 480p without Source. Frame rate is 15, 30, or 60. 90 and 120 appear only when that monitor's refresh rate is at least 90 Hz or 120 Hz. Windows reads the refresh rate with the current display mode. macOS and the Linux portal do not report it, so those paths keep 15/30/60.
+Like Discord, the quality row offers every choice, smallest first: 480p (854×480), 720p (1280×720), 1080p (1920×1080), 1440p (2560×1440), 2160p (3840×2160), and Source. A preset is an upper bound: a source that fits inside it keeps its native size, rounded down to even pixels, and is never upscaled; a larger source is scaled into the preset. Source is the native size, limited to 3840×2160. On Windows the limit is a 3840×2160 picture's pixels in the source's own shape, with each edge within 7680×4320, so a 5120×1440 (32:9) display shares at its native size; a larger source is scaled at its own aspect ratio until it fits. The Linux portal picks its display only after Share, so the choice is sent as a bound and the capture worker narrows it to the picked stream's pixel size. The portal's optional `size` is only a first guess, because it is in logical coordinates and xdg-desktop-portal-hyprland omits it; the `pipewiresrc` negotiated caps decide, and the worker reopens the same encoder at the fitted size. A shared window that is resized is re-fitted once its new size holds for 500 ms, so a smaller window is not upscaled. An encoder that fails on the provisional bound before the size is known is retried at the fitted size rather than skipped. Other sources of unknown size (the macOS picker, the X11 desktop without XRandR) keep 1080p, 720p, and 480p without Source. Frame rate is 15, 30, or 60. 90 and 120 appear only when that monitor's refresh rate is at least 90 Hz or 120 Hz. Windows reads the refresh rate with the current display mode. macOS and the Linux portal do not report it, so those paths keep 15/30/60.
 
 Target bitrate is 2 Mbps at 480p, 4 Mbps at 720p, and 8 Mbps at 1080p for 15 and 30 fps. 60 fps doubles that, 90 fps triples it, and 120 fps quadruples it, with a ceiling of 16 Mbps. Above 1080p the 8 Mbps base scales with pixel count, up to 12 Mbps before the frame-rate multiplier; 2160p uses a 16 Mbps base. Encoder support for these sizes depends on the installed hardware and plugins, and the software fallback costs substantially more CPU.
 
@@ -574,6 +574,22 @@ On Windows, set `SEREIN_SCREEN_MAX_BITRATE_KBPS` before starting Serein (for exa
 and frame rate. Values from 250 through 16000 are accepted and can only lower the
 selected preset. Transport feedback can reduce the target further. This setting
 limits the encoder target, so bursts and protocol overhead can exceed the value.
+
+On Windows with a hardware HEVC encoder, the stream connection offers Discord HEVC
+(payload 103, RTX 104) ahead of H.264 and encodes whichever codec Discord selects in the
+session description or a later opcode 14 update, switching encoders at a keyframe. Whether
+Discord selects HEVC for this client, and which viewers it then serves, is unverified.
+H.264 hardware encoders stop at 4096 pixels on an edge (AMD's refuses 5120×1440), so an
+H.264 stream fits a wider picture inside 4096×4096 (5120×1440 sends 4096×1152), scaled
+in the capture callback beside the encoder rather than on its thread, and re-announces
+that size; HEVC keeps the native picture. When HEVC is selected but no HEVC
+encoder opens, the share sends H.264 on its own payload type. An encoded picture over the
+2 MiB frame limit, which every viewer including Serein's reassembles at most, is
+discarded instead of ending the share: the encoder's minimum quantizer rises one step (30,
+34, 38, 42) for the rest of that encoder and the next picture is a keyframe. AMD's HEVC
+encoder ignores the rate-control buffer when it sizes keyframes, and a worst-case 5120×1440
+keyframe measured 2.6 MB without the floor. Set `SEREIN_SCREEN_HEVC=0` before starting
+Serein to keep the share on H.264.
 
 Capture uses macOS 14+ ScreenCaptureKit or Windows Graphics Capture. On macOS,
 Share Screen offers the native `SCContentSharingPicker` to choose one display or
@@ -595,7 +611,7 @@ setting in the share dialog and the diagnostic log records the reason. The Windo
 permission applies to the exact executable path, so a build run from a new folder can be
 refused even when an installed copy was already allowed.
 
-Source discovery alone does not start streaming. Closing or minimizing a selected source may pause frames or end capture, according to the native API. Windows accepts source dimensions up to 7680×4320 and scales a picture over the 3840×2160 sharing budget into the selected quality as it captures it, so a display above 4K, a window spanning two displays, or a 4K window whose border and title bar push its rectangle past the budget still shares. Changes to screen-server metadata, lost video permission, leaving the call and logout stop sharing. The sender never starts itself after reconnection.
+Source discovery alone does not start streaming. Closing or minimizing a selected source may pause frames or end capture, according to the native API. Windows accepts source dimensions up to 7680×4320 and scales a picture over the sharing budget (a 3840×2160 picture's pixels, in any shape within 7680×4320) into the selected quality as it captures it, so a display above 4K, a window spanning two displays, or a 4K window whose border and title bar push its rectangle past the budget still shares. Changes to screen-server metadata, lost video permission, leaving the call and logout stop sharing. The sender never starts itself after reconnection.
 
 Windows capture requests border removal when the native `IsBorderRequired` API is
 supported (Windows 11), and keeps the system's default border on Windows 10 builds
@@ -789,9 +805,8 @@ connected Gateway. Demo mode never requests camera or microphone access.
 
 An explicitly started screen share also shows a separate local tile while alone.
 The worker retains at most one RGBA preview at the captured picture size, which is the
-source size unless the source is over the 3840×2160 budget and is scaled into the selected
-quality, up to 3840×2160
-(33,177,600 bytes), updated at the chosen frame rate while the preview is showing, plus the bounded UI
+source size unless the source is over the sharing budget and is scaled into the selected
+quality, up to a 3840×2160 picture's pixels (33,177,600 bytes), updated at the chosen frame rate while the preview is showing, plus the bounded UI
 texture and upload copy. Color conversion runs on the capture worker and does not
 shrink the picture. Native raw-frame limits still apply; encoding and network
 transmission wait for secure media readiness.
@@ -925,7 +940,7 @@ and `StreamReceive` summaries. `StreamSend` encode calls count captured 20 ms au
 frames encoded, encrypted and sent. `StreamReceive` receive calls count accepted
 DAVE audio packets; mix calls count decoded frames offered to the parent call's output.
 StreamReceive drops count audio/video DAVE decryption failures or a full playback/
-decoder handoff queue. `video_send` counts complete encrypted H.264 frames sent;
+decoder handoff queue. `video_send` counts complete encrypted H.264 or HEVC frames sent;
 `video_receive` counts decrypted frames accepted by the decoder queue, not displayed frames.
 Each stream report also counts ticks with the transport key, DAVE ready, group ready,
 pending transition, waiting, announced, capture ready and audio enabled flags set,
@@ -953,8 +968,9 @@ only for the owner's deliberate test, then disable it after collecting the summa
 ### Incoming stream recovery and pacing
 
 Linux Go Live viewers additionally offer receive-only AV1 ahead of HEVC/H.264 after the
-installed GStreamer `av1parse`, ranked decoder and bounded pipeline initialize. Sending
-and cameras remain H.264; other platforms do not advertise AV1. Signaling uses `AV1`
+installed GStreamer `av1parse`, ranked decoder and bounded pipeline initialize. Cameras
+remain H.264 and screen sending is H.264 or, on Windows, HEVC (see above); other
+platforms do not advertise AV1. Signaling uses `AV1`
 (accepting the `AV1X` session alias), with advertised payloads 105/106 for video/RTX;
 existing H.264 101/102 and HEVC 103/104 assignments are preserved. These assignments
 belong to our offer, not fixed Discord protocol constants. Discord interoperability
@@ -1259,8 +1275,10 @@ restarting its stream, while `app_dropped` matching `app_captures` with `app_rea
 means no attachment ever connects. Compare against
 `parec --monitor-stream=INDEX -d SINK.monitor`, which uses the same interface.
 
-Linux screen capture reports under `ScreenVideo`: `receive` counts pictures taken from the
-pipeline, `encode` times the software encoder, `drops` counts pictures left in the pipeline
+Screen capture reports under `ScreenVideo`: `receive` counts pictures taken from the
+pipeline, `encode` times conversion and encoding (the software encoder on Linux), and on
+Windows `capture_read` times each picture's GPU readback and copy-out in the capture
+callback; `drops` counts pictures left in the pipeline
 because the transport had not drained the previous one, and `stalls` counts passes where the
 pipeline offered nothing. A share that freezes with `stalls` high and `drops` at zero means
 the desktop stopped producing pictures; `drops` rising instead means the encoder or the

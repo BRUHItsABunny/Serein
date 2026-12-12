@@ -141,6 +141,7 @@ async fn exchange(rekey_timeout: bool) {
 		ready: ready.clone(),
 		keyframe: keyframe.clone(),
 		bitrate: Arc::new(std::sync::atomic::AtomicU32::new(1_000_000)),
+		hevc: Arc::new(std::sync::atomic::AtomicBool::new(false)),
 		audio: Some(audio),
 		audio_epoch: epoch.clone(),
 	};
@@ -373,7 +374,7 @@ async fn exchange(rekey_timeout: bool) {
 				assert!(ready.load(Ordering::Acquire));
 				let samples = (0..STREAM_AUDIO_FRAME).map(|i| ((i/2) as f32 * if i%2 == 0 {0.06} else {0.1}).sin() * 0.3).collect();
 				let _ = audio_tx.try_send(AudioChunk { samples, epoch: epoch.load(Ordering::Acquire) });
-				if frames_tx.try_send(EncodedFrame { data: encoded.clone(), timestamp, keyframe: true, settings: Some(settings) }).is_ok() {
+				if frames_tx.try_send(EncodedFrame { data: encoded.clone(), timestamp, keyframe: true, hevc: false, settings: Some(settings) }).is_ok() {
 					last_sent_video = timestamp;
 				}
 				timestamp += 1800;
@@ -451,6 +452,7 @@ async fn exchange(rekey_timeout: bool) {
 				data: vec![0xff],
 				timestamp,
 				keyframe: false,
+				hevc: false,
 				settings: Some(settings),
 			})
 			.await
@@ -478,6 +480,7 @@ async fn exchange(rekey_timeout: bool) {
 				data,
 				timestamp: timestamp + 6000,
 				keyframe: true,
+				hevc: false,
 				settings: Some(settings),
 			})
 			.await
