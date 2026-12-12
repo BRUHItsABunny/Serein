@@ -19,6 +19,7 @@ pub const MAX_QUEUED_SAMPLES: usize = 60 * SAMPLE_RATE;
 /// How long the worker keeps a model loaded with nothing to do.
 const IDLE: Duration = Duration::from_secs(60);
 /// Clips shorter than this are padded with silence; the model rejects very short input.
+#[cfg_attr(all(windows, target_arch = "aarch64"), allow(dead_code))]
 const MIN_SAMPLES: usize = SAMPLE_RATE + SAMPLE_RATE / 10;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -205,12 +206,14 @@ pub fn supported() -> bool {
 	}
 	#[cfg(not(target_arch = "x86_64"))]
 	{
-		cfg!(target_arch = "aarch64")
+		// Windows ARM64 builds carry no recognizer; see the whisper-rs dependency.
+		cfg!(all(target_arch = "aarch64", not(windows)))
 	}
 }
 
 /// What the model writes for sounds that are not speech, such as `[BLANK_AUDIO]`,
 /// `(music)` or `*laughs*`: drop a transcript that is nothing else.
+#[cfg_attr(all(windows, target_arch = "aarch64"), allow(dead_code))]
 fn spoken(text: &str) -> &str {
 	let text = text.trim();
 	let wrapped = |open: char, close: char| {
@@ -229,6 +232,14 @@ fn spoken(text: &str) -> &str {
 	}
 }
 
+#[cfg(all(windows, target_arch = "aarch64"))]
+mod whisper {
+	pub fn load(_: &std::path::Path) -> Result<Box<dyn super::Recognizer>, String> {
+		Err("This build cannot run speech recognition".into())
+	}
+}
+
+#[cfg(not(all(windows, target_arch = "aarch64")))]
 mod whisper {
 	use super::{MIN_SAMPLES, Recognizer, SAMPLE_RATE, Transcript, spoken};
 	use std::path::Path;

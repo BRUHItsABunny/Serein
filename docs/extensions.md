@@ -1104,9 +1104,10 @@ file and cannot supply one.
 - **Models.** Serein offers a fixed list, currently the multilingual `base` (60 MB) and
   `small` (190 MB) models in 5-bit quantization. `speech_request` with
   `{"op": "status"}` returns `supported` (false on x86-64 processors without AVX2, FMA,
-  F16C and BMI2, and on other architectures than x86-64 and ARM64), `queued` and, per
-  model, `id`, `name`, `bytes` and `state`: `missing`, `downloading` (with `received`),
-  `ready` or `failed` (with `error`).
+  F16C and BMI2, on Windows ARM64 builds, which carry no recognizer, and on other
+  architectures than x86-64 and ARM64), `queued` and, per model, `id`, `name`, `bytes`
+  and `state`: `missing`, `downloading` (with `received`), `ready` or `failed` (with
+  `error`).
 - **Download.** `{"op": "download", "model"}` starts fetching that model from its pinned
   `huggingface.co` address, one model at a time, with no proxy, cookies or account data.
   The file is kept only when its size and SHA-256 match the values built into Serein.

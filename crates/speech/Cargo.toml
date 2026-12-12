@@ -5,9 +5,10 @@ edition.workspace = true
 license.workspace = true
 description = "Offline speech recognition for call captions, on whisper.cpp."
 
-[dependencies]
 # whisper.cpp built from the crate's bundled source with the cmake and libclang the TLS
-# and Opus builds already need. CPU only: no GPU, OpenMP or BLAS features.
+# and Opus builds already need. CPU only: no GPU, OpenMP or BLAS features. Left out on
+# Windows ARM64, where its ARM code refuses the MSVC compiler; `supported` is false there.
+[target.'cfg(not(all(windows, target_arch = "aarch64")))'.dependencies]
 whisper-rs = { version = "=0.16.0", default-features = false }
 
 [lints]
