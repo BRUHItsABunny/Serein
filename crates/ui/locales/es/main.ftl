@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 horas
 account-menu-label-don-t-clear = no borrar
 # Context: label
 account-menu-label-today = Hoy
+# Context: expire_own_status
+account-menu-presence-dnd-ended = No molestar ha terminado
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Durante 1 hora
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Durante 15 minutos
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Durante 24 horas
+# Context: presence_menu
+account-menu-presence-duration-3-days = Durante 3 días
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Durante 8 horas
+# Context: presence_menu
+account-menu-presence-duration-forever = Para siempre
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Aparecerás desconectado
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = No recibirás notificaciones de escritorio
+# Context: presence_menu
+account-menu-presence-until = Hasta { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Hasta mañana a las { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Hasta el { $date } a las { $time }
 # Context: account_status_row
 account-menu-status-invisible = Invisible
 
@@ -300,7 +320,7 @@ archives-thread-card-started-by = Iniciado por
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Ya hay una descarga activa
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Elija dónde guardar este archivo · hasta 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Elija dónde guardar este archivo · hasta 1 GiB
 # Context: download_button
 attachments-download-button-download = Descargar
 # Context: download_button
@@ -940,6 +960,8 @@ emoji-picker-show-insert-an-emoji = Inserta un emoji
 emoji-picker-show-reaction-add-reaction = Añadir reacción
 # Context: show
 emoji-picker-show-send-a-gif = Enviar un GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Enviar una pegatina
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Elige emojis
 # Context: unicode_button_with
@@ -1140,7 +1162,7 @@ forum-archive-footer-older-archived-posts = Publicaciones archivadas más antigu
 # Context: archive_footer
 forum-archive-footer-retry = Rever
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Añade imágenes o archivos. Hasta 10 archivos y 500 MB en total; Los límites de la cuenta pueden ser más bajos.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Añade imágenes o archivos. Hasta 10 archivos y 1 GB en total; Los límites de la cuenta pueden ser más bajos.
 # Context: composer
 forum-composer-add-images-to-this-post = Agregar imágenes a esta publicación
 # Context: composer
@@ -1670,7 +1692,7 @@ lib-ime-updates-text-cancel-edit = Cancelar edición
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Cancelar respuesta
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Elija, suelte o pegue archivos (Ctrl/Cmd/Opción+V). Hasta 10 archivos y 500 MB en total; Los límites de la cuenta pueden ser más bajos. Enviar inicia la carga.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Elija, suelte o pegue archivos (Ctrl/Cmd/Opción+V). Hasta 10 archivos y 1 GB en total; Los límites de la cuenta pueden ser más bajos. Enviar inicia la carga.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Borrar este borrador
 # Context: ime_updates_text
@@ -1704,7 +1726,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = El mensaje original fue eliminado.
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Hasta 10 archivos · 500 MB máx. · Se aplica límite de cuenta
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Hasta 10 archivos · 1 GB máx. · Se aplica límite de cuenta
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Ver original
 # Context: ime_updates_text
@@ -2013,6 +2035,8 @@ post-menu-context-delete-post = Eliminar publicación
 post-menu-context-delete-thread = Eliminar hilo
 # Context: context
 post-menu-context-edit-post = Editar publicación
+# Context: context
+post-menu-context-edit-tags = Editar etiquetas
 # Context: context
 post-menu-context-edit-thread = Editar hilo
 # Context: context
@@ -2338,6 +2362,10 @@ reading-chat-reading-settings-show-server-tags-description = Muestra la etiqueta
 reading-chat-reading-settings-show-server-tags-hidden-everywhere = Desactivado porque Apariencia › Etiquetas de servidor está desactivado.
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Desplazamiento suave
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Desplazamiento con clic central
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Pulse la rueda del ratón y mueva el puntero para desplazarse. Si está desactivado, en Linux el clic central pega el texto seleccionado, salvo que un acceso directo use el botón central.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Espaciado compacto de mensajes
 # Context: chat_reading_settings
@@ -4022,6 +4050,16 @@ timeline-message-actions-create-thread = Crear hilo…
 # Context: message_actions
 timeline-message-actions-delete-message = Eliminar mensaje…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Quitar todas las inserciones
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = ¿Estás seguro?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Esto eliminará todas las inserciones de este mensaje para todos.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Mantén pulsada la tecla Mayús al quitar las inserciones para omitir esta confirmación.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Quitar las inserciones no está disponible.
+# Context: message_actions
 timeline-message-actions-edit-message = Editar mensaje
 # Context: message_actions
 timeline-message-actions-extensions = Extensiones
@@ -4190,7 +4228,7 @@ updates-update-settings-the-log-folder-could-not-be-written = No se pudo escribi
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Tiempos, etapas y fallos en un único archivo de registro local. Nunca se escriben datos de cuenta, canales, mensajes ni credenciales, y no se sube nada.
 # Context: update_log
-updates-update-log = Registro de actualizaciones
+updates-update-log-in-this-update = En esta actualización
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Las comprobaciones de actualización están deshabilitadas en las compilaciones de depuración.
 
@@ -5571,3 +5609,18 @@ stage-accept-invite = Aceptar y hablar
 stage-decline-invite = Rechazar
 # Context: stage
 stage-audience-more = +{ $count } más
+
+guild-tag-loading = Cargando información del servidor…
+guild-tag-open-server = Abrir servidor
+guild-tag-retry = Reintentar
+guild-tag-online = { $count } en línea
+guild-tag-members = Miembros: { $count }
+guild-tag-close = Cerrar información del servidor
+guild-tag-click-hint = Haz clic para ver la información del servidor
+guild-tag-error-unavailable = La información del servidor no está disponible para esta etiqueta.
+guild-tag-error-disconnected = La información del servidor no está disponible sin conexión.
+guild-tag-error-invalid = La respuesta de información del servidor no es válida o es demasiado grande.
+guild-tag-error-capacity = La solicitud o respuesta de información del servidor superó el límite seguro.
+guild-tag-error-forbidden = Permiso denegado.
+guild-tag-error-rate-limited = Límite de solicitudes alcanzado. Espera un momento e inténtalo de nuevo.
+guild-tag-error-network = Error de conexión.

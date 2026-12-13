@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 小時
 account-menu-label-don-t-clear = 不要清除
 # Context: label
 account-menu-label-today = 今天
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 請勿打擾已結束
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1 小時
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15 分鐘
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24 小時
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3 天
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8 小時
+# Context: presence_menu
+account-menu-presence-duration-forever = 永久
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = 你將顯示為離線
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = 你不會收到桌面通知
+# Context: presence_menu
+account-menu-presence-until = 直到 { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 直到明天 { $time }
+# Context: presence_menu
+account-menu-presence-until-date = 直到 { $date } { $time }
 # Context: account_status_row
 account-menu-status-invisible = 隱身
 
@@ -300,7 +320,7 @@ archives-thread-card-started-by = 發起人
 # Context: download_button
 attachments-download-button-a-download-is-already-active = 已有下載進行中
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = 選擇這個檔案的儲存位置 · 上限 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = 選擇這個檔案的儲存位置 · 上限 1 GiB
 # Context: download_button
 attachments-download-button-download = 下載
 # Context: download_button
@@ -948,6 +968,8 @@ emoji-picker-show-insert-an-emoji = 插入表情符號
 emoji-picker-show-reaction-add-reaction = 加入反應
 # Context: show
 emoji-picker-show-send-a-gif = 傳送 GIF
+# Context: show
+emoji-picker-show-send-a-sticker = 傳送貼紙
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 選擇表情符號
 # Context: unicode_button_with
@@ -1147,7 +1169,7 @@ forum-archive-footer-older-archived-posts = 更早的封存文章
 # Context: archive_footer
 forum-archive-footer-retry = 重試
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = 加入圖片或檔案。最多 10 個、共 500 MB；帳號上限可能更低。
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = 加入圖片或檔案。最多 10 個、共 1 GB；帳號上限可能更低。
 # Context: composer
 forum-composer-add-images-to-this-post = 為這篇文章加入圖片
 # Context: composer
@@ -1677,7 +1699,7 @@ lib-ime-updates-text-cancel-edit = 取消編輯
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 取消回覆
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 選擇、拖曳或貼上檔案（Ctrl/Cmd/Option+V）。最多 10 個檔案、共 500 MB；帳戶限制可能更低。按傳送即開始上傳。
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 選擇、拖曳或貼上檔案（Ctrl/Cmd/Option+V）。最多 10 個檔案、共 1 GB；帳戶限制可能更低。按傳送即開始上傳。
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 清除這份草稿
 # Context: ime_updates_text
@@ -1711,7 +1733,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 原始訊息已刪除
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 最多 10 個檔案 · 上限 500 MB · 依帳戶限制
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 最多 10 個檔案 · 上限 1 GB · 依帳戶限制
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 檢視原始訊息
 # Context: ime_updates_text
@@ -2020,6 +2042,8 @@ post-menu-context-delete-post = 刪除貼文
 post-menu-context-delete-thread = 刪除討論串
 # Context: context
 post-menu-context-edit-post = 編輯貼文
+# Context: context
+post-menu-context-edit-tags = 編輯標籤
 # Context: context
 post-menu-context-edit-thread = 編輯討論串
 # Context: context
@@ -2360,6 +2384,10 @@ reading-chat-reading-settings-show-server-tags-description = 在訊息中，於�
 reading-chat-reading-settings-show-server-tags-hidden-everywhere = 已關閉，因為「外觀 › 伺服器標籤」已關閉。
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = 平順捲動
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 中鍵捲動
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = 按下滑鼠滾輪並移動指標即可捲動。關閉時，在 Linux 上中鍵會貼上選取的文字，除非中鍵已設定為快捷鍵。
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 緊湊訊息
 # Context: chat_reading_settings
@@ -4046,6 +4074,16 @@ timeline-message-actions-create-thread = 建立討論串…
 # Context: message_actions
 timeline-message-actions-delete-message = 刪除訊息…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = 移除所有嵌入內容
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = 您確定嗎？
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = 這將為所有人移除此訊息中的所有嵌入內容。
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 在清除嵌入內容時按住 Shift 可跳過此確認。
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 移除嵌入內容不可用。
+# Context: message_actions
 timeline-message-actions-edit-message = 編輯訊息
 # Context: message_actions
 timeline-message-actions-extensions = 擴充功能
@@ -4213,7 +4251,7 @@ updates-update-settings-the-log-folder-could-not-be-written = 無法寫入記錄
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = 將耗時、階段與失敗記錄在單一本機記錄檔中。絕不寫入帳號、頻道、訊息與憑證資料，也不會上傳任何內容。
 # Context: update_log
-updates-update-log = 更新日誌
+updates-update-log-in-this-update = 在此更新中
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 除錯版已停用更新檢查。
 
@@ -5577,3 +5615,18 @@ stage-accept-invite = 接受並發言
 stage-decline-invite = 拒絕
 # Context: stage
 stage-audience-more = 還有 { $count } 人
+
+guild-tag-loading = 正在載入伺服器資訊…
+guild-tag-open-server = 開啟伺服器
+guild-tag-retry = 重試
+guild-tag-online = { $count } 人在線
+guild-tag-members = 成員：{ $count }
+guild-tag-close = 關閉伺服器資訊
+guild-tag-click-hint = 點擊查看伺服器資訊
+guild-tag-error-unavailable = 無法取得此標籤的伺服器資訊。
+guild-tag-error-disconnected = 斷線時無法取得伺服器資訊。
+guild-tag-error-invalid = 伺服器資訊回應無效或過大。
+guild-tag-error-capacity = 伺服器資訊請求或回應超出安全容量上限。
+guild-tag-error-forbidden = 權限不足。
+guild-tag-error-rate-limited = 請求過於頻繁，請稍後再試。
+guild-tag-error-network = 連線失敗。

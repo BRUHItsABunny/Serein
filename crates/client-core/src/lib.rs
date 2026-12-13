@@ -276,6 +276,11 @@ pub enum Command {
 		cosmetics: model::CosmeticPreferences,
 	},
 	CancelProfile,
+	/// Public server tag profile shown when clicking a user's guild tag.
+	GuildTagProfile {
+		guild: Id,
+		request: u64,
+	},
 	/// The account's own badge order and hidden set; one explicit write.
 	BadgeSettings {
 		request: u64,
@@ -354,6 +359,14 @@ pub enum Command {
 		channel: Id,
 		message: Id,
 		content: String,
+	},
+	/// Remove all embeds from the signed-in user's own message: the existing flags
+	/// OR SUPPRESS_EMBEDS (Edit Message requires echoing every previously set bit).
+	ClearEmbeds {
+		request: u64,
+		channel: Id,
+		message: Id,
+		flags: u64,
 	},
 	Delete {
 		channel: Id,
@@ -632,6 +645,11 @@ pub enum Event {
 		request: u64,
 		result: Result<Box<UserProfile>, auth::Failure>,
 	},
+	GuildTagProfile {
+		guild: Id,
+		request: u64,
+		result: Result<Box<model::GuildTagProfile>, auth::Failure>,
+	},
 	StreamPreview {
 		guild: Id,
 		channel: Id,
@@ -883,6 +901,9 @@ pub struct State {
 	pub profile: Option<profile::ProfileView>,
 	pub profile_request: u64,
 	pub profile_cache: profile::ProfileCache,
+	pub guild_tag: Option<profile::GuildTagView>,
+	pub guild_tag_request: u64,
+	pub guild_tag_cache: profile::GuildTagCache,
 	/// Device preference for which profile cosmetics are shown and loaded.
 	pub profile_cosmetics: model::CosmeticPreferences,
 	pub own_profile: profile::OwnProfile,
@@ -1142,6 +1163,9 @@ impl Default for State {
 			profile: None,
 			profile_request: 0,
 			profile_cache: Default::default(),
+			guild_tag: None,
+			guild_tag_request: 0,
+			guild_tag_cache: Default::default(),
 			profile_cosmetics: Default::default(),
 			own_profile: Default::default(),
 			own_server_profile: Default::default(),
@@ -1336,7 +1360,7 @@ impl State {
 	pub fn upload_limit(&self) -> u64 {
 		const MIB: u64 = 1024 * 1024;
 		match self.premium_type {
-			2 => 500 * MIB,
+			2 => 1024 * MIB,
 			1 | 3 => 50 * MIB,
 			_ => 20 * MIB,
 		}
@@ -2589,6 +2613,16 @@ impl State {
 			self.apply_edit_result(channel, message, request, Err(WRITE_QUEUE_FULL));
 			return;
 		}
+		if let Command::ClearEmbeds {
+			channel,
+			message,
+			request,
+			..
+		} = command
+		{
+			self.apply_edit_result(channel, message, request, Err(WRITE_QUEUE_FULL));
+			return;
+		}
 		if let Command::Pin {
 			request,
 			channel,
@@ -2714,6 +2748,10 @@ impl State {
 			return;
 		}
 		if matches!(command, Command::CancelProfile) {
+			return;
+		}
+		if let Command::GuildTagProfile { guild, request } = command {
+			self.apply_guild_tag(guild, request, Err(auth::Failure::Capacity));
 			return;
 		}
 		if let Command::StreamPreview {
@@ -3440,6 +3478,14 @@ impl State {
 				self.apply_profile(user, guild, request, result);
 				Ok(())
 			}
+			Event::GuildTagProfile {
+				guild,
+				request,
+				result,
+			} => {
+				self.apply_guild_tag(guild, request, result);
+				Ok(())
+			}
 			Event::StreamPreview {
 				guild,
 				channel,
@@ -3891,6 +3937,8 @@ impl State {
 				self.member_search = Default::default();
 				self.clear_profile();
 				self.profile_cache.clear();
+				self.clear_guild_tag();
+				self.guild_tag_cache.clear();
 				self.read_state.reset();
 				self.notification_preferences = notifications::Preferences::default();
 				self.cancel_user_action();
@@ -4085,6 +4133,9 @@ impl State {
 						.is_none_or(|at| m.edited_at.is_some_and(|new| new >= at))
 				}) {
 					self.message_actions.observe_content(m.channel, m.id);
+					if m.embeds.is_empty() && m.embeds_suppressed {
+						self.message_actions.observe_embeds(m.channel, m.id);
+					}
 				}
 				self.typing_message(&m);
 				if let Some(post) = self
@@ -4138,11 +4189,17 @@ impl State {
 				result
 			}
 			Event::Patch(mut p) => {
-				if !matches!(p.content, Patch::Absent)
-					&& self.timeline.get(p.id).is_some_and(
-						|old| !matches!(p.edited, Patch::Value(at) if old.edited_at.is_some_and(|old| at < old)),
-					) {
-					self.message_actions.observe_content(p.channel, p.id);
+				if self.timeline.get(p.id).is_some_and(
+					|old| !matches!(p.edited, Patch::Value(at) if old.edited_at.is_some_and(|old| at < old)),
+				) {
+					if !matches!(p.content, Patch::Absent) {
+						self.message_actions.observe_content(p.channel, p.id);
+					}
+					if matches!(&p.embeds, Patch::Value(embeds) if embeds.is_empty())
+						|| matches!(p.embeds_suppressed, Patch::Value(true))
+					{
+						self.message_actions.observe_embeds(p.channel, p.id);
+					}
 				}
 				// A card's cache holds a copy, so an edit must make it read the reply again.
 				if !matches!(p.content, Patch::Absent) || !matches!(p.edited, Patch::Absent) {
@@ -4414,6 +4471,8 @@ impl State {
 				self.read_state.cancel();
 				self.clear_profile();
 				self.profile_cache.clear();
+				self.clear_guild_tag();
+				self.guild_tag_cache.clear();
 				self.disconnect_voice(
 					"Discord session or permissions changed; rejoin after refreshing",
 				);
@@ -4663,6 +4722,8 @@ impl State {
 			self.read_state.cancel();
 			self.clear_profile();
 			self.profile_cache.clear();
+			self.clear_guild_tag();
+			self.guild_tag_cache.clear();
 			self.disconnect_voice(failure.label());
 			self.gateway_connected = false;
 			self.invalidate_members();
@@ -4945,6 +5006,7 @@ impl Event {
 				Self::Profile { result, .. }
 				| Self::ProfileEdited { result, .. }
 				| Self::ServerProfileEdited { result, .. } => result.as_ref().map_or(0, |p| p.bytes()),
+				Self::GuildTagProfile { result, .. } => result.as_ref().map_or(0, |p| p.bytes()),
 				Self::StreamPreview { result, .. } => result.as_ref().map_or(0, String::capacity),
 				Self::BadgeSettings { result, .. } => result
 					.as_ref()
@@ -5079,6 +5141,7 @@ impl Event {
 				// walking every command shape. Sends are reported by nonce instead.
 				Self::Rejected(command) => match **command {
 					Command::Edit { .. }
+					| Command::ClearEmbeds { .. }
 					| Command::Delete { .. }
 					| Command::Pin { .. }
 					| Command::MarkRead { .. }
