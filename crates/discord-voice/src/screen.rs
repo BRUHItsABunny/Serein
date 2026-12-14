@@ -879,6 +879,7 @@ fn retain_screen_frame(
 #[cfg(not(target_os = "linux"))]
 struct ScreenEncoder {
 	diagnostics: crate::diagnostics::EncoderRegistration,
+	color_workers: convert::Workers,
 	software: Option<Encoder>,
 	/// Reused I420 picture for openh264.
 	i420: Vec<u8>,
@@ -956,6 +957,7 @@ impl ScreenEncoder {
 
 	fn encode_hardware(
 		hardware: &mut crate::video_encode::hardware::Encoder,
+		workers: &convert::Workers,
 		frame: &RawFrame,
 		force_keyframe: bool,
 		width: usize,
@@ -963,12 +965,20 @@ impl ScreenEncoder {
 	) -> Result<(Vec<u8>, bool), &'static str> {
 		#[cfg(target_os = "macos")]
 		{
+			let _ = workers;
 			hardware.encode(&frame.data, (width, height), force_keyframe)
 		}
 		#[cfg(target_os = "windows")]
 		{
 			hardware.encode_with(width * height * 3 / 2, force_keyframe, |picture| {
-				convert::bgra_to_yuv420(frame, width, height, convert::Chroma::Interleaved, picture)
+				convert::bgra_to_yuv420(
+					workers,
+					frame,
+					width,
+					height,
+					convert::Chroma::Interleaved,
+					picture,
+				)
 			})
 		}
 	}
@@ -982,6 +992,7 @@ impl ScreenEncoder {
 		};
 		Ok(Self {
 			diagnostics: crate::diagnostics::EncoderRegistration::new(true, hardware.is_some()),
+			color_workers: convert::Workers::new(),
 			software,
 			i420: Vec::new(),
 			hardware,
@@ -1034,7 +1045,14 @@ impl ScreenEncoder {
 		let (width, height) = (self.settings.width as usize, self.settings.height as usize);
 		let mut software_force = force_keyframe;
 		while let Some(hardware) = self.hardware.as_mut() {
-			match Self::encode_hardware(hardware, frame, force_keyframe, width, height) {
+			match Self::encode_hardware(
+				hardware,
+				&self.color_workers,
+				frame,
+				force_keyframe,
+				width,
+				height,
+			) {
 				Ok(encoded) => return Ok(encoded),
 				Err(_) => {
 					// Try the next hardware MFT before giving up to OpenH264; every candidate
@@ -1054,6 +1072,7 @@ impl ScreenEncoder {
 		}
 		self.i420.resize(width * height * 3 / 2, 0);
 		convert::bgra_to_yuv420(
+			&self.color_workers,
 			frame,
 			width,
 			height,
