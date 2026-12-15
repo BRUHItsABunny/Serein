@@ -7001,8 +7001,12 @@ impl eframe::App for Desktop {
 			self.tray_window.hidden,
 			self.window.is_visible() != Some(false),
 		);
-		self.hotkeys
-			.set_activity(focused, self.state.voice.active.is_some());
+		self.hotkeys.set_activity(
+			focused,
+			// Only a text field makes a held key typing; a focused button must not end a hold.
+			ctx.text_edit_focused(),
+			self.state.voice.active.is_some(),
+		);
 		self.hotkeys.sync(
 			&self.messaging.keybinds,
 			self.messaging.voice_push_to_talk,
