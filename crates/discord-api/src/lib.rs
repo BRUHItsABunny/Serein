@@ -2109,8 +2109,9 @@ impl DiscordApi {
 				channel,
 				message,
 				content,
+				allow_empty,
 			} => {
-				if content.trim().is_empty()
+				if (content.trim().is_empty() && !allow_empty)
 					|| content.chars().count() > client_core::MAX_PREMIUM_CONTENT
 				{
 					return Event::Edited {
