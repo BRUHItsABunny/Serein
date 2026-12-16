@@ -9,6 +9,9 @@ mod audio_windows;
 #[cfg(not(target_os = "linux"))]
 #[path = "screen/capture.rs"]
 mod capture;
+#[cfg(all(test, not(target_os = "windows")))]
+#[path = "screen/capture_windows_dxgi.rs"]
+mod capture_windows_dxgi;
 #[cfg(any(test, not(target_os = "linux")))]
 #[path = "screen/convert.rs"]
 mod convert;
@@ -786,6 +789,7 @@ fn retain_screen_frame(
 #[cfg(not(target_os = "linux"))]
 struct ScreenEncoder {
 	diagnostics: crate::diagnostics::EncoderRegistration,
+	color_workers: convert::Workers,
 	software: Option<Encoder>,
 	/// Reused I420 picture for openh264.
 	i420: Vec<u8>,
@@ -835,6 +839,7 @@ impl ScreenEncoder {
 		};
 		Ok(Self {
 			diagnostics: crate::diagnostics::EncoderRegistration::new(true, hardware.is_some()),
+			color_workers: convert::Workers::new(),
 			software,
 			i420: Vec::new(),
 			hardware,
@@ -884,7 +889,14 @@ impl ScreenEncoder {
 			let encoded = hardware.encode(&frame.data, (width, height), force_keyframe);
 			#[cfg(target_os = "windows")]
 			let encoded = hardware.encode_with(width * height * 3 / 2, force_keyframe, |picture| {
-				convert::bgra_to_yuv420(frame, width, height, convert::Chroma::Interleaved, picture)
+				convert::bgra_to_yuv420(
+					&self.color_workers,
+					frame,
+					width,
+					height,
+					convert::Chroma::Interleaved,
+					picture,
+				)
 			});
 			if let Ok(encoded) = encoded {
 				return Ok(encoded);
@@ -898,6 +910,7 @@ impl ScreenEncoder {
 		}
 		self.i420.resize(width * height * 3 / 2, 0);
 		convert::bgra_to_yuv420(
+			&self.color_workers,
 			frame,
 			width,
 			height,
