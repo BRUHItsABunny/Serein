@@ -186,6 +186,7 @@ mod thumbhash;
 pub use polls::debug_poll_check;
 mod clean_links;
 mod moderation;
+mod outgoing;
 mod timeline;
 #[cfg(test)]
 mod title_bar_tests;
@@ -357,6 +358,20 @@ pub struct MessagingUi {
 	pub language: i18n::Language,
 	forwarding: forwarding::ForwardDialog,
 	pub convert_emoticons: bool,
+	/// Turn bare clock times in outgoing messages into Discord timestamp references.
+	pub send_time_timestamps: bool,
+	/// Literal find/replace rules for outgoing text, outside code, in order.
+	pub text_replace_rules: Vec<model::TextReplaceRule>,
+	/// Also apply the replacement rules to edited messages.
+	pub text_replace_on_edits: bool,
+	/// Last refused rule-edit reason (translation key), until an edit is accepted.
+	text_replace_rejection: Option<&'static str>,
+	/// Strip the common indentation from fenced code blocks in outgoing messages.
+	pub unindent_code_blocks: bool,
+	/// Show account usernames beside (or instead of) display names in author rows.
+	pub username_display: model::UsernameDisplay,
+	/// Show desktop/mobile/web/VR device icons beside names.
+	pub show_device_indicator: bool,
 	/// Device preference: request a conversation's page while the pointer rests on it.
 	pub preload_on_hover: bool,
 	preload: preload::Preload,
@@ -694,6 +709,12 @@ pub struct MessagingUi {
 	pub expanded_folders: Vec<u64>,
 	pub voice_ptt_active: bool,
 	pub voice_ptm_active: bool,
+	/// Push-to-talk and push-to-mute chords held in the focused window, with the frame they were
+	/// read in. Kept by chord, so editing the bindings never moves a hold onto another chord.
+	voice_held_chords: [(u64, Vec<model::KeyChord>); 2],
+	/// Keyboard chords whose key was pressed or held while a widget took keyboard input. They
+	/// stay typing until the key is released, so leaving the widget never starts a hold.
+	voice_typed_chords: [Vec<model::KeyChord>; 2],
 	pub voice_privacy_code: Option<String>,
 	pub voice_latency: VoiceLatency,
 	/// Latest media activity, capped at 64 IDs (512 bytes) by the voice host.
@@ -940,27 +961,95 @@ impl MessagingUi {
 	}
 
 	/// Returns whether the configured push-to-talk chord is held in the focused window.
-	pub fn push_to_talk_down(&self, ctx: &egui::Context) -> bool {
+	pub fn push_to_talk_down(&mut self, ctx: &egui::Context) -> bool {
 		self.voice_hold_down(ctx, model::KeybindAction::PushToTalk)
 	}
 
 	/// Returns whether the configured push-to-mute chord is held in the focused window.
-	pub fn push_to_mute_down(&self, ctx: &egui::Context) -> bool {
+	pub fn push_to_mute_down(&mut self, ctx: &egui::Context) -> bool {
 		self.voice_hold_down(ctx, model::KeybindAction::PushToMute)
 	}
 
-	/// Text entry suppresses held keys, but a held mouse button is never typing.
-	fn voice_hold_down(&self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
+	/// Text entry suppresses held keys, but a held mouse button is never typing. A key typed
+	/// into a widget stays typing until it is released, so it never holds without a new press
+	/// once the widget loses focus. A chord held
+	/// last frame keeps holding under extra modifiers (Alt+Tab); any other press, including one
+	/// during the release delay, must match its chord exactly. A frame this was not asked in,
+	/// such as one outside a call, may have hidden a release, so it ends every hold. As in the
+	/// global poller, a chord of another active global action on the same key with more
+	/// modifiers wins a fresh press, and one of the other hold action takes a running hold
+	/// over, so Ctrl over a held push-to-mute button hands over to a Ctrl+button push-to-talk.
+	/// A toggle fires only on its own press, which a key already down never gives, so it never
+	/// takes a hold over. Push-to-talk counts only while that mode is on.
+	fn voice_hold_down(&mut self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
+		let slot = usize::from(action == model::KeybindAction::PushToMute);
+		let frame = ctx.cumulative_frame_nr();
+		let (read, mut previous) = std::mem::take(&mut self.voice_held_chords[slot]);
+		if read + 1 < frame {
+			previous.clear();
+		}
+		let mut typed = std::mem::take(&mut self.voice_typed_chords[slot]);
 		let wants_keyboard = ctx.egui_wants_keyboard_input();
 		// Raw focus follows the window even when a hidden window runs no UI pass, which would
 		// otherwise keep the last visible frame's key state.
-		ctx.input(|input| {
-			input.raw.focused
-				&& self.keybinds.chords(action).any(|chord| {
+		let held: Vec<model::KeyChord> = ctx.input(|input| {
+			if !input.raw.focused {
+				typed.clear();
+				return Vec::new();
+			}
+			// A key typed into a widget stays typing until it is released, so a key held
+			// across the widget losing focus needs a new press to hold.
+			typed.retain(|chord| crate::keybinds::still_down(input, chord));
+			if wants_keyboard {
+				for chord in self.keybinds.chords(action) {
+					if !model::keybinds::is_mouse_button(&chord.key)
+						&& crate::keybinds::still_down(input, chord)
+						&& !typed.contains(chord)
+					{
+						typed.push(chord.clone());
+					}
+				}
+			}
+			let outranked = |chord: &model::KeyChord, holding: bool| {
+				model::KeybindAction::ALL
+					.into_iter()
+					.filter(|other| {
+						*other != action
+							&& other.is_global()
+							&& (self.voice_push_to_talk
+								|| *other != model::KeybindAction::PushToTalk)
+							&& (!holding
+								|| matches!(
+									other,
+									model::KeybindAction::PushToTalk
+										| model::KeybindAction::PushToMute
+								))
+					})
+					.flat_map(|other| self.keybinds.chords(other))
+					.any(|other| {
+						other.key == chord.key
+							&& other.modifiers.count_ones() > chord.modifiers.count_ones()
+							&& crate::keybinds::down(input, other, false)
+					})
+			};
+			self.keybinds
+				.chords(action)
+				.filter(|chord| {
+					// A release within this frame makes the press fresh for priority as well.
+					let holding =
+						previous.contains(chord) && crate::keybinds::continues(input, chord);
 					(!wants_keyboard || model::keybinds::is_mouse_button(&chord.key))
-						&& crate::keybinds::down(input, chord)
+						&& !typed.contains(chord)
+						&& crate::keybinds::down(input, chord, holding)
+						&& !outranked(chord, holding)
 				})
-		})
+				.cloned()
+				.collect()
+		});
+		let down = !held.is_empty();
+		self.voice_held_chords[slot] = (frame, held);
+		self.voice_typed_chords[slot] = typed;
+		down
 	}
 
 	/// Middle-click pastes the primary selection into text fields instead of autoscrolling.
@@ -2281,6 +2370,38 @@ impl MessagingUi {
 		let lazy = list.lazy;
 		let start = list.start;
 		let guild = list.guild;
+		if guild.is_some() && thread_rows.is_none() {
+			// Server totals from figures the list already carries; omitted until known.
+			let (online, total) = profiles::member_counts(list);
+			if online.is_some() || total.is_some() {
+				let count_text = |key: &str, count: u64| {
+					crate::i18n::translate_count(
+						key,
+						usize::try_from(count.min(u64::from(u32::MAX))).unwrap_or(usize::MAX),
+						&[],
+					)
+				};
+				let text = match (online, total) {
+					(Some(online), Some(total)) => format!(
+						"{} · {}",
+						count_text("guild-tag-online", online),
+						count_text("member-total-count", total)
+					),
+					(Some(online), None) => count_text("guild-tag-online", online),
+					(None, Some(total)) => count_text("member-total-count", total),
+					(None, None) => String::new(),
+				};
+				egui::Frame::new()
+					.inner_margin(egui::Margin::same(8))
+					.show(ui, |ui| {
+						ui.add(
+							egui::Label::new(design::medium(ui, &text, 12.0).color(colors.muted))
+								.truncate(),
+						)
+						.on_hover_text(&text);
+					});
+			}
+		}
 		let voice_users = profiles::voice_users(state);
 		let guild_or_channel = guild.unwrap_or(channel);
 		let member_key = (state.generation, guild_or_channel, list.request);
@@ -2550,7 +2671,14 @@ impl MessagingUi {
 												.filter(|_| !self.cosmetics.hide_clan_tags);
 											let trailing =
 												profiles::server_tag_width(ui, server_tag)
-													+ if server_tag.is_some() { 5.0 } else { 0.0 };
+													+ if server_tag.is_some() { 5.0 } else { 0.0 }
+													+ if self.show_device_indicator {
+														profiles::platform_badges_width(
+															status, clients, 5.0,
+														)
+													} else {
+														0.0
+													};
 											crate::name_styles::in_row(
 												response.contains_pointer() || response.has_focus(),
 												|| {
@@ -2585,6 +2713,9 @@ impl MessagingUi {
 												if self.profile.guild_tag_click(&tag_resp, tag) {
 													tag_clicked = true;
 												}
+											}
+											if self.show_device_indicator {
+												profiles::platform_badges(ui, status, clients);
 											}
 										},
 									);
@@ -3770,7 +3901,10 @@ impl MessagingUi {
 				if !pending.attachments.is_empty() {
 					state.status = "Text restored; reselect the attachment before sending again";
 				}
-				state.drafts.insert(channel, pending.content);
+				// Hand back the raw draft when the payload was rewritten, so
+				// resending applies the rewrites once, not twice.
+				let restored = pending.draft_content.unwrap_or(pending.content);
+				state.drafts.insert(channel, restored);
 				self.draft_changes.push(channel);
 				// The reply goes back with its caption; a matching active reply is kept as is.
 				if state.reply.is_none() && state.selected == Some(channel) {
@@ -3806,6 +3940,52 @@ impl MessagingUi {
 			.filter(|(id, _)| *id == target)
 			.map_or_else(|| "an earlier message".to_owned(), |(_, name)| name.clone())
 	}
+	/// The device-local send-time rewrites for one outgoing text, in order: emoticons,
+	/// literal replacements (also on edits when opted in; these skip only code, so a
+	/// rule can match inside a link or mention's text), then, for new messages,
+	/// bare times (which also skip links and markup tokens) and code-block unindent.
+	/// Link cleaning, when on, runs last in [`Self::submit_composer`].
+	fn outgoing_transform(&self, text: &str, edit: bool) -> (String, bool, bool) {
+		let mut out = if self.convert_emoticons {
+			emoticons::convert(text)
+		} else {
+			text.to_owned()
+		};
+		// Second value: replacements were skipped because they would have
+		// exceeded the output budget; the pre-replacement text is kept. Third
+		// value: replacements removed all text, which the
+		// caller reports instead of sending an empty message.
+		let mut replacements_skipped = false;
+		let mut replacements_emptied = false;
+		if !self.text_replace_rules.is_empty() && (!edit || self.text_replace_on_edits) {
+			match outgoing::replace_rules(&out, &self.text_replace_rules) {
+				Some(replaced) => {
+					// Sends read `@silent` as a marker; edits send it literally.
+					replacements_emptied = if edit {
+						!out.trim().is_empty() && replaced.trim().is_empty()
+					} else {
+						!model::message_options::content(&out).0.trim().is_empty()
+							&& model::message_options::content(&replaced)
+								.0
+								.trim()
+								.is_empty()
+					};
+					out = replaced;
+				}
+				None => replacements_skipped = true,
+			}
+		}
+		if !edit {
+			if self.send_time_timestamps {
+				out = outgoing::convert_times_now(&out, crate::local_time::now());
+			}
+			if self.unindent_code_blocks {
+				out = outgoing::unindent(&out);
+			}
+		}
+		(out, replacements_skipped, replacements_emptied)
+	}
+
 	fn submit_composer(
 		&mut self,
 		state: &mut State,
@@ -3837,14 +4017,17 @@ impl MessagingUi {
 			return;
 		}
 		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
-		let original_draft = if self.convert_emoticons || clean_links {
-			let convert_emoticons = self.convert_emoticons;
+		let transformed = self.convert_emoticons
+			|| self.send_time_timestamps
+			|| self.unindent_code_blocks
+			|| !self.text_replace_rules.is_empty();
+		let mut replacements_skipped = false;
+		let mut replacements_emptied = false;
+		let original_draft = if transformed || clean_links {
 			state.drafts.get_mut(&channel).map(|draft| {
-				let mut converted = if convert_emoticons {
-					emoticons::convert(draft)
-				} else {
-					draft.clone()
-				};
+				let (mut converted, skipped, emptied) = self.outgoing_transform(draft, false);
+				replacements_skipped = skipped;
+				replacements_emptied = emptied;
 				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
 					converted = cleaned;
 				}
@@ -3853,6 +4036,45 @@ impl MessagingUi {
 		} else {
 			None
 		};
+		if replacements_skipped {
+			self.toasts.push(
+				design::Level::Warning,
+				crate::i18n::translate("composer-replacements-too-large"),
+			);
+		}
+
+		// Rewrites that empty or overflow the text are reported and keep the
+		// raw draft (attachment-only sends stay valid when text empties).
+		if let Some(original) = &original_draft {
+			let converted = state
+				.drafts
+				.get(&channel)
+				.map_or_else(String::new, String::clone);
+			let limit = state.content_limit();
+			let removed_all = replacements_emptied
+				&& model::message_options::content(&converted)
+					.0
+					.trim()
+					.is_empty()
+				&& self.selected_files().is_empty();
+			let too_long = model::message_options::valid(original, limit, true)
+				&& !model::message_options::valid(&converted, limit, true);
+			if removed_all || too_long {
+				state.drafts.insert(channel, original.clone());
+				self.toasts.push(
+					design::Level::Error,
+					if removed_all {
+						crate::i18n::translate("composer-replacements-removed-all-text")
+					} else {
+						crate::i18n::translate_args(
+							"composer-rewrite-too-long",
+							&[("limit", &limit.to_string())],
+						)
+					},
+				);
+				return;
+			}
+		}
 		if let Some(command) = state.prepare_send_with_attachments(
 			&self
 				.selected_files()
@@ -3877,6 +4099,20 @@ impl MessagingUi {
 			}
 			// Consume this selection once, before desktop dispatch.
 			self.stage_pending_upload(ctx, &command);
+			// Keep the raw draft with the row: restoring it must not run the
+			// rewrites a second time over the submitted payload.
+			if let (
+				Some(original),
+				Command::Send {
+					nonce,
+					content: submitted,
+					..
+				},
+			) = (&original_draft, &command)
+				&& original != submitted
+			{
+				state.remember_pending_draft(nonce, original.clone());
+			}
 			self.timeline.follow_latest(state);
 			self.extensions.sent(state, channel, Some(&command));
 			commands.push(command);
@@ -5194,6 +5430,8 @@ impl MessagingUi {
                             && self.slash_commands.can_submit(state, channel);
                         if (send || slash_run) && !cancel_edit {
                             if let Some((edit_channel, message, content)) = &editing {
+                                let (edited, replacements_skipped, replacements_emptied) =
+                                    self.outgoing_transform(content, true);
                                 // Like the official client, saving an emptied edit asks to delete the
                                 // message. Attachments would outlive the text, so those keep the edit.
                                 if content.trim().is_empty()
@@ -5202,9 +5440,29 @@ impl MessagingUi {
                                     })
                                 {
                                     self.deleting = Some((*edit_channel, *message));
-                                } else if state.freshness == Freshness::Fresh
+                                } else if replacements_emptied
+    && edited.trim().is_empty()
+    && state.timeline.get(*message).is_some_and(|target| {
+        target.channel == *edit_channel && target.attachments.is_empty()
+    })
+{
+    self.toasts.push(
+        design::Level::Error,
+        crate::i18n::translate("composer-replacements-removed-all-text"),
+    );
+} else if content.chars().count() <= state.content_limit()
+    && edited.chars().count() > state.content_limit()
+{
+    self.toasts.push(
+        design::Level::Error,
+        crate::i18n::translate_args(
+            "composer-rewrite-too-long",
+            &[("limit", &state.content_limit().to_string())],
+        ),
+    );
+} else if state.freshness == Freshness::Fresh
                                     && let Some(command) = state.prepare_edit(*edit_channel, *message,
-                                        if self.convert_emoticons { emoticons::convert(content) } else { content.clone() })
+                                        edited)
                                 {
                                     if let Command::Edit { content: submitted, .. } = &command {
                                         self.edit_sent = Some(SubmittedEdit {
@@ -5213,8 +5471,18 @@ impl MessagingUi {
                                             draft: content.clone(),
                                             content: submitted.clone(),
                                         });
+                                        if content.as_str() != submitted.as_str() {
+                                            state.message_actions.remember_edit_draft(
+                                                *edit_channel,
+                                                *message,
+                                                content.clone(),
+                                            );
+                                        }
                                     }
                                     commands.push(command);
+                                    if replacements_skipped {
+                                        self.toasts.push(design::Level::Warning, crate::i18n::translate("composer-replacements-too-large"));
+                                    }
                                 } else {
                                     state.status = "Edit kept. Wait for your current message and connection, and enter nonempty text.";
                                 }
@@ -6802,6 +7070,8 @@ impl MessagingUi {
 					self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
 				self.timeline.spoiler_media_style = self.spoiler_media_style;
 				self.timeline.compact_messages = self.reading_preferences.compact_messages;
+				self.timeline.username_display = self.username_display;
+				self.timeline.show_device_indicator = self.show_device_indicator;
 				self.timeline.double_click_reaction = self
 					.reading_preferences
 					.double_click_reaction_enabled
@@ -8295,6 +8565,171 @@ mod composer_tests {
 			|ui| assert!(view.push_to_talk_down(ui.ctx())),
 		)
 		.drop_without_applying_deltas();
+	}
+
+	#[test]
+	fn a_key_typed_into_a_field_needs_a_new_press_to_hold() {
+		use egui::Key::V;
+		let mut view = MessagingUi::default();
+		view.keybinds.push_to_talk = model::KeyChord::new("V", 0);
+		let ctx = egui::Context::default();
+		let mut text = String::new();
+		let mut frame =
+			|view: &mut MessagingUi, typing: bool, modifiers, keys: &[(egui::Key, bool)]| {
+				let mut events = vec![egui::Event::ModifiersChanged(modifiers)];
+				events.extend(keys.iter().map(|&(key, pressed)| egui::Event::Key {
+					key,
+					physical_key: None,
+					pressed,
+					repeat: false,
+					modifiers,
+				}));
+				let mut down = false;
+				ctx.run_ui(
+					egui::RawInput {
+						focused: true,
+						events,
+						..Default::default()
+					},
+					|ui| {
+						let field = ui.text_edit_singleline(&mut text);
+						if typing {
+							field.request_focus();
+						} else {
+							field.surrender_focus();
+						}
+						down = view.push_to_talk_down(ui.ctx());
+					},
+				)
+				.drop_without_applying_deltas();
+				down
+			};
+		let (none, alt) = (egui::Modifiers::NONE, egui::Modifiers::ALT);
+		// V held in a text field, then the field loses focus with V still down: still typing.
+		assert!(!frame(&mut view, true, none, &[(V, true)]));
+		assert!(!frame(&mut view, false, none, &[]));
+		// Alt pressed and released over it changes nothing.
+		assert!(!frame(&mut view, false, alt, &[]));
+		assert!(!frame(&mut view, false, none, &[]));
+		// A release and a new press, even within one frame, holds.
+		assert!(frame(&mut view, false, none, &[(V, false), (V, true)]));
+		assert!(frame(&mut view, false, none, &[]));
+		assert!(!frame(&mut view, false, none, &[(V, false)]));
+		assert!(frame(&mut view, false, none, &[(V, true)]));
+		assert!(!frame(&mut view, false, none, &[(V, false)]));
+	}
+
+	#[test]
+	fn only_a_chord_already_held_survives_extra_modifiers() {
+		use egui::Key::{B, C, V};
+		let mut view = MessagingUi::default();
+		view.keybinds.push_to_talk = model::KeyChord::new("V", 0);
+		view.keybinds.custom = [B, C]
+			.map(|key| model::CustomBinding {
+				action: model::KeybindAction::PushToTalk,
+				chord: model::KeyChord::new(key.name(), 0),
+			})
+			.into();
+		let ctx = egui::Context::default();
+		let mute = std::cell::Cell::new(false);
+		let frame = |view: &mut MessagingUi, modifiers, keys: &[(egui::Key, bool)]| {
+			let mut events = vec![egui::Event::ModifiersChanged(modifiers)];
+			events.extend(keys.iter().map(|&(key, pressed)| egui::Event::Key {
+				key,
+				physical_key: None,
+				pressed,
+				repeat: false,
+				modifiers,
+			}));
+			let mut down = false;
+			ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					events,
+					..Default::default()
+				},
+				|ui| {
+					down = view.push_to_talk_down(ui.ctx());
+					mute.set(view.push_to_mute_down(ui.ctx()));
+				},
+			)
+			.drop_without_applying_deltas();
+			down
+		};
+		let (none, alt) = (egui::Modifiers::NONE, egui::Modifiers::ALT);
+		assert!(frame(&mut view, none, &[(V, true)]));
+		// Alt+Tab over the running V hold keeps it.
+		assert!(frame(&mut view, alt, &[]));
+		// B pressed under Alt never matched its own chord, so releasing V ends push-to-talk.
+		assert!(frame(&mut view, alt, &[(B, true)]));
+		assert!(!frame(&mut view, alt, &[(V, false)]));
+		assert!(!frame(&mut view, none, &[(B, false)]));
+		// A fresh Alt+V right after a release, inside the release delay, is not a hold either,
+		// nor is a release and an Alt+V press within one frame.
+		assert!(!frame(&mut view, alt, &[(V, true)]));
+		assert!(frame(&mut view, none, &[(V, false), (V, true)]));
+		assert!(!frame(&mut view, alt, &[(V, false), (V, true)]));
+		assert!(!frame(&mut view, none, &[(V, false)]));
+		// Removing the held B binding does not pass its hold to C, which moves into its place.
+		assert!(frame(&mut view, none, &[(B, true)]));
+		assert!(frame(&mut view, alt, &[(C, true)]));
+		view.keybinds.custom.remove(0);
+		assert!(!frame(&mut view, alt, &[]));
+		// A frame without the check, as outside a call, can hide V's release: Alt+V after it
+		// is a fresh press, not a continuing hold.
+		assert!(!frame(&mut view, none, &[(B, false), (C, false)]));
+		assert!(frame(&mut view, none, &[(V, true)]));
+		ctx.run_ui(
+			egui::RawInput {
+				focused: true,
+				events: vec![egui::Event::Key {
+					key: V,
+					physical_key: None,
+					pressed: false,
+					repeat: false,
+					modifiers: none,
+				}],
+				..Default::default()
+			},
+			|_| {},
+		)
+		.drop_without_applying_deltas();
+		assert!(!frame(&mut view, alt, &[(V, true)]));
+		// Ctrl over a held push-to-mute V hands over to Ctrl+V push-to-talk, as the poller does,
+		// and back once Ctrl is released.
+		view.keybinds.custom.clear();
+		view.keybinds.push_to_mute = model::KeyChord::new("V", 0);
+		view.keybinds.push_to_talk = model::KeyChord::new("V", model::keybinds::CTRL);
+		let ctrl = egui::Modifiers::CTRL;
+		assert!(!frame(&mut view, none, &[(V, false)]));
+		// With push-to-talk mode off nothing checks Ctrl+V, so push-to-mute must not yield.
+		view.voice_push_to_talk = false;
+		assert!(!frame(&mut view, none, &[(V, true)]) && mute.get());
+		frame(&mut view, ctrl, &[]);
+		assert!(mute.get());
+		view.voice_push_to_talk = true;
+		assert!(frame(&mut view, ctrl, &[]) && !mute.get());
+		assert!(!frame(&mut view, none, &[]) && mute.get());
+		// Toggle Mute on Ctrl+V fires only on its own press, so it never ends that hold.
+		view.keybinds.push_to_talk = model::KeyChord::new("", 0);
+		view.keybinds.toggle_mute = model::KeyChord::new("V", model::keybinds::CTRL);
+		frame(&mut view, ctrl, &[]);
+		assert!(mute.get());
+		// A fresh Shift+V bound to Toggle Mute is that toggle, not push-to-talk on V with an
+		// extra Shift.
+		view.keybinds.push_to_mute = model::KeyChord::new("", 0);
+		view.keybinds.push_to_talk = model::KeyChord::new("V", 0);
+		view.keybinds.toggle_mute = model::KeyChord::new("V", model::keybinds::SHIFT);
+		assert!(!frame(&mut view, none, &[(V, false)]));
+		assert!(!frame(&mut view, egui::Modifiers::SHIFT, &[(V, true)]));
+		// So is one that replaces a running V hold within a frame: the release ended that hold.
+		assert!(!frame(&mut view, none, &[(V, false)]));
+		assert!(frame(&mut view, none, &[(V, true)]));
+		assert!(!frame(
+			&mut view,
+			egui::Modifiers::SHIFT,
+			&[(V, false), (V, true)]
+		));
 	}
 
 	#[test]
@@ -12513,6 +12948,21 @@ mod composer_tests {
 	}
 
 	#[test]
+	fn edit_replacements_keep_silent_literal() {
+		let view = MessagingUi {
+			text_replace_on_edits: true,
+			text_replace_rules: vec![model::TextReplaceRule::new("cat".into(), "@silent".into())],
+			..Default::default()
+		};
+		let (edited, _, emptied) = view.outgoing_transform("cat", true);
+		assert_eq!(edited, "@silent");
+		assert!(!emptied, "an edit to the literal text @silent is not empty");
+		let (sent, _, sent_emptied) = view.outgoing_transform("cat", false);
+		assert_eq!(sent, "@silent");
+		assert!(sent_emptied, "a send of only the @silent marker is empty");
+	}
+
+	#[test]
 	fn pending_preview_waits_for_confirmation_and_restore_preserves_new_drafts() {
 		let ctx = egui::Context::default();
 		let mut state = test_support::demo_state();
@@ -12546,8 +12996,17 @@ mod composer_tests {
 		assert_eq!(state.drafts[&channel], "New draft");
 		assert!(state.pending.iter().any(|p| p.nonce == nonce));
 		state.drafts.remove(&channel);
+		state
+			.pending
+			.iter_mut()
+			.find(|pending| pending.nonce == nonce)
+			.unwrap()
+			.draft_content = Some("raw caption".into());
 		view.restore_pending(&mut state, channel, &nonce);
-		assert!(state.drafts[&channel].contains("sending it now"));
+		assert_eq!(
+			state.drafts[&channel], "raw caption",
+			"restore hands back the raw draft, not the rewritten payload"
+		);
 		assert!(!state.pending.iter().any(|p| p.nonce == nonce));
 		ctx.run_ui(Default::default(), |ui| {
 			view.show(ui, &mut state);
