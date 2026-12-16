@@ -39,6 +39,8 @@ pub struct ScreenUi {
 	pub refresh_requested: bool,
 	pub request: Option<Request>,
 	pub busy: bool,
+	/// The previous capture worker is still retiring; a new share must wait for it.
+	pub restarting: bool,
 	/// Capture has produced a frame for this device's live share.
 	pub sharing: bool,
 	/// Kept apart from the dialog so later picker changes do not relabel a running share.
@@ -72,6 +74,7 @@ impl Default for ScreenUi {
 			refresh_requested: false,
 			request: None,
 			busy: false,
+			restarting: false,
 			sharing: false,
 			started: None,
 			status: Cow::Borrowed(""),
@@ -138,6 +141,9 @@ impl ScreenUi {
 		};
 		if self.busy {
 			self.request = Some(Request::Stop);
+			return;
+		}
+		if self.restarting {
 			return;
 		}
 		self.context = Some((state.generation, call.channel, call.request));
@@ -289,6 +295,7 @@ impl ScreenUi {
 				let allowed = !state.demo
 					&& self.supported
 					&& !self.busy
+					&& !self.restarting
 					&& self.settings().is_some()
 					&& state.voice.active.as_ref().is_some_and(|call| {
 						matches!(call.phase, Phase::Connected | Phase::Waiting)
@@ -892,6 +899,20 @@ mod tests {
 		}
 		.fitted_to(3440, 1440);
 		assert_eq!(fitted.bit_rate(), 9_000_000);
+	}
+
+	#[test]
+	fn retiring_share_blocks_new_picker_until_cleanup_finishes() {
+		let state = test_support::voice_demo_state();
+		let mut picker = ScreenUi {
+			restarting: true,
+			..Default::default()
+		};
+		picker.launch(&state);
+		assert!(!picker.open && picker.context.is_none() && picker.request.is_none());
+		picker.restarting = false;
+		picker.launch(&state);
+		assert!(picker.open && picker.context.is_some());
 	}
 
 	#[test]
