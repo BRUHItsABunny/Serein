@@ -5531,7 +5531,7 @@ impl MessagingUi {
 						&*self.screen.status
 					})
 			} else if self.screen.restarting {
-				"Previous screen share is still closing."
+				"screen-show-previous-screen-share-is-still-closing"
 			} else {
 				"Screen sharing requires a connected call and video permission on a supported desktop."
 			},
@@ -6158,7 +6158,7 @@ impl MessagingUi {
 								"Share a screen or window"
 							}
 						} else if self.screen.restarting {
-							"Previous screen share is still closing."
+							"screen-show-previous-screen-share-is-still-closing"
 						} else {
 							"Screen sharing requires a connected call and video permission on a supported desktop."
 						},
