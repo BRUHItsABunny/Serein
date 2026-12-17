@@ -2005,6 +2005,8 @@ impl Desktop {
 			// Synthetic role metadata exercises the same bounded permission mirror as live events.
 			let gradient_roles = std::env::args().any(|arg| arg == "--demo-role-gradients");
 			for guild in state.permissions.guilds.values_mut() {
+				// A visible synthetic member owns the fixture server so the crown is exercised.
+				guild.owner = Some(model::Id(2));
 				if let Some(roles) = &mut guild.roles {
 					if gradient_roles {
 						for role in roles.iter_mut().filter(|role| role.id == model::Id(101)) {
@@ -4502,6 +4504,7 @@ impl Desktop {
 							kind: Patch::Absent,
 							message_count: Patch::Absent,
 							tags: Patch::Absent,
+							owner: Patch::Absent,
 						}),
 					};
 					Event::GroupAction(GroupEvent::Written {
@@ -4872,6 +4875,7 @@ impl Desktop {
 								})
 							}),
 							message_count: Some(0),
+							owner: None,
 						}),
 					}
 				}
@@ -4926,6 +4930,7 @@ impl Desktop {
 							member_list_id: None,
 							tags: None,
 							message_count: None,
+							owner: None,
 						})
 						.collect();
 					Event::Archives {

@@ -762,6 +762,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: Some(3),
+			owner: None,
 		}
 	}
 	fn state() -> State {

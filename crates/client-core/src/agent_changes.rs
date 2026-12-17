@@ -1450,6 +1450,7 @@ mod tests {
 			channels: vec![model::Channel {
 				icon: None,
 				last_message: None,
+				owner: None,
 				id: CHANNEL,
 				guild: Some(GUILD),
 				parent_id: None,
