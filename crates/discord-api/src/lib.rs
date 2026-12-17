@@ -309,6 +309,8 @@ struct Extras<'a> {
 	prepare: Option<&'a mut (dyn FnMut() -> Result<serde_json::Value, Failure> + Send)>,
 	/// A rejected token returns `Expired` without ending the session; the Gateway decides.
 	advisory: bool,
+	/// Records the final HTTP status of a successful response.
+	status_slot: Option<&'a mut Option<StatusCode>>,
 }
 
 enum RequestContent {
@@ -682,6 +684,29 @@ impl DiscordApi {
 		)
 		.await
 	}
+	/// Like [`Self::request_limited`], also reporting the successful HTTP status.
+	async fn request_limited_status(
+		&self,
+		method: Method,
+		path: &str,
+		body: Option<serde_json::Value>,
+		max_bytes: usize,
+	) -> Result<(StatusCode, Vec<u8>), Failure> {
+		let mut status = None;
+		let bytes = self
+			.request_with_content(
+				method,
+				path,
+				body.map(RequestContent::Json),
+				max_bytes,
+				Extras {
+					status_slot: Some(&mut status),
+					..Extras::default()
+				},
+			)
+			.await?;
+		Ok((status.unwrap_or(StatusCode::OK), bytes))
+	}
 	async fn request_multipart_limited(
 		&self,
 		path: &str,
@@ -764,6 +789,7 @@ impl DiscordApi {
 			context,
 			mut prepare,
 			advisory,
+			mut status_slot,
 		} = extras;
 		// Only typed adapter methods construct paths. Never accept a URL or route from UI/content.
 		if !path.starts_with('/')
@@ -1114,6 +1140,9 @@ impl DiscordApi {
 				} else {
 					Failure::Protocol
 				});
+			}
+			if let Some(slot) = status_slot.as_deref_mut() {
+				*slot = Some(status);
 			}
 			return Ok(std::mem::take(&mut *bytes));
 		}
