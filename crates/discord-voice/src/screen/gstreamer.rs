@@ -818,6 +818,7 @@ mod tests {
 			fps: 30,
 			cursor: false,
 			audio: false,
+			max_bit_rate: None,
 		};
 		let deadline = Instant::now() + Duration::from_secs(10);
 		let mut preview = None;
@@ -1010,6 +1011,7 @@ mod tests {
 			fps: selected,
 			cursor: false,
 			audio: false,
+			max_bit_rate: None,
 		};
 		let (scale, _) = scale(Mode::Nvidia, &settings);
 		let description = format!(
