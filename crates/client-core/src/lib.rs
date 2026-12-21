@@ -1399,6 +1399,24 @@ impl State {
 			_ => 20 * MIB,
 		}
 	}
+	/// Effective limit in `channel`: the higher of the account band and the server's
+	/// Boost-level band (documented: tier 2 = 50 MB, tier 3 = 100 MB for all members).
+	/// Trusts the sent `premium_tier`; never recomputed from the boost count, which
+	/// includes boosts allocated to additional perks.
+	pub fn upload_limit_in(&self, channel: Id) -> u64 {
+		const MIB: u64 = 1024 * 1024;
+		let server = self
+			.channel(channel)
+			.and_then(|c| c.guild)
+			.and_then(|guild| self.guild(guild))
+			.and_then(|g| g.premium_tier)
+			.map_or(0, |tier| match tier {
+				3 => 100 * MIB,
+				2 => 50 * MIB,
+				_ => 0,
+			});
+		self.upload_limit().max(server)
+	}
 	pub fn draft_bytes(&self) -> usize {
 		self.drafts.values().map(String::capacity).sum::<usize>()
 			+ self
@@ -3643,6 +3661,23 @@ impl State {
 						Patch::Null => guild.banner = None,
 						Patch::Absent => {}
 					}
+					match patch.premium_tier {
+						Patch::Value(tier) if tier <= 3 => guild.premium_tier = Some(tier),
+						Patch::Value(_) | Patch::Null => guild.premium_tier = None,
+						Patch::Absent => {}
+					}
+					match patch.premium_subscription_count {
+						Patch::Value(count) if count <= 1_000_000 => {
+							guild.premium_subscription_count = Some(count)
+						}
+						Patch::Value(_) | Patch::Null => guild.premium_subscription_count = None,
+						Patch::Absent => {}
+					}
+					match patch.premium_progress_bar_enabled {
+						Patch::Value(enabled) => guild.premium_progress_bar_enabled = Some(enabled),
+						Patch::Null => guild.premium_progress_bar_enabled = None,
+						Patch::Absent => {}
+					}
 					if self.navigation_bytes() + self.permissions.bytes()
 						> model::account::MAX_BYTES
 					{
@@ -5327,6 +5362,141 @@ mod tests {
 			.unwrap();
 	}
 	#[test]
+	fn boost_tier_raises_the_upload_limit_in_its_guild_only() {
+		const MIB: u64 = 1024 * 1024;
+		let mut state = State {
+			guilds: vec![
+				Guild {
+					premium_tier: Some(2),
+					premium_subscription_count: Some(7),
+					premium_progress_bar_enabled: Some(true),
+					default_message_notifications: None,
+					stickers: None,
+					emojis: None,
+					id: Id(10),
+					name: "Level two".into(),
+					icon: None,
+					banner: None,
+				},
+				Guild {
+					premium_tier: Some(3),
+					premium_subscription_count: Some(500),
+					premium_progress_bar_enabled: Some(false),
+					default_message_notifications: None,
+					stickers: None,
+					emojis: None,
+					id: Id(11),
+					name: "Level three".into(),
+					icon: None,
+					banner: None,
+				},
+			],
+			channels: vec![
+				Channel {
+					id: Id(20),
+					guild: Some(Id(10)),
+					parent_id: None,
+					kind: 0,
+					position: 0,
+					name: "synthetic".into(),
+					recipients: vec![],
+					last_message: None,
+					icon: None,
+					member_list_id: None,
+					message_count: None,
+					user_limit: None,
+					bitrate: None,
+					slowmode: 0,
+					tags: None,
+					owner: None,
+				},
+				Channel {
+					id: Id(21),
+					guild: Some(Id(11)),
+					parent_id: None,
+					kind: 0,
+					position: 0,
+					name: "synthetic".into(),
+					recipients: vec![],
+					last_message: None,
+					icon: None,
+					member_list_id: None,
+					message_count: None,
+					user_limit: None,
+					bitrate: None,
+					slowmode: 0,
+					tags: None,
+					owner: None,
+				},
+				Channel {
+					id: Id(22),
+					guild: None,
+					parent_id: None,
+					kind: 1,
+					position: 0,
+					name: "Synthetic DM".into(),
+					recipients: vec![],
+					last_message: None,
+					icon: None,
+					member_list_id: None,
+					message_count: None,
+					user_limit: None,
+					bitrate: None,
+					slowmode: 0,
+					tags: None,
+					owner: None,
+				},
+			],
+			..State::default()
+		};
+		// Free account: server band lifts the cap in guild channels, DM stays at 20 MiB.
+		assert_eq!(state.upload_limit_in(Id(20)), 50 * MIB);
+		assert_eq!(state.upload_limit_in(Id(21)), 100 * MIB);
+		assert_eq!(state.upload_limit_in(Id(22)), 20 * MIB);
+		// Full Nitro: account band (1 GiB) is never lowered by a server tier.
+		state.premium_type = 2;
+		assert_eq!(state.upload_limit_in(Id(20)), 1024 * MIB);
+		// A GuildChanged patch updates tier/count/bar and validates them.
+		apply(
+			&mut state,
+			Event::GuildChanged(GuildPatch {
+				banner: Patch::Absent,
+				default_message_notifications: Patch::Absent,
+				id: Id(10),
+				name: Patch::Absent,
+				icon: Patch::Absent,
+				premium_tier: Patch::Value(9),
+				premium_subscription_count: Patch::Value(2_000_000),
+				premium_progress_bar_enabled: Patch::Null,
+			}),
+		);
+		// Out-of-range *values* reaching client-core still clear (protocol maps
+		// flat out-of-range to Absent before this point; nested clears as Null).
+		let guild = state.guild(Id(10)).unwrap();
+		assert_eq!(guild.premium_tier, None);
+		assert_eq!(guild.premium_subscription_count, None);
+		assert_eq!(guild.premium_progress_bar_enabled, None);
+		// Absent patches (the flat-invalid protocol mapping) keep stored values.
+		apply(
+			&mut state,
+			Event::GuildChanged(GuildPatch {
+				banner: Patch::Absent,
+				default_message_notifications: Patch::Absent,
+				id: Id(11),
+				name: Patch::Absent,
+				icon: Patch::Absent,
+				premium_tier: Patch::Absent,
+				premium_subscription_count: Patch::Absent,
+				premium_progress_bar_enabled: Patch::Absent,
+			}),
+		);
+		let guild = state.guild(Id(11)).unwrap();
+		assert_eq!(guild.premium_tier, Some(3));
+		assert_eq!(guild.premium_subscription_count, Some(500));
+		assert_eq!(guild.premium_progress_bar_enabled, Some(false));
+	}
+
+	#[test]
 	fn rate_limited_sends_stay_pending_and_raise_the_slow_down_notice() {
 		let mut state = State {
 			channels: vec![Channel {
@@ -5773,6 +5943,9 @@ mod tests {
 						name: "Synthetic".into(),
 						icon: None,
 						emojis: None,
+						premium_tier: None,
+						premium_subscription_count: None,
+						premium_progress_bar_enabled: None,
 					})
 					.collect(),
 				channels: [(10, 1, 0), (11, 1, 0), (12, 1, 2), (20, 2, 0), (30, 0, 1)]
@@ -5968,6 +6141,9 @@ mod tests {
 				name: "Synthetic".into(),
 				icon: None,
 				emojis: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			};
 			let mut state = State {
 				guilds: vec![guild(1)],
@@ -6025,6 +6201,9 @@ mod tests {
 					name: "Synthetic".into(),
 					icon: None,
 					emojis: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				}],
 				selected: Some(Id(1)),
 				auth: auth::AuthState::Authenticated,
@@ -6430,6 +6609,9 @@ mod tests {
 					name: "Synthetic".into(),
 					icon: None,
 					emojis: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				}],
 				..State::default()
 			};
@@ -6500,6 +6682,9 @@ mod tests {
 					name: "Synthetic".into(),
 					icon: None,
 					emojis: Some(vec![emoji.clone()]),
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				})
 				.collect();
 			for guild in &mut guilds {
@@ -6546,6 +6731,9 @@ mod tests {
 				id: Id(2),
 				name: "Synthetic server".into(),
 				icon: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			}],
 			..State::default()
 		};
@@ -6554,6 +6742,9 @@ mod tests {
 			&mut state,
 			Event::GuildChanged(GuildPatch {
 				banner: model::Patch::Absent,
+				premium_tier: model::Patch::Absent,
+				premium_subscription_count: model::Patch::Absent,
+				premium_progress_bar_enabled: model::Patch::Absent,
 				default_message_notifications: model::Patch::Absent,
 				id: Id(2),
 				name: Patch::Value("Renamed".into()),
@@ -6566,6 +6757,9 @@ mod tests {
 			&mut state,
 			Event::GuildChanged(GuildPatch {
 				banner: model::Patch::Absent,
+				premium_tier: model::Patch::Absent,
+				premium_subscription_count: model::Patch::Absent,
+				premium_progress_bar_enabled: model::Patch::Absent,
 				default_message_notifications: model::Patch::Absent,
 				id: Id(2),
 				name: Patch::Absent,
@@ -6578,6 +6772,9 @@ mod tests {
 			&mut state,
 			Event::GuildChanged(GuildPatch {
 				banner: model::Patch::Absent,
+				premium_tier: model::Patch::Absent,
+				premium_subscription_count: model::Patch::Absent,
+				premium_progress_bar_enabled: model::Patch::Absent,
 				default_message_notifications: model::Patch::Absent,
 				id: Id(2),
 				name: Patch::Absent,
@@ -6589,6 +6786,9 @@ mod tests {
 			&mut state,
 			Event::GuildChanged(GuildPatch {
 				banner: model::Patch::Absent,
+				premium_tier: model::Patch::Absent,
+				premium_subscription_count: model::Patch::Absent,
+				premium_progress_bar_enabled: model::Patch::Absent,
 				default_message_notifications: model::Patch::Absent,
 				id: Id(2),
 				name: Patch::Value("x".repeat(1024)),
@@ -6601,6 +6801,9 @@ mod tests {
 			&mut state,
 			Event::GuildChanged(GuildPatch {
 				banner: model::Patch::Absent,
+				premium_tier: model::Patch::Absent,
+				premium_subscription_count: model::Patch::Absent,
+				premium_progress_bar_enabled: model::Patch::Absent,
 				default_message_notifications: model::Patch::Absent,
 				id: Id(3),
 				name: Patch::Value("Unknown".into()),
@@ -6612,6 +6815,9 @@ mod tests {
 			generation: state.generation + 1,
 			event: Event::GuildChanged(GuildPatch {
 				banner: model::Patch::Absent,
+				premium_tier: model::Patch::Absent,
+				premium_subscription_count: model::Patch::Absent,
+				premium_progress_bar_enabled: model::Patch::Absent,
 				default_message_notifications: model::Patch::Absent,
 				id: Id(2),
 				name: Patch::Value("Late event".into()),
@@ -6634,6 +6840,9 @@ mod tests {
 					name: "Synthetic".into(),
 					icon: None,
 					emojis: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				}],
 				..State::default()
 			};
@@ -7105,6 +7314,9 @@ mod tests {
 			name: "Synthetic".into(),
 			icon: None,
 			emojis: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		};
 		let user = message(1).author;
 		let mut state = State {

@@ -245,6 +245,9 @@ fn voice_roster_snapshot_carries_names_flags_and_speaking() {
 			name: format!("Synthetic {guild}"),
 			icon: None,
 			emojis: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		for index in 0..if guild == 202 { 110 } else { 40 } {
 			let mut value = template.clone();
