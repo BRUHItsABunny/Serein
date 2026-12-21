@@ -3618,8 +3618,24 @@ impl TimelineView {
 					} else if emoji {
 						crate::attachments::EMOJI_DISPLAY_EDGE
 					} else {
-						crate::embeds::estimated_height(&m.embeds, sticker.as_ref().map(|s| s.id))
-							+ crate::invites::estimated_height(m)
+						let alternative = self
+							.alternatives
+							.get(&m.id)
+							.is_some_and(|view| !row.deleted && view.show && view.matches(m));
+						let original = !m.embeds.is_empty()
+							&& !alternative
+							&& sticker.is_none()
+							&& !m
+								.system_message()
+								.is_some_and(|system| system.content_shown)
+							&& !(self.hide_media_links && crate::embeds::standalone_media_links(m));
+						crate::embeds::estimated_height(
+							m,
+							sticker.as_ref().map(|s| s.id),
+							&mut self.formatted,
+							original
+								.then(|| self.revealed.get(&m.id).map_or(0, |reveal| reveal.text)),
+						) + crate::invites::estimated_height(m)
 					}) + crate::attachments::estimated_height(
 						&m.attachments,
 						// Compact media starts under the time column, not an avatar gutter.
@@ -5139,6 +5155,7 @@ impl TimelineView {
 												crate::embeds::message_sticker(message);
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
+											let mut body_revealed = None;
 											let mut edit_marker = message.edited.then_some(
 												crate::markdown::EditMarker(message.edited_at),
 											);
@@ -5156,6 +5173,7 @@ impl TimelineView {
 													&& crate::embeds::standalone_media_links(
 														message,
 													)) {
+												body_revealed = Some(text);
 												let jumbo = formatted.jumbo();
 												text_line = ui
 													.scope(|ui| {
@@ -5401,7 +5419,7 @@ impl TimelineView {
 													profile,
 													state,
 													crate::design::MessageCardSurface::Conversation,
-													self.hide_media_links,
+													body_revealed,
 													linked_sticker.as_ref().map(|s| s.id),
 												);
 												if let Some(gif) = gif {
@@ -5424,8 +5442,7 @@ impl TimelineView {
 														message.id,
 													)
 													&& !message.embeds.is_empty()
-													&& (linked_sticker.is_none()
-														|| first_card_rect.is_some())
+													&& ui.cursor().top() > embed_top
 													&& !message.embeds_suppressed
 												{
 													let block = egui::Rect::from_min_max(
@@ -13606,7 +13623,7 @@ mod tests {
 						..Default::default()
 					},
 					crate::design::MessageCardSurface::Conversation,
-					false,
+					Some(0),
 					None,
 				);
 				assert!(
