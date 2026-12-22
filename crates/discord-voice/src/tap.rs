@@ -17,6 +17,10 @@ pub const MAX_PACKETS: usize = 4096;
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Samples per second of converted audio.
 pub const AUDIO_RATE: u32 = 16_000;
+/// Users waiting for a keyframe request; more than the cameras decoded at once.
+const MAX_KEYFRAME_USERS: usize = 64;
+/// Streams converted at once. A larger call reuses the decoder unused the longest.
+const MAX_DECODERS: usize = 128;
 
 /// Which of a participant's streams a packet belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -163,7 +167,7 @@ pub fn request_keyframe(source: Source, user: u64) {
 	};
 	if let Ok(mut users) = list.lock()
 		&& !users.contains(&user)
-		&& users.len() < crate::crypto::MAX_PARTICIPANTS
+		&& users.len() < MAX_KEYFRAME_USERS
 	{
 		users.push(user);
 	}
@@ -179,7 +183,8 @@ pub(crate) fn keyframe_requests(source: Source) -> &'static Lost {
 /// Decodes tapped Opus into 16 kHz mono 16-bit samples, one decoder per stream.
 #[derive(Default)]
 pub struct AudioConverter {
-	decoders: HashMap<(Source, u64), Decoder>,
+	/// Each stream's decoder and when it last converted a packet.
+	decoders: HashMap<(Source, u64), (Decoder, Instant)>,
 }
 
 impl AudioConverter {
@@ -190,13 +195,20 @@ impl AudioConverter {
 		}
 		let key = (packet.source, packet.user);
 		if !self.decoders.contains_key(&key) {
-			if self.decoders.len() >= crate::crypto::MAX_PARTICIPANTS * 2 {
-				return None;
+			let decoder = Decoder::new(AUDIO_RATE, Channels::Mono).ok()?;
+			if self.decoders.len() >= MAX_DECODERS
+				&& let Some(oldest) = self
+					.decoders
+					.iter()
+					.min_by_key(|(_, (_, used))| *used)
+					.map(|(key, _)| *key)
+			{
+				self.decoders.remove(&oldest);
 			}
-			self.decoders
-				.insert(key, Decoder::new(AUDIO_RATE, Channels::Mono).ok()?);
+			self.decoders.insert(key, (decoder, packet.received));
 		}
-		let decoder = self.decoders.get_mut(&key)?;
+		let (decoder, used) = self.decoders.get_mut(&key)?;
+		*used = packet.received;
 		// 120 ms, the longest Opus packet.
 		let mut pcm = vec![0_i16; AUDIO_RATE as usize * 120 / 1000];
 		let samples = decoder.decode(&packet.data, &mut pcm, false).ok()?;
@@ -255,7 +267,14 @@ mod tests {
 		let mut converter = AudioConverter::default();
 		let mut voice = packet(1, 0);
 		voice.data = opus;
-		assert_eq!(converter.convert(&voice).map(|pcm| pcm.len()), Some(320));
+		// A crowd is heard past the decoder budget: the stream unused the longest gives way.
+		for user in 1..=MAX_DECODERS as u64 + 1 {
+			voice.user = user;
+			voice.received += std::time::Duration::from_millis(1);
+			assert_eq!(converter.convert(&voice).map(|pcm| pcm.len()), Some(320));
+		}
+		assert_eq!(converter.decoders.len(), MAX_DECODERS);
+		assert!(!converter.decoders.contains_key(&(Source::Voice, 1)));
 		voice.source = Source::Camera;
 		assert!(converter.convert(&voice).is_none());
 	}

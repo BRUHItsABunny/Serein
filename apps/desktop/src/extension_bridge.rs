@@ -2481,10 +2481,15 @@ impl Bridge {
 					})
 				}))
 				.collect();
-			items.truncate(extensions::media::MAX_MEDIA_ITEMS);
 			if !items.is_empty() {
-				session.worker.push(items, Vec::new());
 				session.participants.clone_from(&present);
+			}
+			// A large call takes several batches, so nobody's arrival is left out.
+			while !items.is_empty() {
+				let rest = items.split_off(items.len().min(extensions::media::MAX_MEDIA_ITEMS));
+				session
+					.worker
+					.push(std::mem::replace(&mut items, rest), Vec::new());
 			}
 			while let Some(event) = session.worker.try_event() {
 				match event {
