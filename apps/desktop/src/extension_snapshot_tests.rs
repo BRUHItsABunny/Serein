@@ -877,6 +877,8 @@ fn extension_channel_metadata_exposes_only_loaded_topics_and_scoped_parents() {
 				nsfw: false,
 				overwrites: vec![],
 				forum: None,
+				voice: None,
+				hide_after: 0,
 			})),
 		}),
 	});

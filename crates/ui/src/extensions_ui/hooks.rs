@@ -552,7 +552,8 @@ impl ExtensionUi {
 		if senders.is_empty() && annotators.is_empty() {
 			return;
 		}
-		ui.separator();
+		crate::menu::separator(ui);
+		crate::menu::flush(ui);
 		ui.label(
 			egui::RichText::new(crate::i18n::translate("extensions-ui-hook-menu-heading"))
 				.small()
