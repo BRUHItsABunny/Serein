@@ -3633,7 +3633,7 @@ impl Desktop {
 			tray.set_menu(&menu, translate);
 		}
 		if self.tray_window.hidden && !self.background_available() {
-			self.tray_window.show(ctx);
+			self.tray_window.restore(ctx);
 		}
 		self.messaging.tray_status = self
 			.tray_error
@@ -7235,7 +7235,7 @@ impl eframe::App for Desktop {
 					} else {
 						"Tray unavailable. The window will stay visible."
 					});
-					self.tray_window.show(ctx);
+					self.tray_window.restore(ctx);
 				}
 			}
 		}
