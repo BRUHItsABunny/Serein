@@ -3875,6 +3875,11 @@ impl State {
 						Patch::Null => channel.bitrate = None,
 						Patch::Absent => {}
 					}
+					match patch.topic {
+						Patch::Value(topic) => channel.topic = Some(topic),
+						Patch::Null => channel.topic = None,
+						Patch::Absent => {}
+					}
 					if let Patch::Value(seconds) = patch.slowmode {
 						channel.slowmode = seconds;
 					}
@@ -5448,6 +5453,7 @@ mod tests {
 					message_count: None,
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					tags: None,
 					owner: None,
@@ -5466,6 +5472,7 @@ mod tests {
 					message_count: None,
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					tags: None,
 					owner: None,
@@ -5484,6 +5491,7 @@ mod tests {
 					message_count: None,
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					tags: None,
 					owner: None,
@@ -5544,6 +5552,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5631,6 +5640,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5701,6 +5711,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5852,6 +5863,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5995,6 +6007,7 @@ mod tests {
 					.map(|(id, guild, kind)| Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: Id(id),
 						guild: (guild != 0).then_some(Id(guild)),
@@ -6217,6 +6230,7 @@ mod tests {
 			let channel = Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: Some(Id(10)),
@@ -6274,6 +6288,7 @@ mod tests {
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
+					topic: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					id: Id(1),
@@ -6299,6 +6314,7 @@ mod tests {
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
+					topic: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					id: Id(1),
@@ -6409,6 +6425,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,
@@ -6891,6 +6908,7 @@ mod tests {
 			let channel = Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(2),
@@ -6914,6 +6932,7 @@ mod tests {
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
+					topic: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					last_message: model::Patch::Absent,
@@ -6938,6 +6957,7 @@ mod tests {
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
+					topic: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					last_message: model::Patch::Absent,
@@ -6962,6 +6982,7 @@ mod tests {
 					Event::ChannelCreated(Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						last_message: None,
 						id: Id(id as u64),
@@ -6991,6 +7012,7 @@ mod tests {
 				channels: vec![Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(1),
 					guild: None,
@@ -7188,6 +7210,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -7333,6 +7356,7 @@ mod tests {
 		let channel = Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(1),
 			guild: Some(Id(10)),
@@ -7436,6 +7460,7 @@ mod tests {
 			let channel = |kind| Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -7598,6 +7623,7 @@ mod tests {
 					channels: vec![Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						last_message: None,
 						id: Id(1),

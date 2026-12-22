@@ -1135,6 +1135,7 @@ mod tests {
 			})),
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(4),
 			guild: Some(Id(2)),

@@ -1465,6 +1465,7 @@ mod tests {
 				message_count: None,
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				tags: None,
 			}],

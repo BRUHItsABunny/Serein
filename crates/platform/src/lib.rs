@@ -19,6 +19,7 @@ pub mod plugin_secrets;
 pub mod pointer;
 pub mod processes;
 pub mod proxy_credentials;
+pub mod reduced_motion;
 pub mod save;
 pub mod session;
 pub mod single_instance;

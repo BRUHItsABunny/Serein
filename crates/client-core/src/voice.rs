@@ -2248,6 +2248,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: Some(Id(10)),
@@ -2468,6 +2469,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: Some(64_000),
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: Some(Id(10)),
@@ -2489,6 +2491,7 @@ mod tests {
 			CoreEvent::ChannelChanged(model::ChannelPatch {
 				user_limit: model::Patch::Absent,
 				bitrate,
+				topic: model::Patch::Absent,
 				slowmode: model::Patch::Absent,
 				id: Id(20),
 				name: model::Patch::Absent,
@@ -2549,6 +2552,7 @@ mod tests {
 					.map(|id| Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: Id(id),
 						guild: Some(Id(10)),
@@ -2844,6 +2848,7 @@ mod tests {
 					.map(|id| Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: Id(id),
 						guild: Some(Id(10)),
@@ -3021,6 +3026,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(2),
@@ -3320,6 +3326,7 @@ mod tests {
 				channels: vec![Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(2),
@@ -3805,6 +3812,7 @@ mod tests {
 		state.channels.push(Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(38),
 			guild: Some(Id(10)),
@@ -4091,6 +4099,7 @@ mod tests {
 				name: "late-stage".into(),
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				parent_id: None,
