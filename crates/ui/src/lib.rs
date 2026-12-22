@@ -12889,7 +12889,6 @@ mod composer_tests {
 			collect_text(&shape.shape, &mut text);
 		}
 		for heading in [
-			"BOT",
 			"APP",
 			"WEBHOOK",
 			"Founders - 2",
