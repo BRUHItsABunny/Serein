@@ -47,6 +47,7 @@ pub mod search;
 pub mod server_actions;
 pub mod server_admin;
 pub mod server_audit_log;
+pub mod server_guide;
 pub mod server_integrations;
 pub mod server_roles;
 pub mod server_settings;
@@ -880,6 +881,7 @@ pub struct State {
 	pub server_settings: server_settings::Editor,
 	pub agent_changes: agent_changes::Tracker,
 	pub onboarding: onboarding::Onboarding,
+	pub server_guide: server_guide::ServerGuide,
 	pub server_admin: server_admin::View,
 	pub server_members_shortcuts: BTreeMap<Id, bool>,
 	pub group_actions: group_actions::Actions,
@@ -1161,6 +1163,7 @@ impl Default for State {
 			server_settings: server_settings::Editor::default(),
 			agent_changes: agent_changes::Tracker::default(),
 			onboarding: onboarding::Onboarding::default(),
+			server_guide: Default::default(),
 			server_admin: server_admin::View::default(),
 			server_members_shortcuts: BTreeMap::new(),
 			group_actions: group_actions::Actions::default(),
@@ -1665,6 +1668,20 @@ impl State {
 		}
 		self.open_home();
 		None
+	}
+
+	/// Shows a server page (Server Guide, Channels & Roles) in place of the open conversation.
+	pub fn leave_conversation(&mut self) {
+		if let Some(previous) = self.selected {
+			self.remember_channel(previous);
+		}
+		self.park_reply();
+		self.link_resolution.clear();
+		self.application_commands.clear();
+		self.selected = None;
+		self.history_navigation.clear();
+		self.search_target = None;
+		self.restore_scroll = false;
 	}
 
 	/// Open Friends / Home. Does not clear the timeline or emit a command.
@@ -2482,6 +2499,21 @@ impl State {
 					"Server administration was not queued; try again",
 				)),
 			});
+			return;
+		}
+		if let Command::Onboarding {
+			guild,
+			request,
+			action: onboarding::Action::Guide(_),
+		} = command
+		{
+			self.apply_server_guide(
+				guild,
+				request,
+				Err(auth::Failure::ProtocolAt(
+					"Server guide was not queued; try again",
+				)),
+			);
 			return;
 		}
 		if let Command::Onboarding { guild, request, .. } = command {
@@ -4458,6 +4490,7 @@ impl State {
 							self.observe_notification(&m);
 							self.observe_last_message(m.channel, m.id);
 							self.start_slowmode(m.channel);
+							self.guide_message_sent(m.channel);
 						}
 						let accepted_reference = correlated && self.accepts_reply_source(&m);
 						if accepted_reference {
