@@ -3912,7 +3912,8 @@ impl MessagingUi {
 								search::scope_hint(state),
 							)
 						});
-						ui.painter().rect_filled(pill, 6, colors.raised);
+						ui.painter()
+							.rect_filled(pill, 6, design::glass(ui, colors.raised).0);
 						let pill_text = if enabled {
 							colors.muted
 						} else {
@@ -6440,6 +6441,7 @@ impl MessagingUi {
 	/// service layer.
 	pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
 		self.avatars.sync_pass(ui.ctx().cumulative_pass_nr());
+		design::frost_controls(ui);
 		let commands = self.show_frame(ui, state);
 		self.end_unseen_keybind_capture();
 		crate::text_menu::restore_opener(ui.ctx());
