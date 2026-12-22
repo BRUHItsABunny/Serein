@@ -355,6 +355,7 @@ pub(crate) fn parse(name: &str, args: &mut Args) -> Parsed<Option<Request>> {
 			system_channel_id: args.optional_id("system_channel_id")?,
 			afk_channel_id: args.optional_id("inactive_channel_id")?,
 			afk_timeout: args.number("inactive_timeout_seconds")?,
+			..Default::default()
 		})),
 		"create_invite" => Change::CreateInvite {
 			channel: args.id("channel_id")?,
