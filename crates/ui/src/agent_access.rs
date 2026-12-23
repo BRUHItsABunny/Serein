@@ -55,7 +55,7 @@ impl AgentAccessUi {
 		let Some(account) = self.account.filter(|_| self.ready) else {
 			return;
 		};
-		design::card(ui, |ui| {
+		design::group(ui, "notification-settings-tab-overview", |ui| {
 			let mut enabled = self.config.enabled;
 			if design::switch(
 				ui,
