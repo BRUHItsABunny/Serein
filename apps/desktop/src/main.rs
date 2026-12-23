@@ -2,6 +2,9 @@
 #[cfg(feature = "demo")]
 mod access_marks_demo;
 mod agent_access;
+mod agent_changes;
+#[cfg(feature = "demo")]
+mod agent_demo;
 mod app_settings;
 mod audio;
 mod avatars;
@@ -2380,6 +2383,11 @@ impl Desktop {
 			&& std::env::args().any(|arg| arg == "--demo-agent-access")
 			&& let Some(user) = &state.user
 		{
+			let mut permissions = test_support::permission_snapshot(&state);
+			for guild in &mut permissions.guilds {
+				guild.owner = Some(user.id);
+			}
+			let _ = state.permissions.replace(permissions);
 			agent_access::AgentAccess::seed_demo(&mut messaging, user.id);
 		}
 		#[cfg(feature = "demo")]
@@ -4370,6 +4378,17 @@ impl Desktop {
 					request,
 					edit,
 				} => server_settings_demo::execute(&self.state, guild, request, edit),
+				Command::AgentChange {
+					guild,
+					request,
+					change,
+				} => agent_demo::execute(
+					&self.state,
+					guild,
+					request,
+					*change,
+					&mut self.synthetic_id,
+				),
 				Command::Onboarding {
 					guild,
 					request,
@@ -6992,13 +7011,16 @@ impl eframe::App for Desktop {
 			self.fixture_only,
 		);
 		// Here, not in `ui`: agents are answered while the window is hidden in the tray too.
-		self.agent_access.tick(
-			&self.state,
+		let offline = self.fixture_only || self.state.demo;
+		if let Some(command) = self.agent_access.tick(
+			&mut self.state,
 			&mut self.messaging,
 			ctx,
 			&self.runtime,
-			self.fixture_only || self.state.demo,
-		);
+			offline,
+		) {
+			self.command(command);
+		}
 		if !self.fixture_only {
 			let (auth, runtime) = (&mut self.proxy_auth, &self.runtime);
 			self.network.tick(

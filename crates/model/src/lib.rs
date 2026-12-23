@@ -27,6 +27,7 @@ mod time_format;
 pub use time_format::TimeFormat;
 pub mod guild_folders;
 pub mod message_options;
+pub mod permission_names;
 pub mod permissions;
 mod reading_preferences;
 pub mod server_admin;

@@ -3670,3 +3670,24 @@ Speculative reads do not wait for occupied admission. Cancellation releases a
 reservation, and security stops wake admission/cooldown waiters before dispatch.
 A solved verification is rechecked for expiry after both waits, before submission.
 There are no new writes, retries, persistence, telemetry or proxy-routing changes.
+
+## Agent changes to servers (preview, fork only) — December 23, 2026
+
+Agent access can change servers through the signed-in account. Discord prohibits automating
+user accounts, and pacing does not remove the risk of a restriction or termination. No live
+account was used: the evidence is synthetic loopback tests and the offline demo.
+
+| Change | Routes | Status |
+| --- | --- | --- |
+| Create a channel | `GET /channels/{category}` when it goes in a category, then `POST /guilds/{guild}/channels` | Documented for bots; live-unverified here |
+| Edit or delete a channel | `PATCH` / `DELETE /channels/{channel}` | Documented for bots; live-unverified here |
+| Set or clear one channel permission entry | `PUT` / `DELETE /channels/{channel}/permissions/{target}`, then `GET /channels/{channel}` | Documented for bots; live-unverified here |
+| Roles, server settings, invites | The routes the app's own screens use, described above | As described there |
+
+- Serein assumes that Discord does not copy a category's permissions to a channel created in
+  it, so it reads them first and sends them with the new channel. If they cannot be read,
+  nothing is created, because the channel could be public by mistake.
+- The permission routes answer without content, so a read confirms the saved entry.
+- Changes are never retried automatically. A lost, malformed or 5xx answer is reported to the
+  agent as an unknown outcome.
+- Community-only channel types and server limits are left to Discord to refuse.

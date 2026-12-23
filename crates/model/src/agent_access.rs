@@ -14,24 +14,85 @@ pub const MAX_NAME_CHARS: usize = 40;
 pub const MAX_LOG: usize = 100;
 const MAX_TOOL_BYTES: usize = 32;
 
+/// What an agent may change, set separately for each area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Area {
+	Channels,
+	/// Roles, and who may do what in a channel.
+	Roles,
+	Settings,
+	Invites,
+}
+impl Area {
+	pub const ALL: [Self; 4] = [Self::Channels, Self::Roles, Self::Settings, Self::Invites];
+}
+
+/// Ordered from least to most trusting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Access {
+	#[default]
+	Off,
+	/// The user approves each change in Serein.
+	Ask,
+	/// Runs without asking, except for changes that always need approval.
+	Allow,
+}
+
+/// Off unless stored, so an agent paired before changes existed stays read-only.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Permissions {
+	pub channels: Access,
+	pub roles: Access,
+	pub settings: Access,
+	pub invites: Access,
+}
+impl Permissions {
+	pub const ASK: Self = Self {
+		channels: Access::Ask,
+		roles: Access::Ask,
+		settings: Access::Ask,
+		invites: Access::Ask,
+	};
+	pub fn get(self, area: Area) -> Access {
+		match area {
+			Area::Channels => self.channels,
+			Area::Roles => self.roles,
+			Area::Settings => self.settings,
+			Area::Invites => self.invites,
+		}
+	}
+	pub fn set(&mut self, area: Area, access: Access) {
+		*match area {
+			Area::Channels => &mut self.channels,
+			Area::Roles => &mut self.roles,
+			Area::Settings => &mut self.settings,
+			Area::Invites => &mut self.invites,
+		} = access;
+	}
+}
+
 /// One paired agent. Its token is shown once; only the SHA-256 digest is kept.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Agent {
 	pub id: u64,
 	pub name: String,
 	pub token_hash: [u8; 32],
-	/// Servers this agent may read. Empty until the user picks some.
+	/// Servers this agent may use. Empty until the user picks some.
 	#[serde(default)]
 	pub guilds: Vec<Id>,
+	#[serde(default)]
+	pub permissions: Permissions,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
 	Allowed,
-	/// Refused by the user's rules.
+	/// Refused by the user or their rules.
 	Denied,
-	/// Permitted, but the answer was unavailable.
+	/// Permitted, but it failed or its outcome is unknown.
 	Failed,
 }
 

@@ -60,8 +60,21 @@ random 256-bit bearer token, of which only a SHA-256 digest is stored. Requests 
 directly or through DNS rebinding. Heads, bodies, connections, read time, queued calls,
 replies and requests per agent are bounded. Tool calls run on the thread that owns the client
 state, which looks the agent and its server list up again, so a revocation applies to calls
-already in flight. Tools are read-only, send no Discord request, and see only servers the
-user chose and channels the account can view; messages, members and DMs are not exposed.
+already in flight. Tools see only servers the user chose and channels the account can view;
+messages, members and DMs are not exposed. An agent can change channels, roles and channel
+permissions, server settings and invites, each set per agent to Off, Ask or Allow. Agents
+paired before these settings existed stay Off and new ones start at Ask. Ask shows every
+value of the change in a window whose Approve button becomes active only after a short delay;
+closing it declines, and an unanswered question expires after 10 minutes. Allow still asks
+before deleting a channel or role, revoking an invite, clearing channel permissions, granting
+moderation or admin permissions, removing a denial, opening a channel to or changing
+`@everyone`, moving a role that holds such permissions, or changing verification or the
+content filter, and after 60 unasked changes by one agent in an hour. The user's own
+permissions and role rank bound every change, and access, rank and approval are checked again
+immediately before sending. One change is sent at a time, at least a second apart, and never
+retried automatically; an unconfirmed result is reported as unknown. There is no tool for
+raw API requests, credentials, bans, kicks, server deletion or ownership. Under Allow, text
+that misleads an agent can still cause any change that does not ask.
 Agents get no tool that changes their own access. Not addressed: software running as the
 same user can read a token from the agent's own configuration or edit Serein's local files;
 loopback HTTP is unencrypted; what an agent reads can leave the device through that agent;

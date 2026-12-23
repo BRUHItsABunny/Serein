@@ -20,8 +20,12 @@ use tokio::{
 const MAX_CONNECTIONS: usize = 16;
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
-/// The state owner answers within a frame; past this it is stuck or shutting down.
+/// The state owner answers reads within a frame; past this it is stuck or shutting down.
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
+/// Changes wait for Discord or the user. The state owner answers at [`MAX_WAIT`] regardless.
+const CHANGE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long a change may keep its caller waiting before it answers that it is unfinished.
+pub const MAX_WAIT: Duration = Duration::from_secs(45);
 const RATE_WINDOW: Duration = Duration::from_secs(60);
 const RATE_LIMIT: u32 = 120;
 
@@ -157,12 +161,17 @@ impl Shared {
 			Step::Accepted => return (202, Vec::new()),
 			Step::Reply(value) => value,
 			Step::Call { id, tool } => {
+				let limit = if tool.waits() {
+					CHANGE_TIMEOUT
+				} else {
+					CALL_TIMEOUT
+				};
 				let (reply, answer) = oneshot::channel();
 				if self.calls.try_send(Call { agent, tool, reply }).is_err() {
 					return (503, Vec::new());
 				}
 				(self.wake)();
-				let reply = match tokio::time::timeout(CALL_TIMEOUT, answer).await {
+				let reply = match tokio::time::timeout(limit, answer).await {
 					Ok(Ok(reply)) => reply,
 					Ok(Err(_)) => Err(tools::Refusal::Stopped),
 					Err(_) => Err(tools::Refusal::Unavailable),
@@ -283,7 +292,10 @@ mod tests {
 		let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_servers"}});
 		let request = tokio::spawn(exchange(host.port, post(&host, "", &call)));
 		let received = host.calls.recv().await.unwrap();
-		assert_eq!((received.agent, received.tool), (7, Tool::ListServers));
+		assert_eq!(
+			(received.agent, received.tool),
+			(7, Tool::Read(tools::Read::ListServers))
+		);
 		received.reply.send(Ok(json!({"servers": []}))).unwrap();
 		let (_, value) = request.await.unwrap();
 		assert_eq!(value["result"]["content"][0]["text"], r#"{"servers":[]}"#);

@@ -2,6 +2,7 @@
 // bounded Discord device state in `device`.
 mod activity_sharing;
 mod admission;
+mod agent_changes;
 mod archives;
 mod badges;
 mod channel_actions;
@@ -1411,6 +1412,11 @@ impl DiscordApi {
 				request,
 				edit,
 			} => Event::ServerSettings(self.server_settings(guild, request, edit).await),
+			Command::AgentChange {
+				guild,
+				request,
+				change,
+			} => Event::AgentChange(self.agent_change(guild, request, &change).await),
 			Command::Onboarding {
 				guild,
 				request,

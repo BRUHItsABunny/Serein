@@ -79,7 +79,8 @@ a quick read of the code would not. Prefer extending an existing test over addin
 - `crates/discord-api`, `discord-gateway`, `discord-voice`: transports and voice.
 - `crates/deepfilternet`: DeepFilterNet3 noise suppression with embedded weights.
 - `crates/local-store`, `platform`: persistence and native integrations.
-- `crates/agent-host`: loopback MCP server through which paired local agents read chosen servers.
+- `crates/agent-host`: loopback MCP server through which paired local agents read and manage
+  chosen servers.
 - `crates/extensions`, `extension-host`: Wasm sandbox and wire contract; toolkit-free plugin host
   (package store, worker, snapshots, event admission) shared by front ends.
 - `crates/ui`, `apps/desktop`: interface and app wiring.

@@ -1,12 +1,13 @@
 //! Agent access wiring: stored rules, the listener's lifetime and answering tool calls on the
 //! UI thread, which owns the state they read. The listener runs only while the setting is on
 //! and an account is signed in. File work happens on background threads.
-use agent_host::{Call, Credential};
-use client_core::{State, auth::AuthState};
+use crate::agent_changes::Changes;
+use agent_host::{Call, Credential, tools::Tool};
+use client_core::{Command, State, auth::AuthState};
 use eframe::egui;
 use model::{
 	Id,
-	agent_access::{Agent, Config, LogEntry, MAX_AGENTS, Outcome, Status, valid_name},
+	agent_access::{Agent, Config, LogEntry, MAX_AGENTS, Outcome, Permissions, Status, valid_name},
 };
 use std::{
 	path::{Path, PathBuf},
@@ -29,6 +30,9 @@ pub struct AgentAccess {
 	writer: Option<std::sync::mpsc::Sender<Config>>,
 	running: Option<Running>,
 	last_call: Option<Instant>,
+	changes: Changes,
+	/// The question the user's attention was drawn to.
+	asked: Option<u64>,
 }
 
 /// One listener, bound to the port and account it was started for.
@@ -69,15 +73,16 @@ impl AgentAccess {
 			name: "Claude Code".into(),
 			token_hash: sha2::Sha256::digest(b"demo").into(),
 			guilds: vec![Id(10)],
+			permissions: Permissions::ASK,
 		});
 	}
 
 	/// Closes the listener now and withdraws an unread token. `forget` also removes that
 	/// account's rules and log.
 	pub fn end_session(&mut self, messaging: &mut ui::MessagingUi, forget: Option<Id>) {
-		self.running = None;
-		self.last_call = None;
 		let view = &mut messaging.agent_access;
+		self.close(view);
+		self.last_call = None;
 		view.account = None;
 		view.active = None;
 		view.new_token = None;
@@ -87,15 +92,25 @@ impl AgentAccess {
 		}
 	}
 
-	/// `offline` keeps synthetic sessions out of the stored rules.
+	/// Closes the listener and drops unfinished changes.
+	fn close(&mut self, view: &mut ui::AgentAccessUi) {
+		if let Some(running) = self.running.take() {
+			self.changes.stop(view.config.rules_mut(running.account));
+		}
+		view.question = None;
+		view.decision = None;
+	}
+
+	/// Returns the change to send to Discord. `offline` keeps synthetic sessions out of the
+	/// stored rules.
 	pub fn tick(
 		&mut self,
-		state: &State,
+		state: &mut State,
 		messaging: &mut ui::MessagingUi,
 		ctx: &egui::Context,
 		runtime: &tokio::runtime::Runtime,
 		offline: bool,
-	) {
+	) -> Option<Command> {
 		let view = &mut messaging.agent_access;
 		if let Some(loading) = &self.loading {
 			let stored = match loading.try_recv() {
@@ -103,7 +118,7 @@ impl AgentAccess {
 				Err(std::sync::mpsc::TryRecvError::Disconnected) => Config::default(),
 				Err(std::sync::mpsc::TryRecvError::Empty) => {
 					ctx.request_repaint_after(Duration::from_millis(100));
-					return;
+					return None;
 				}
 			};
 			self.loading = None;
@@ -121,6 +136,7 @@ impl AgentAccess {
 		}
 		self.sync_listener(view, ctx, runtime);
 		self.answer(state, view, ctx);
+		let command = self.advance(state, view, ctx);
 		if view.config != self.saved {
 			view.config.sanitize();
 			self.saved = view.config.clone();
@@ -129,6 +145,45 @@ impl AgentAccess {
 				let _ = writer.send(self.saved.clone());
 			}
 		}
+		command
+	}
+
+	fn advance(
+		&mut self,
+		state: &mut State,
+		view: &mut ui::AgentAccessUi,
+		ctx: &egui::Context,
+	) -> Option<Command> {
+		let account = self.running.as_ref()?.account;
+		let now = Instant::now();
+		let rules = view.config.rules_mut(account);
+		let command = self
+			.changes
+			.advance(state, rules, view.decision.take(), now);
+		view.question = self
+			.changes
+			.question()
+			.and_then(|(id, agent, guild, change, more)| {
+				Some(ui::AgentQuestion {
+					id,
+					agent: rules.agent(agent)?.name.clone(),
+					guild,
+					change: change.clone(),
+					more,
+				})
+			});
+		let asked = view.question.as_ref().map(|question| question.id);
+		if asked.is_some() && asked != self.asked {
+			ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+				egui::UserAttentionType::Informational,
+			));
+			ctx.request_repaint();
+		}
+		self.asked = asked;
+		if let Some(after) = self.changes.wake_after(now) {
+			ctx.request_repaint_after(after);
+		}
+		command
 	}
 
 	fn sync_listener(
@@ -146,7 +201,7 @@ impl AgentAccess {
 			.as_ref()
 			.is_some_and(|running| wanted != Some((running.port, running.account)))
 		{
-			self.running = None;
+			self.close(view);
 		}
 		let Some((port, account)) = wanted else {
 			view.status = Status::Off;
@@ -186,20 +241,40 @@ impl AgentAccess {
 					// Revoked after its token was checked: dropping the call refuses it.
 					continue;
 				};
-				let reply = call.tool.run(state, agent);
-				let entry = LogEntry {
-					at: now_ms(),
-					agent: agent.name.clone(),
-					tool: call.tool.name().to_owned(),
-					guild: call.tool.guild(),
-					outcome: reply
-						.as_ref()
-						.map_or_else(|refusal| refusal.outcome(), |_| Outcome::Allowed),
+				let now = Instant::now();
+				view.active = Some(agent.name.clone());
+				self.last_call = Some(now);
+				let tool = call.tool.name();
+				let (guild, outcome) = match call.tool {
+					Tool::Read(read) => {
+						let reply = read.run(state, agent);
+						let outcome = reply
+							.as_ref()
+							.map_or_else(|refusal| refusal.outcome(), |_| Outcome::Allowed);
+						let _ = call.reply.send(reply);
+						(read.guild(), Some(outcome))
+					}
+					// Logged once finished, unless refused here.
+					Tool::Change { guild, change } => (
+						Some(guild),
+						self.changes
+							.submit(state, agent, guild, *change, call.reply, now),
+					),
+					Tool::GetChange(id) => {
+						self.changes.watch(call.agent, id, call.reply, now);
+						(None, None)
+					}
 				};
-				view.active = Some(entry.agent.clone());
-				self.last_call = Some(Instant::now());
-				rules.record(entry);
-				let _ = call.reply.send(reply);
+				if let Some(outcome) = outcome {
+					let entry = LogEntry {
+						at: now_ms(),
+						agent: agent.name.clone(),
+						tool: tool.to_owned(),
+						guild,
+						outcome,
+					};
+					rules.record(entry);
+				}
 			}
 		}
 		if let Some(last) = self.last_call {
@@ -263,11 +338,12 @@ fn pair(view: &mut ui::AgentAccessUi, account: Id, name: String) {
 		name: name.clone(),
 		token_hash,
 		guilds: Vec::new(),
+		permissions: Permissions::ASK,
 	});
 	view.new_token = Some((name, token));
 }
 
-fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
 	std::time::SystemTime::now()
 		.duration_since(std::time::UNIX_EPOCH)
 		.unwrap_or_default()

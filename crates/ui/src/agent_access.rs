@@ -10,7 +10,9 @@ use client_core::State;
 use egui::RichText;
 use model::{
 	Id,
-	agent_access::{Config, MAX_AGENTS, MAX_NAME_CHARS, MIN_PORT, Outcome, Status, valid_name},
+	agent_access::{
+		Access, Area, Config, MAX_AGENTS, MAX_NAME_CHARS, MIN_PORT, Outcome, Status, valid_name,
+	},
 };
 use zeroize::Zeroizing;
 
@@ -29,6 +31,11 @@ pub struct AgentAccessUi {
 	pub new_token: Option<(String, Zeroizing<String>)>,
 	/// The agent that made a request within the last minute.
 	pub active: Option<String>,
+	/// The change to ask the user about; answered in `decision` with its ID.
+	pub question: Option<crate::AgentQuestion>,
+	pub decision: Option<(u64, bool)>,
+	/// The question on screen and when it appeared.
+	pub(super) shown: Option<(u64, f64)>,
 	name: String,
 	port: Option<String>,
 	confirming: bool,
@@ -208,6 +215,32 @@ impl AgentAccessUi {
 					}
 				});
 				if open {
+					design::hint(ui, "agent-access-mode-hint");
+					for area in Area::ALL {
+						let label = match area {
+							Area::Channels => "agent-access-area-channels",
+							Area::Roles => "agent-access-area-roles",
+							Area::Settings => "server-settings-nav-title",
+							Area::Invites => "server-settings-page-invites",
+						};
+						design::row(ui, label, None, |ui| {
+							const MODES: [Access; 3] = [Access::Off, Access::Ask, Access::Allow];
+							let current = agent.permissions.get(area);
+							let picked = design::segmented(
+								ui,
+								&[
+									"forum-settings-module-off",
+									"agent-access-mode-ask",
+									"agent-access-mode-allow",
+								],
+								MODES.iter().position(|mode| *mode == current).unwrap_or(0),
+							);
+							if let Some(mode) = picked.and_then(|index| MODES.get(index)) {
+								agent.permissions.set(area, *mode);
+							}
+						});
+					}
+					design::card_divider(ui);
 					for guild in &state.guilds {
 						let mut allowed = agent.guilds.contains(&guild.id);
 						let changed = ui

@@ -20,7 +20,7 @@ The composer schedules one visible expiry deadline and performs no animation or 
 - `ui`: egui panels, viewport virtualization and multiline composition; typed commands only. No network requests or tokens.
 - `apps/desktop`: wiring, cancellation, bounded queues, native login lifecycle, cache hydration and eframe options. `test-support` is explicitly synthetic; `xtask` and `replay-bench` are development tools.
 
-- `agent-host`: loopback MCP server for paired local agents (preview, fork only). It owns HTTP parsing, token checks and tool definitions, holds no Discord transport or credential, and passes each tool call through a bounded queue to the UI thread, which answers from `client-core` state in `apps/desktop::agent_access`. The listener lives only while the setting is on and an account is signed in.
+- `agent-host`: loopback MCP server for paired local agents (preview, fork only). It owns HTTP parsing, token checks and tool definitions, holds no Discord transport or credential, and passes each tool call through a bounded queue to the UI thread, which answers from `client-core` state in `apps/desktop::agent_access`. Changes wait there for approval (`apps/desktop::agent_changes`), are checked by `client-core::agent_changes` and leave through the ordinary write queue. The listener lives only while the setting is on and an account is signed in.
 
 No generic plugin system, bot SDK or external database is introduced. The `discord-voice` crate provides native DM and guild media in every desktop build.
 

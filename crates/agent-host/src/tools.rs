@@ -1,20 +1,35 @@
-//! Read-only tools over the state Serein already holds; none of them sends a Discord request.
-use client_core::State;
+//! Every tool an agent can call, and the reading ones: those answer from the state Serein
+//! already holds and send no Discord request.
+use crate::changes::{self, Args};
+use client_core::{State, agent_changes::Change};
 use model::{
 	Id,
-	agent_access::{Agent, Outcome},
+	agent_access::{Access, Agent, Area, Outcome},
+	permission_names,
 };
 use serde_json::{Value, json};
 
 const MAX_REPLY: usize = 512 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tool {
+pub enum Read {
 	ListServers,
 	GetServer(Id),
 	ListChannels(Id),
 	GetChannel { guild: Id, channel: Id },
 	ListRoles(Id),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Tool {
+	Read(Read),
+	/// Runs through Discord once the user's rules, or the user, admit it.
+	Change {
+		guild: Id,
+		change: Box<Change>,
+	},
+	/// The state of a change this agent started earlier.
+	GetChange(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +40,16 @@ pub enum Refusal {
 	Unavailable,
 	TooLarge,
 	Stopped,
+	/// The user's rules leave this area off.
+	Area,
+	Declined,
+	Unanswered,
+	TooMany,
+	NoSuchChange,
+	/// Refused before anything was sent.
+	Invalid(&'static str),
+	/// Discord's failure, or an unknown outcome.
+	Failed(&'static str),
 }
 impl Refusal {
 	pub fn message(self) -> &'static str {
@@ -36,11 +61,23 @@ impl Refusal {
 			Self::Unavailable => "Serein has not loaded this yet. Try again shortly.",
 			Self::TooLarge => "The answer is too large to return.",
 			Self::Stopped => "Agent access was turned off.",
+			Self::Area => {
+				"The user has not allowed you to do this. They can change it in Serein under Settings > Agent Access."
+			}
+			Self::Declined => {
+				"The user declined this change. Do not repeat it without asking them."
+			}
+			Self::Unanswered => "The user did not answer in time, so nothing changed.",
+			Self::TooMany => "Too many unfinished changes. Wait for some to finish.",
+			Self::NoSuchChange => "No such change, or it finished long ago.",
+			Self::Invalid(reason) | Self::Failed(reason) => reason,
 		}
 	}
 	pub fn outcome(self) -> Outcome {
 		match self {
-			Self::Server | Self::Channel => Outcome::Denied,
+			Self::Server | Self::Channel | Self::Area | Self::Declined | Self::Unanswered => {
+				Outcome::Denied
+			}
 			_ => Outcome::Failed,
 		}
 	}
@@ -49,39 +86,55 @@ impl Refusal {
 pub type Reply = Result<Value, Refusal>;
 
 impl Tool {
-	pub(crate) fn parse(name: Option<&str>, arguments: &Value) -> Result<Self, &'static str> {
-		// Snowflakes exceed what JSON numbers keep exactly, so only strings are accepted.
-		let id = |key: &str, reason| {
-			arguments[key]
-				.as_str()
-				.filter(|text| text.bytes().all(|byte| byte.is_ascii_digit()))
-				.and_then(|text| text.parse().ok())
-				.filter(|id| *id != 0)
-				.map(Id)
-				.ok_or(reason)
+	pub(crate) fn parse(name: Option<&str>, arguments: &Value) -> Result<Self, String> {
+		let name = name.unwrap_or_default();
+		let mut args = Args::new(arguments)?;
+		let tool = match name {
+			"list_servers" => Self::Read(Read::ListServers),
+			"get_change" => {
+				Self::GetChange(args.number("change_id")?.ok_or("change_id is required")?)
+			}
+			_ => {
+				let guild = args.id("server_id");
+				match name {
+					"get_server" => Self::Read(Read::GetServer(guild?)),
+					"list_channels" => Self::Read(Read::ListChannels(guild?)),
+					"list_roles" => Self::Read(Read::ListRoles(guild?)),
+					"get_channel" => Self::Read(Read::GetChannel {
+						guild: guild?,
+						channel: args.id("channel_id")?,
+					}),
+					_ => {
+						let change = changes::parse(name, &mut args)?.ok_or("Unknown tool")?;
+						Self::Change {
+							guild: guild?,
+							change: Box::new(change),
+						}
+					}
+				}
+			}
 		};
-		let server = || id("server_id", "server_id must be a decimal string");
-		match name {
-			Some("list_servers") => Ok(Self::ListServers),
-			Some("get_server") => server().map(Self::GetServer),
-			Some("list_channels") => server().map(Self::ListChannels),
-			Some("list_roles") => server().map(Self::ListRoles),
-			Some("get_channel") => Ok(Self::GetChannel {
-				guild: server()?,
-				channel: id("channel_id", "channel_id must be a decimal string")?,
-			}),
-			_ => Err("Unknown tool"),
-		}
+		args.finish()?;
+		Ok(tool)
 	}
-	pub fn name(self) -> &'static str {
+	pub fn name(&self) -> &'static str {
 		match self {
-			Self::ListServers => "list_servers",
-			Self::GetServer(_) => "get_server",
-			Self::ListChannels(_) => "list_channels",
-			Self::GetChannel { .. } => "get_channel",
-			Self::ListRoles(_) => "list_roles",
+			Self::Read(Read::ListServers) => "list_servers",
+			Self::Read(Read::GetServer(_)) => "get_server",
+			Self::Read(Read::ListChannels(_)) => "list_channels",
+			Self::Read(Read::GetChannel { .. }) => "get_channel",
+			Self::Read(Read::ListRoles(_)) => "list_roles",
+			Self::Change { change, .. } => changes::name(change),
+			Self::GetChange(_) => "get_change",
 		}
 	}
+	/// Whether the answer can take as long as the user does.
+	pub(crate) fn waits(&self) -> bool {
+		!matches!(self, Self::Read(_))
+	}
+}
+
+impl Read {
 	pub fn guild(self) -> Option<Id> {
 		match self {
 			Self::ListServers => None,
@@ -107,7 +160,11 @@ impl Tool {
 					.map(|guild| json!({"id": guild.id, "name": guild.name}))
 					.collect::<Vec<_>>(),
 			}),
-			Self::GetServer(guild) => server(state, guild)?,
+			Self::GetServer(guild) => {
+				let mut value = server(state, guild)?;
+				value["your_access"] = access(agent);
+				value
+			}
 			Self::ListChannels(guild) => {
 				let mut channels: Vec<_> = state
 					.channels
@@ -139,8 +196,8 @@ impl Tool {
 						json!({
 							"id": row.id,
 							"type": if row.kind == 0 { "role" } else { "member" },
-							"allow": row.allow.to_string(),
-							"deny": row.deny.to_string(),
+							"allow": permission_names::list(row.allow),
+							"deny": permission_names::list(row.deny),
 						})
 					})
 					.collect();
@@ -161,7 +218,7 @@ impl Tool {
 							"name": role.name,
 							"position": role.position,
 							"color": format!("#{:06x}", role.color),
-							"permissions": role.bits.to_string(),
+							"permissions": permission_names::list(role.bits),
 							"shown_separately": role.hoist,
 							"managed_by_integration": role.managed,
 							"everyone": role.id == guild,
@@ -177,6 +234,20 @@ impl Tool {
 		}
 		Ok(reply)
 	}
+}
+
+fn access(agent: &Agent) -> Value {
+	let label = |area| match agent.permissions.get(area) {
+		Access::Off => "off",
+		Access::Ask => "user_approves_each_change",
+		Access::Allow => "allowed",
+	};
+	json!({
+		"channels": label(Area::Channels),
+		"roles_and_permissions": label(Area::Roles),
+		"server_settings": label(Area::Settings),
+		"invites": label(Area::Invites),
+	})
 }
 
 /// Threads are conversations rather than server structure, so the list leaves them out.
@@ -253,7 +324,7 @@ pub(crate) fn definitions() -> Value {
 			"annotations": {"readOnlyHint": true, "openWorldHint": false},
 		})
 	};
-	json!([
+	let mut tools = vec![
 		tool(
 			"list_servers",
 			"List servers",
@@ -263,7 +334,7 @@ pub(crate) fn definitions() -> Value {
 		tool(
 			"get_server",
 			"Get server",
-			"Describes one shared server, including whether the user may manage it.",
+			"Describes one shared server, including whether the user may manage it and what you may change.",
 			on_server.clone(),
 		),
 		tool(
@@ -275,7 +346,7 @@ pub(crate) fn definitions() -> Value {
 		tool(
 			"get_channel",
 			"Get channel",
-			"Describes one channel with its permission overwrites. allow and deny are decimal Discord permission bit fields.",
+			"Describes one channel with its permission overwrites.",
 			json!({
 				"type": "object",
 				"properties": {
@@ -289,10 +360,25 @@ pub(crate) fn definitions() -> Value {
 		tool(
 			"list_roles",
 			"List roles",
-			"Lists a shared server's roles from highest to lowest. permissions is a decimal Discord permission bit field.",
+			"Lists a shared server's roles from highest to lowest with their permissions.",
 			on_server,
 		),
-	])
+		tool(
+			"get_change",
+			"Get change",
+			"Waits up to 45 seconds for a change that was still running or awaiting the user's approval, and returns its result.",
+			json!({
+				"type": "object",
+				"properties": {
+					"change_id": {"type": "integer", "description": "From the tool that made the change"},
+				},
+				"required": ["change_id"],
+				"additionalProperties": false,
+			}),
+		),
+	];
+	tools.extend(changes::definitions());
+	tools.into()
 }
 
 #[cfg(test)]
@@ -308,17 +394,18 @@ mod tests {
 			name: "Agent".into(),
 			token_hash: [0; 32],
 			guilds: Vec::new(),
+			permissions: Default::default(),
 		};
 		assert_eq!(
-			Tool::ListServers.run(&state, &agent).unwrap()["servers"],
+			Read::ListServers.run(&state, &agent).unwrap()["servers"],
 			json!([])
 		);
 		assert_eq!(
-			Tool::ListRoles(shared).run(&state, &agent),
+			Read::ListRoles(shared).run(&state, &agent),
 			Err(Refusal::Server)
 		);
 		agent.guilds.push(shared);
-		let servers = Tool::ListServers.run(&state, &agent).unwrap();
+		let servers = Read::ListServers.run(&state, &agent).unwrap();
 		assert_eq!(servers["servers"][0]["id"], shared.to_string());
 		assert_eq!(servers["servers"].as_array().unwrap().len(), 1);
 		// Sharing one server must not open a channel of another through its ID.
@@ -329,7 +416,7 @@ mod tests {
 			.unwrap()
 			.id;
 		assert_eq!(
-			Tool::GetChannel {
+			Read::GetChannel {
 				guild: shared,
 				channel: foreign
 			}
@@ -337,7 +424,7 @@ mod tests {
 			Err(Refusal::Channel)
 		);
 		let listed = |state: &State| {
-			Tool::ListChannels(shared).run(state, &agent).unwrap()["channels"]
+			Read::ListChannels(shared).run(state, &agent).unwrap()["channels"]
 				.as_array()
 				.unwrap()
 				.len()
@@ -354,10 +441,82 @@ mod tests {
 		let parse = |value| Tool::parse(Some("get_server"), &json!({"server_id": value}));
 		assert_eq!(
 			parse(json!("1234567890123456789")),
-			Ok(Tool::GetServer(Id(1234567890123456789)))
+			Ok(Tool::Read(Read::GetServer(Id(1234567890123456789))))
 		);
 		for bad in [json!(12), json!("+12"), json!("0"), json!(""), json!(null)] {
 			assert!(parse(bad).is_err());
+		}
+	}
+
+	#[test]
+	fn changes_parse_strictly_and_never_drop_an_argument() {
+		let parse = |name, arguments| Tool::parse(Some(name), &arguments);
+		let channel = json!({
+			"server_id": "10", "type": "text", "name": "rules", "category_id": "20",
+			"permission_overwrites": [
+				{"target_id": "10", "target_type": "role", "deny": ["SEND_MESSAGES"]},
+			],
+		});
+		let Ok(Tool::Change { guild, change }) = parse("create_channel", channel.clone()) else {
+			panic!("a complete channel parses");
+		};
+		let Change::CreateChannel {
+			edit, overwrites, ..
+		} = *change
+		else {
+			panic!("create_channel creates a channel");
+		};
+		assert_eq!(
+			(guild, edit.category),
+			(Id(10), model::Patch::Value(Id(20)))
+		);
+		assert_eq!(overwrites[0].deny, model::permissions::SEND_MESSAGES);
+		// An edit touches only the permissions it names.
+		let Ok(Tool::Change { change, .. }) = parse(
+			"edit_role",
+			json!({"server_id": "10", "role_id": "5", "grant": ["CONNECT"], "revoke": ["SPEAK"]}),
+		) else {
+			panic!("a role edit parses");
+		};
+		let Change::EditRole { edit, .. } = *change else {
+			panic!("edit_role edits a role");
+		};
+		assert_eq!(
+			(edit.permissions, edit.permission_mask),
+			(Some(1 << 20), 1 << 20 | 1 << 21)
+		);
+		let with = |key: &str, value| {
+			let mut arguments = channel.clone();
+			arguments[key] = value;
+			parse("create_channel", arguments)
+		};
+		for (key, value) in [
+			("private", json!(true)),
+			("name", json!(null)),
+			("type", json!("dm")),
+			("slowmode_seconds", json!(-1)),
+			("category_id", json!(20)),
+			(
+				"permission_overwrites",
+				json!([{"target_id": "10", "target_type": "role", "allow": ["BIT_60"]}]),
+			),
+			(
+				"permission_overwrites",
+				json!([{"target_id": "10", "target_type": "role", "alow": []}]),
+			),
+		] {
+			assert!(with(key, value.clone()).is_err(), "{key}: {value}");
+		}
+		assert!(parse("send_message", json!({"server_id": "10"})).is_err());
+	}
+
+	#[test]
+	fn every_listed_tool_is_callable() {
+		for tool in definitions().as_array().unwrap() {
+			let name = tool["name"].as_str().unwrap();
+			let error = Tool::parse(Some(name), &json!({"server_id": "10"})).err();
+			assert_ne!(error.as_deref(), Some("Unknown tool"), "{name}");
+			assert!(name.len() <= 32, "{name} would not fit the activity log");
 		}
 	}
 }

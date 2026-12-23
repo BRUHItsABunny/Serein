@@ -36,7 +36,11 @@ fn channel_value(bytes: &[u8], guild: Id, channel: Option<Id>) -> Result<Value, 
 	}
 	Ok(value)
 }
-fn channel_result(bytes: &[u8], guild: Id, channel: Option<Id>) -> Result<Outcome, Failure> {
+pub(super) fn channel_result(
+	bytes: &[u8],
+	guild: Id,
+	channel: Option<Id>,
+) -> Result<Outcome, Failure> {
 	let value = channel_value(bytes, guild, channel)?;
 	let dto: discord_protocol::ChannelDto =
 		discord_protocol::decode(bytes).map_err(|_| Failure::Protocol)?;

@@ -27,7 +27,7 @@ impl State {
 			.iter()
 			.find(|value| value.id == role)
 	}
-	fn own_highest_role(&self, guild: Id) -> Option<&p::Role> {
+	pub(crate) fn own_highest_role(&self, guild: Id) -> Option<&p::Role> {
 		let metadata = self.permissions.guilds.get(&guild)?;
 		let member = metadata.member.as_ref()?;
 		let roles = metadata.roles.as_ref()?;
@@ -40,7 +40,7 @@ impl State {
 		}
 		Some(highest)
 	}
-	fn current_role(&self, guild: Id, role: Id) -> Option<&p::Role> {
+	pub(crate) fn current_role(&self, guild: Id, role: Id) -> Option<&p::Role> {
 		self.permissions
 			.guilds
 			.get(&guild)?
@@ -49,7 +49,7 @@ impl State {
 			.iter()
 			.find(|value| value.id == role)
 	}
-	fn owns_guild(&self, guild: Id) -> bool {
+	pub(crate) fn owns_guild(&self, guild: Id) -> bool {
 		self.user.as_ref().is_some_and(|user| {
 			self.permissions
 				.guilds
@@ -110,7 +110,7 @@ impl State {
 	pub fn can_grant_role_permission(&self, guild: Id, bits: u128) -> bool {
 		self.guild_permission(guild, bits)
 	}
-	fn role_edit_allowed(&self, guild: Id, role: Option<Id>, edit: &Edit) -> bool {
+	pub(crate) fn role_edit_allowed(&self, guild: Id, role: Option<Id>, edit: &Edit) -> bool {
 		if !edit.valid() || role == Some(guild) && !edit.only_permissions() {
 			return false;
 		}

@@ -2330,11 +2330,12 @@ and logged-out accounts is not capped; the user deletes them from that list. Not
 ## Agent access (preview, fork only, December 23, 2026)
 
 - Data: `agent_access.json` in the application-data root holds the on/off switch, the port and,
-  per account, paired agents (name, random ID, SHA-256 digest of the token, chosen server IDs)
-  and a log of their requests (time, agent name, tool, server ID, outcome). No token, server
+  per account, paired agents (name, random ID, SHA-256 digest of the token, chosen server IDs,
+  Off/Ask/Allow for channels, roles, settings and invites) and a log of their requests (time, agent name, tool, server ID, outcome). No token, server
   content or tool answer is stored.
 - Limits: 8 accounts, 8 agents and 200 servers per agent, 100 log entries per account, 1 MiB
-  in total; the oldest log entries go first. An unreadable or oversized file leaves agent
+  in total; the oldest log entries go first. Pending changes, approvals and results are kept
+  in RAM only, at most 8 unfinished per agent and 32 finished. An unreadable or oversized file leaves agent
   access off with no agents.
 - Lifetime: kept across restarts and account switches; each account sees only its own rules.
   Logging out of or forgetting an account removes its agents and log. Clear removes the log.

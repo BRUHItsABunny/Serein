@@ -578,6 +578,14 @@ fn execute_invites(
 	guild: Id,
 	action: model::server_invites::Action,
 ) -> model::server_admin::Result {
+	model::server_admin::Result::Invites(invites(state, guild, action))
+}
+
+pub fn invites(
+	state: &State,
+	guild: Id,
+	action: model::server_invites::Action,
+) -> model::server_invites::Snapshot {
 	use model::server_invites::Action;
 	let mut snapshot = invite_snapshot(state, guild);
 	match action {
@@ -592,7 +600,7 @@ fn execute_invites(
 			}
 		}
 	}
-	model::server_admin::Result::Invites(snapshot)
+	snapshot
 }
 
 /// Same offline invite creation for the desktop demo and framebuffer harness.

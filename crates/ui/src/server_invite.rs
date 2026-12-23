@@ -560,7 +560,7 @@ impl InviteDialog {
 		self.settings = if back { None } else { Some(options) };
 	}
 }
-fn expiry_label(seconds: u32) -> String {
+pub(super) fn expiry_label(seconds: u32) -> String {
 	crate::i18n::translate_if_key(match seconds {
 		0 => "server-invite-expiry-label-never",
 		1800 => "server-invite-expiry-label-30-minutes",
