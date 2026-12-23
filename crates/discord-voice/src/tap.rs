@@ -163,7 +163,7 @@ pub fn request_keyframe(source: Source, user: u64) {
 	};
 	if let Ok(mut users) = list.lock()
 		&& !users.contains(&user)
-		&& users.len() < crate::crypto::MAX_PARTICIPANTS
+		&& users.len() < crate::crypto::MAX_MEMBERS
 	{
 		users.push(user);
 	}
@@ -190,7 +190,7 @@ impl AudioConverter {
 		}
 		let key = (packet.source, packet.user);
 		if !self.decoders.contains_key(&key) {
-			if self.decoders.len() >= crate::crypto::MAX_PARTICIPANTS * 2 {
+			if self.decoders.len() >= crate::crypto::MAX_MEMBERS * 2 {
 				return None;
 			}
 			self.decoders

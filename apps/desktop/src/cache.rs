@@ -868,6 +868,7 @@ mod tests {
 			pinned: vec![Id(20)],
 			collapsed_categories: vec![Id(21)],
 			last_channels: vec![(Id(22), Id(23))],
+			last_open: Some((None, Id(24))),
 		};
 		store
 			.as_ref()
@@ -1203,6 +1204,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,

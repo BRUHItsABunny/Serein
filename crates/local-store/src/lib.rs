@@ -120,8 +120,6 @@ pub struct AppPreferences {
 	pub auto_idle: bool,
 	/// Hide the in-app title strip. macOS and Windows then show the system title bar.
 	pub hide_title_bar: bool,
-	/// Keep the home list's message requests section collapsed after a restart.
-	pub message_requests_collapsed: bool,
 	pub hide_window_decorations: bool,
 	/// Linux: replace the system title bar with Serein's own GTK 4 style header bar.
 	/// On by default, including for saved preferences from before the setting existed.
@@ -207,6 +205,10 @@ pub struct AppPreferences {
 	/// Show desktop/mobile/web/VR device icons beside names in member lists, the DM
 	/// list and message authors. Off unless opted in.
 	pub show_device_indicator: bool,
+	/// Whether menus, dialogs and panels move; follows the system unless chosen.
+	pub reduce_motion: model::ReduceMotion,
+	/// Dragged height of a direct call, voice-only and with video; 0 fits it to the window.
+	pub dm_call_heights: [u16; 2],
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -228,7 +230,6 @@ impl Default for AppPreferences {
 			preload_on_hover: false,
 			auto_idle: true,
 			hide_title_bar: false,
-			message_requests_collapsed: false,
 			hide_window_decorations: false,
 			custom_title_bar: true,
 			show_server_list: true,
@@ -270,6 +271,8 @@ impl Default for AppPreferences {
 			unindent_code_blocks: false,
 			username_display: model::UsernameDisplay::Off,
 			show_device_indicator: false,
+			reduce_motion: model::ReduceMotion::System,
+			dm_call_heights: [0; 2],
 		}
 	}
 }
@@ -2587,30 +2590,6 @@ mod tests {
 	}
 
 	#[test]
-	fn collapsed_message_requests_defaults_open_and_persists_across_reopens() {
-		let legacy: AppPreferences = serde_json::from_str("{}").unwrap();
-		assert!(!legacy.message_requests_collapsed);
-		let root =
-			std::env::temp_dir().join(format!("serein-message-requests-{}", std::process::id()));
-		std::fs::create_dir(&root).unwrap();
-		let path = root.join("preferences.sqlite3");
-		for collapsed in [true, false] {
-			{
-				let store = LocalStore::open(&path).unwrap();
-				let mut preferences = store.app_preferences().unwrap();
-				assert_eq!(preferences.message_requests_collapsed, !collapsed);
-				preferences.message_requests_collapsed = collapsed;
-				store.save_app_preferences(&preferences).unwrap();
-			}
-			let store = LocalStore::open(&path).unwrap();
-			assert_eq!(
-				store.app_preferences().unwrap().message_requests_collapsed,
-				collapsed
-			);
-		}
-		std::fs::remove_dir_all(root).unwrap();
-	}
-	#[test]
 	fn app_preferences_round_trip_and_reject_invalid_replacement() {
 		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
 		assert_eq!(store.app_preferences().unwrap(), AppPreferences::default());
@@ -2733,6 +2712,7 @@ mod tests {
 			},
 			steady_refresh_rate: true,
 			steady_refresh_prompted: true,
+			dm_call_heights: [260, 540],
 			grouped_plugins: vec!["synthetic-words".into()],
 			plugin_bar_left: true,
 			..Default::default()
@@ -2903,6 +2883,8 @@ mod tests {
 				"unindent_code_blocks",
 				"username_display",
 				"show_device_indicator",
+				"reduce_motion",
+				"dm_call_heights",
 			] {
 				value.as_object_mut().unwrap().remove(field);
 			}
