@@ -8535,7 +8535,7 @@ impl eframe::App for Desktop {
 					_ => self.state.can_manage_guild(scope.1),
 				};
 				let result = if scope.0 != self.state.generation || !allowed {
-					Err("You can no longer manage this server")
+					Err("server-file-manage-denied")
 				} else {
 					self.server_upload.start(
 						scope,
