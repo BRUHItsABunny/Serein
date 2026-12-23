@@ -1,6 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 #[cfg(feature = "demo")]
 mod access_marks_demo;
+mod agent_access;
 mod app_settings;
 mod audio;
 mod avatars;
@@ -1212,6 +1213,7 @@ struct Desktop {
 	game_activity: toggle_setting::Settings,
 	game_mentions: game_mentions::Loader,
 	registered_games: registered_games::Registered,
+	agent_access: agent_access::AgentAccess,
 	spelling: spelling::Spelling,
 	tray_setting: toggle_setting::Settings,
 	startup: startup::Startup,
@@ -2374,6 +2376,13 @@ impl Desktop {
 			messaging.preview_settings(&page);
 		}
 		#[cfg(feature = "demo")]
+		if demo
+			&& std::env::args().any(|arg| arg == "--demo-agent-access")
+			&& let Some(user) = &state.user
+		{
+			agent_access::AgentAccess::seed_demo(&mut messaging, user.id);
+		}
+		#[cfg(feature = "demo")]
 		if demo && std::env::args().any(|arg| arg == "--demo-plugin-interface") {
 			messaging.set_plugin_interface(Some(demo_plugin_interface()));
 		}
@@ -2939,6 +2948,11 @@ impl Desktop {
 				registered_games::Registered::default()
 			} else {
 				registered_games::Registered::load()
+			},
+			agent_access: if demo {
+				agent_access::AgentAccess::default()
+			} else {
+				agent_access::AgentAccess::load()
 			},
 			spelling: if demo {
 				spelling::Spelling::default()
@@ -6976,6 +6990,14 @@ impl eframe::App for Desktop {
 			&self.runtime,
 			&self.window,
 			self.fixture_only,
+		);
+		// Here, not in `ui`: agents are answered while the window is hidden in the tray too.
+		self.agent_access.tick(
+			&self.state,
+			&mut self.messaging,
+			ctx,
+			&self.runtime,
+			self.fixture_only || self.state.demo,
 		);
 		if !self.fixture_only {
 			let (auth, runtime) = (&mut self.proxy_auth, &self.runtime);

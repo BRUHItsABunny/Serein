@@ -79,6 +79,7 @@ a quick read of the code would not. Prefer extending an existing test over addin
 - `crates/discord-api`, `discord-gateway`, `discord-voice`: transports and voice.
 - `crates/deepfilternet`: DeepFilterNet3 noise suppression with embedded weights.
 - `crates/local-store`, `platform`: persistence and native integrations.
+- `crates/agent-host`: loopback MCP server through which paired local agents read chosen servers.
 - `crates/extensions`, `extension-host`: Wasm sandbox and wire contract; toolkit-free plugin host
   (package store, worker, snapshots, event admission) shared by front ends.
 - `crates/ui`, `apps/desktop`: interface and app wiring.
@@ -99,6 +100,8 @@ the `upstream` remote, `ViceVerse-cz/Serein`, for fetching only; its push URL is
 - The plugin host's fork-only features (host imports, plugin networking, files, media taps,
   catalog sources and the other preview capabilities) are allowed here and stay labeled
   Preview. They are not proposed upstream.
+- Agent access (`crates/agent-host`) is fork-only and labeled Preview. Keep it off by default,
+  loopback-only, token-checked and limited to servers the user chose.
 - In this guide, the remote default branch is `origin`'s, and "upstream" in a branch check
   means the tracking branch, not the `upstream` remote.
 

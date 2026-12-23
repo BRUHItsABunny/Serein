@@ -51,6 +51,23 @@ release. Catalog review and hashes do not eliminate host/runtime vulnerabilities
 or protect against a compromised catalog maintainer. Local extension data is
 unencrypted; same-user filesystem tampering is outside the Wasm sandbox.
 
+Agent access (preview, fork only) adds a second untrusted caller: local AI agents that reach
+the signed-in account through an MCP server inside Serein. It is off by default, turned on
+behind a warning, and runs only while an account is signed in. The listener binds
+`127.0.0.1` and has no option for another address. Every request needs a paired agent's
+random 256-bit bearer token, of which only a SHA-256 digest is stored. Requests with an
+`Origin` header or a `Host` other than loopback are refused, so a web page cannot use it
+directly or through DNS rebinding. Heads, bodies, connections, read time, queued calls,
+replies and requests per agent are bounded. Tool calls run on the thread that owns the client
+state, which looks the agent and its server list up again, so a revocation applies to calls
+already in flight. Tools are read-only, send no Discord request, and see only servers the
+user chose and channels the account can view; messages, members and DMs are not exposed.
+Agents get no tool that changes their own access. Not addressed: software running as the
+same user can read a token from the agent's own configuration or edit Serein's local files;
+loopback HTTP is unencrypted; what an agent reads can leave the device through that agent;
+and channel, role and server names are other people's text that may try to instruct it.
+Discord prohibits automating user accounts, and no control here removes that account risk.
+
 Protect session credentials, private messages, draft integrity, account isolation and platform permissions. Trust Discord as the service endpoint, but validate transport origins, lengths and response shapes. Server authorization is authoritative.
 
 Credentials are non-serializable, non-Clone, redacted, zeroized in owned Rust buffers where practical, and saved through the OS credential store by default. The explicit Storage opt-in permits bounded unencrypted login files when an OS save fails; see [storage policy](storage-policy.md). Same-user software, administrators and backups can read those files. Temporary copies exist inside HTTP/WebSocket/JS/platform engines; no universal memory-erasure claim is made. A password is never entered into a Rust form. The login bridge is limited to its own newly-created Discord webview and never searches other apps or profiles.

@@ -2326,3 +2326,18 @@ directories of plugins that are not installed (at most 256 per scope, sizes summ
 most 64 files each) with a delete action. Kept data per plugin is bounded by the existing
 1 MiB storage and the chosen database quota (at most 16 GiB). The number of kept plugins
 and logged-out accounts is not capped; the user deletes them from that list. Not encrypted.
+
+## Agent access (preview, fork only, December 23, 2026)
+
+- Data: `agent_access.json` in the application-data root holds the on/off switch, the port and,
+  per account, paired agents (name, random ID, SHA-256 digest of the token, chosen server IDs)
+  and a log of their requests (time, agent name, tool, server ID, outcome). No token, server
+  content or tool answer is stored.
+- Limits: 8 accounts, 8 agents and 200 servers per agent, 100 log entries per account, 1 MiB
+  in total; the oldest log entries go first. An unreadable or oversized file leaves agent
+  access off with no agents.
+- Lifetime: kept across restarts and account switches; each account sees only its own rules.
+  Logging out of or forgetting an account removes its agents and log. Clear removes the log.
+- A new token stays in zeroized session memory until dismissed or the session ends. Copying it
+  puts it on the system clipboard.
+- Demo and fixture sessions neither read nor write the file.

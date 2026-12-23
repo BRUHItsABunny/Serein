@@ -13,6 +13,7 @@ developer-session = []
 demo = ["dep:test-support", "ui/demo", "extension-host/demo"]
 
 [dependencies]
+agent-host.workspace = true
 diagnostics.workspace = true
 extensions.workspace = true
 extension-host.workspace = true
