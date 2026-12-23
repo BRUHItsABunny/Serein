@@ -196,6 +196,10 @@ impl Desktop {
 		self.startup_save_due = None;
 		self.switching = None;
 		self.roster_pending = false;
+		self.agent_access.end_session(
+			&mut self.messaging,
+			old_account.filter(|_| intent.forgets()),
+		);
 		self.state.logout();
 		if intent.forgets()
 			&& let (Some(cache), Some(account)) = (&self.cache, old_account)
@@ -325,6 +329,7 @@ impl Desktop {
 			return;
 		}
 		self.messaging.accounts.retain(|saved| saved.id != account);
+		self.messaging.agent_access.config.forget(account);
 		if let Some(store) = &self.store {
 			let _ = store.send.try_send((
 				self.state.generation,

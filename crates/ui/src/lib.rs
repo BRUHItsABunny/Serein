@@ -2,6 +2,8 @@
 //! Native egui views; emits commands without owning transports or session credentials.
 mod account_badge;
 mod account_menu;
+mod agent_access;
+pub use agent_access::AgentAccessUi;
 mod archives;
 mod audio;
 mod badges;
@@ -522,6 +524,7 @@ pub struct MessagingUi {
 	pub share_game_activity: bool,
 	pub own_game: Option<String>,
 	pub game_activity_status: &'static str,
+	pub agent_access: AgentAccessUi,
 	/// Edited on the Registered Games page; the desktop app persists and applies the list.
 	pub registered_games: Vec<model::registered_games::RegisteredGame>,
 	/// The game the local process scan reports while activity sharing is on.
@@ -3030,6 +3033,10 @@ impl MessagingUi {
 				{
 					let first = !self.shows_update_banner();
 					self.reconnecting_banner(ui, first, state.cached_startup);
+					divider(ui);
+				}
+				let first = !self.shows_update_banner() && (state.demo || state.gateway_connected);
+				if self.agent_access_banner(ui, first) {
 					divider(ui);
 				}
 				if in_call {

@@ -10,6 +10,7 @@ rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
+agent-host = { path = "crates/agent-host" }
 diagnostics = { path = "crates/diagnostics" }
 extensions = { path = "crates/extensions" }
 extension-host = { path = "crates/extension-host" }

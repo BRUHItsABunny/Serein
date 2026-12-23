@@ -29,6 +29,8 @@ enum Page {
 	Notifications,
 	/// Discord's Registered Games: activity sharing, the current game and Added Games.
 	Activity,
+	/// Local agents allowed to use this account through the MCP server.
+	AgentAccess,
 	Voice,
 	Keybinds,
 	/// Display language and clock style.
@@ -40,10 +42,11 @@ enum Page {
 }
 impl Page {
 	/// Every page in sidebar order; the narrow-window page picker lists them the same way.
-	const ALL: [Self; 16] = [
+	const ALL: [Self; 17] = [
 		Self::Account,
 		Self::Profile,
 		Self::MessagingPermissions,
+		Self::AgentAccess,
 		Self::Storage,
 		Self::Appearance,
 		Self::Chat,
@@ -67,6 +70,7 @@ impl Page {
 				Self::Account,
 				Self::Profile,
 				Self::MessagingPermissions,
+				Self::AgentAccess,
 				Self::Storage,
 			],
 		),
@@ -111,6 +115,7 @@ impl Page {
 			Self::MessagingPermissions => "page-messaging-permissions",
 			Self::Notifications => "page-notifications",
 			Self::Activity => "page-registered-games",
+			Self::AgentAccess => "page-agent-access",
 			Self::Voice => "page-voice",
 			Self::Keybinds => "page-keybinds",
 			Self::Storage => "page-storage",
@@ -134,6 +139,7 @@ impl Page {
 			Self::MessagingPermissions => "description-messaging-permissions",
 			Self::Notifications => "description-notifications",
 			Self::Activity => "description-registered-games",
+			Self::AgentAccess => "description-agent-access",
 			Self::Voice => "description-voice",
 			Self::Keybinds => "description-keybinds",
 			Self::Storage => "description-storage",
@@ -169,6 +175,9 @@ impl Page {
 			}
 			Self::Activity => {
 				"game activity playing osu status presence sharing registered games added current game detection detected process program executable rename wrong add hide last played"
+			}
+			Self::AgentAccess => {
+				"agent access ai mcp server claude automation token port pair allow"
 			}
 			Self::Voice => {
 				"voice video camera preview audio microphone speakers devices volume gain noise suppression push to talk confirm switch switching calls call leave join"
@@ -320,6 +329,11 @@ impl MessagingUi {
 		// The offered pages issue no commands.
 		let mut commands = Vec::new();
 		self.settings_modal(ctx, state, &mut commands, true);
+	}
+	pub(super) fn open_agent_access_settings(&mut self) {
+		self.settings.open = true;
+		self.settings.page = Page::AgentAccess;
+		self.settings.query.clear();
 	}
 	pub fn open_update_settings(&mut self) {
 		self.settings.open = true;
@@ -581,6 +595,7 @@ impl MessagingUi {
 										self.notification_settings(ui, state.demo)
 									}
 									Page::Activity => self.activity_settings(ui, state),
+									Page::AgentAccess => self.agent_access.settings(ui, state),
 									Page::Voice => self.voice_settings_content(
 										ui,
 										state.demo,
