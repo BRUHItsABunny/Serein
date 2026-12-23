@@ -218,6 +218,7 @@ pub mod updates;
 mod user_direct;
 mod user_menu;
 mod verification;
+pub use verification::webview_error;
 mod voice;
 use client_core::{Command, MAX_DRAFT_BYTES, NavStep, State};
 use egui::{RichText, TextEdit};
