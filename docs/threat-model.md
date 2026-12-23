@@ -71,8 +71,8 @@ moderation or admin permissions, removing a denial, opening a channel to or chan
 `@everyone`, moving a role that holds such permissions, or changing verification or the
 content filter, and after 60 unasked changes by one agent in an hour. The user's own
 permissions and role rank bound every change, and access, rank and approval are checked again
-immediately before sending. One change is sent at a time, at least a second apart, and never
-retried automatically; an unconfirmed result is reported as unknown. There is no tool for
+immediately before sending. One request is sent to Discord at a time, reads included, at least
+5 seconds apart across all agents, and changes are never retried automatically; an unconfirmed result is reported as unknown. There is no tool for
 raw API requests, credentials, bans, kicks, server deletion or ownership. Under Allow, text
 that misleads an agent can still cause any change that does not ask.
 Agents get no tool that changes their own access. Not addressed: software running as the

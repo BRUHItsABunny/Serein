@@ -22,8 +22,8 @@ const MAX_UNFINISHED: usize = 8;
 const MAX_FINISHED: usize = 32;
 /// An older question no longer describes what the user sees.
 const APPROVAL_LIFETIME: Duration = Duration::from_secs(600);
-/// Space between writes, so an agent does not act faster than a person could.
-const PACE: Duration = Duration::from_secs(1);
+/// Space between requests to Discord, reads included, shared by all agents.
+const PACE: Duration = Duration::from_secs(5);
 /// Changes an agent makes unasked within [`QUOTA_WINDOW`]; past them the user is asked again.
 const QUOTA: usize = 60;
 const QUOTA_WINDOW: Duration = Duration::from_secs(3600);
@@ -53,7 +53,7 @@ struct Job {
 pub struct Changes {
 	jobs: Vec<Job>,
 	sequence: u64,
-	next_write: Option<Instant>,
+	next_send: Option<Instant>,
 	unasked: HashMap<u64, Vec<Instant>>,
 }
 
@@ -204,6 +204,7 @@ impl Changes {
 		now: Instant,
 	) -> Option<Command> {
 		if state.agent_change_pending()
+			|| self.next_send.is_some_and(|at| now < at)
 			|| self
 				.jobs
 				.iter()
@@ -215,18 +216,12 @@ impl Changes {
 			if job.stage != Stage::Queued {
 				continue;
 			}
-			let write = job.change.write();
-			if write && self.next_write.is_some_and(|at| now < at) {
-				continue;
-			}
 			match state.request_agent_change(job.guild, job.change.clone()) {
 				Ok((request, command)) => {
 					job.stage = Stage::Running(request);
-					if write {
-						self.next_write = Some(now + PACE);
-						if !job.approved {
-							self.unasked.entry(job.agent).or_default().push(now);
-						}
+					self.next_send = Some(now + PACE);
+					if job.change.write() && !job.approved {
+						self.unasked.entry(job.agent).or_default().push(now);
 					}
 					return Some(command);
 				}
@@ -252,7 +247,7 @@ impl Changes {
 				[
 					job.caller.as_ref().map(|(_, deadline)| *deadline),
 					(job.stage == Stage::Queued)
-						.then_some(self.next_write)
+						.then_some(self.next_send)
 						.flatten(),
 					(job.stage == Stage::Waiting).then_some(job.created + APPROVAL_LIFETIME),
 				]
@@ -471,6 +466,28 @@ mod tests {
 		let _next = desk.submit(desk.rename("one-more"));
 		assert!(desk.advance(None).is_none());
 		assert!(desk.changes.question().is_some());
+	}
+
+	#[test]
+	fn requests_are_spaced_out_even_across_turning_access_off_and_on() {
+		let mut desk = desk(Access::Allow);
+		desk.rules.agents[0]
+			.permissions
+			.set(Area::Invites, Access::Allow);
+		let _first = desk.submit(desk.rename("first"));
+		let command = desk.advance(None).unwrap();
+		desk.complete(command);
+		desk.changes.stop(&mut desk.rules);
+		let _second = desk.submit(Change::LoadInvites);
+		let _third = desk.submit(desk.rename("third"));
+		assert!(desk.advance(None).is_none());
+		assert_eq!(desk.changes.wake_after(desk.now), Some(PACE));
+		desk.now += PACE;
+		let command = desk.advance(None).unwrap();
+		desk.complete(command);
+		assert!(desk.advance(None).is_none());
+		desk.now += PACE;
+		assert!(desk.advance(None).is_some());
 	}
 
 	#[test]
