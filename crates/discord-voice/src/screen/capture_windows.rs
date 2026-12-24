@@ -61,6 +61,26 @@ fn window_size(window: &Window) -> Option<(u32, u32)> {
 	(width > 0 && height > 0).then_some((width, height))
 }
 
+/// Windows Graphics Capture never presents frames for an iconic window. Restore it first so a
+/// minimized pick shows video (and its restored rectangle matches the listed source size).
+fn restore_if_minimized(window: &Window) {
+	use windows::Win32::{
+		Foundation::HWND,
+		UI::WindowsAndMessaging::{IsIconic, SW_RESTORE, ShowWindow},
+	};
+	let hwnd = HWND(window.as_raw_hwnd());
+	if !unsafe { IsIconic(hwnd).as_bool() } {
+		return;
+	}
+	let _ = unsafe { ShowWindow(hwnd, SW_RESTORE) };
+	for _ in 0..10 {
+		if !unsafe { IsIconic(hwnd).as_bool() } {
+			break;
+		}
+		std::thread::sleep(Duration::from_millis(25));
+	}
+}
+
 pub(crate) fn sources() -> Result<Vec<Source>, &'static str> {
 	let mut sources = Vec::with_capacity(MAX_SOURCES);
 	for monitor in Monitor::enumerate().map_err(|_| "Displays could not be enumerated")? {
@@ -299,6 +319,7 @@ impl Capture {
 					.into_iter()
 					.find(|window| window_id(window) == id)
 					.ok_or("Selected window is no longer available")?;
+				restore_if_minimized(&window);
 				if audio.is_some() {
 					window_process = Some(
 						window
