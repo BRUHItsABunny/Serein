@@ -21,3 +21,14 @@ improves them and the guard test still passes after updating it.
 
 Notes: upstream `davey 0.2.1` / `vendor/` / `capture_windows_dxgi.rs` / settings reorg are additive; merge
 them around our hooks, never delete the hooks. Never push or open PRs from a sync agent.
+
+## Per-commit sync agent procedure
+
+1. `git show --stat <sha>` then `git cherry-pick -x <sha>` (worktree must be clean; never touch untracked files).
+2. On conflict: read both sides; keep fork invariants (above) and adapt upstream code around them; `git add` resolved files + `GIT_EDITOR=true git cherry-pick --continue`.
+   If cherry-pick reports empty (`--skip`), run `git cherry-pick --skip` and report skipped.
+   If genuinely blocked, `git cherry-pick --abort` and report blocked; do NOT force.
+3. `CARGO_TARGET_DIR=C:/st cargo check --locked -j 8 -p serein` must pass.
+4. Run `CARGO_TARGET_DIR=C:/st scripts/sync/verify-fork.sh` (fast guard; fix regressions by keeping fork behaviour, update guard only if upstream intentionally improved it).
+5. Run tests for touched crates if practical (`cargo test --locked -j 8 -p <crate> --lib <relevant filter>`); fix breakage and amend (`git commit --amend --no-edit`) so each upstream commit lands clean.
+6. Never push, never reset/rebase, never delete fork hooks/parity trace kinds. Final report: sha, status applied/skipped/blocked, conflicts, tests run, notes.
