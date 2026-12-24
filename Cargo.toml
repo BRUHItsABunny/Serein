@@ -62,6 +62,16 @@ global-hotkey = "=0.8.0"
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
+# Local test build: same opt-level=3 codegen as release, but thin parallel LTO + incremental
+# relinks (~30-60s instead of ~12m fat LTO). Use --release for the shipped binary.
+[profile.quick]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+incremental = true
+debug = 0
+strip = "debuginfo"
+
 [profile.release]
 # Fat LTO inlines across the bundled C libraries (libopus, sqlite, sonora) and drops their
 # unused code; stripping the symbol table removes the 7-8 MB `__LINKEDIT`/`.symtab` from the
