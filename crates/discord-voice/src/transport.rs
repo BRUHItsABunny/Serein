@@ -3024,6 +3024,7 @@ mod tests {
 				cursor: true,
 				audio: true,
 				max_bit_rate: None,
+				bound: None,
 			},
 			max_bitrate: 4_000_000,
 			frames,

@@ -133,6 +133,7 @@ async fn exchange(rekey_timeout: bool) {
 		cursor: false,
 		audio: true,
 		max_bit_rate: None,
+		bound: None,
 	};
 	let video = Video {
 		settings,

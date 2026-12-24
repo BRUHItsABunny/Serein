@@ -672,6 +672,7 @@ mod tests {
 			cursor: true,
 			audio: false,
 			max_bit_rate: None,
+			bound: None,
 		}
 	}
 

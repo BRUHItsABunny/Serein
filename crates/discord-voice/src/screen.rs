@@ -534,6 +534,10 @@ fn encode_loop(
 	let interval = Duration::from_secs_f64(1.0 / f64::from(settings.fps));
 	let mut latest_frame = None;
 	let mut encoded_target = 0u32;
+	#[cfg(target_os = "windows")]
+	let mut resize_pending: Option<(Settings, Instant)> = None;
+	#[cfg(target_os = "windows")]
+	const RESIZE_SETTLE: Duration = Duration::from_millis(250);
 	let mut preview_shown = preview_visible.load(Ordering::Acquire);
 
 	while !stop.load(Ordering::Acquire) && !send.is_closed() {
@@ -693,6 +697,58 @@ fn encode_loop(
 				*slot = Some(image);
 			}
 			wake();
+		}
+		#[cfg(target_os = "windows")]
+		{
+			// A resized window changes the WGC frame size. Debounce drag-resize jitter, then
+			// rebuild the picture size (Source follows the window, presets keep their cap)
+			// and let the transport re-announce with the next keyframe.
+			let dims = frame
+				.as_ref()
+				.map(|frame| (frame.width, frame.height))
+				.or_else(|| {
+					latest_frame
+						.as_ref()
+						.map(|frame| (frame.width, frame.height))
+				});
+			let next = dims.and_then(|(width, height)| settings.refit(width, height));
+			match (next, resize_pending) {
+				(Some(next), Some((pending, since))) if pending == next => {
+					if now.duration_since(since) >= RESIZE_SETTLE {
+						let target = encoder_bitrate(&bitrate, next);
+						let reference = frame.as_ref().or(latest_frame.as_ref());
+						match ScreenEncoder::prepare_live_change(next, target, reference) {
+							Ok(replacement) => {
+								let (old_width, old_height) = (settings.width, settings.height);
+								encoding = Some(replacement);
+								settings = next;
+								native.set_quality(next);
+								encoded_target = target;
+								keyframe.store(true, Ordering::Release);
+								client_core::parity::event(
+									"ScreenRefit",
+									serde_json::json!({
+										"from_width": old_width,
+										"from_height": old_height,
+										"width": next.width,
+										"height": next.height,
+										"ok": true,
+									}),
+								);
+							}
+							Err(_) => {
+								client_core::parity::event(
+									"ScreenRefit",
+									serde_json::json!({"width": next.width, "height": next.height, "ok": false}),
+								);
+							}
+						}
+						resize_pending = None;
+					}
+				}
+				(Some(next), _) => resize_pending = Some((next, now)),
+				(None, _) => resize_pending = None,
+			}
 		}
 		let ready_now = ready.load(Ordering::Acquire);
 		let target_now = encoder_bitrate(&bitrate, settings);
@@ -1329,6 +1385,7 @@ mod tests {
 			cursor: true,
 			audio: false,
 			max_bit_rate: None,
+			bound: None,
 		};
 		let mut encoder = encoder(settings, settings.bit_rate()).unwrap();
 		let mut yuv = YUVBuffer::new(1280, 720);

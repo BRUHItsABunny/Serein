@@ -30,6 +30,7 @@ pub(crate) fn main() {
 			cursor: true,
 			audio: false,
 			max_bit_rate: None,
+			bound: None,
 		};
 		assert!(settings.valid());
 		assert_eq!(

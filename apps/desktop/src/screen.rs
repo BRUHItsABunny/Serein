@@ -751,6 +751,7 @@ mod tests {
 				cursor: true,
 				audio: false,
 				max_bit_rate: None,
+				bound: None,
 			}));
 			let call = Call {
 				generation: state.generation,
@@ -847,6 +848,7 @@ mod tests {
 					cursor: true,
 					audio: false,
 					max_bit_rate: None,
+					bound: None,
 				},
 			)),
 			..Screen::default()
@@ -895,6 +897,7 @@ mod tests {
 						cursor: true,
 						audio: false,
 						max_bit_rate: None,
+						bound: None,
 					},
 				)
 			}),

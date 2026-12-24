@@ -236,6 +236,10 @@ impl ScreenUi {
 			cursor: self.cursor,
 			audio: self.audio,
 			max_bit_rate: self.max_bit_rate,
+			bound: match self.resolution {
+				Resolution::Source => None,
+				Resolution::Preset { width, height } => Some((width, height)),
+			},
 		};
 		settings.valid().then_some(settings)
 	}
@@ -846,6 +850,7 @@ mod tests {
 			cursor: true,
 			audio: false,
 			max_bit_rate: None,
+			bound: None,
 		};
 		let picked = bound.fitted_to(2560, 1440);
 		assert_eq!((picked.width, picked.height), (2560, 1440));

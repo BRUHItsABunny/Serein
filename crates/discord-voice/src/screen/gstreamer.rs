@@ -554,6 +554,7 @@ mod tests {
 			cursor: true,
 			audio: false,
 			max_bit_rate: None,
+			bound: None,
 		};
 		Capture::new(
 			settings,
@@ -657,6 +658,7 @@ mod tests {
 				cursor: false,
 				audio: false,
 				max_bit_rate: None,
+				bound: None,
 			};
 			if !settings.valid() {
 				continue;

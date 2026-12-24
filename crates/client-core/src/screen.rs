@@ -161,6 +161,9 @@ pub struct Settings {
 	/// The user's bitrate ceiling in bits per second, in place of the one the resolution and
 	/// frame rate set; `None` keeps that one.
 	pub max_bit_rate: Option<u32>,
+	/// Preset upper bound `(width, height)`; `None` follows the source up to the share max
+	/// (Source quality). Used to refit when a shared window resizes.
+	pub bound: Option<(u32, u32)>,
 }
 impl Settings {
 	/// Narrows a bound chosen before the pick to the picked source's size, never upscaling.
@@ -204,6 +207,21 @@ impl Settings {
 			target: 600_000.min(max),
 			max,
 		}
+	}
+	/// New picture size after the source changed dimensions (a resized window), keeping a
+	/// preset bound or following Source up to the share max. `None` when unchanged.
+	pub fn refit(self, width: u32, height: u32) -> Option<Self> {
+		let bound = self.bound.unwrap_or((MAX_SHARE_WIDTH, MAX_SHARE_HEIGHT));
+		let (width, height) = fit_within(bound, width, height)?;
+		if (width, height) == (self.width, self.height) {
+			return None;
+		}
+		let next = Self {
+			width,
+			height,
+			..self
+		};
+		next.valid().then_some(next)
 	}
 	/// The encoder's ceiling; congestion control keeps the stream at or below it.
 	pub fn bit_rate(self) -> u32 {
@@ -270,5 +288,37 @@ impl Event {
 			}
 			_ => 0,
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn refit_follows_resized_source_and_keeps_preset_bound() {
+		let source = Settings {
+			source: SourceId::Window(1),
+			width: 972,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio: false,
+			max_bit_rate: None,
+			bound: None,
+		};
+		let grown = source.refit(1720, 1392).expect("window maximized");
+		assert_eq!((grown.width, grown.height), (1720, 1392));
+		assert_eq!(grown.bit_rate(), 9_000_000);
+		assert!(grown.refit(1720, 1392).is_none());
+		let preset = Settings {
+			width: 592,
+			height: 480,
+			bound: Some((640, 480)),
+			..source
+		};
+		let capped = preset.refit(1720, 1392).expect("preset cap refit");
+		assert_eq!((capped.width, capped.height), (594, 480));
+		assert_eq!(capped.bound, Some((640, 480)));
 	}
 }
