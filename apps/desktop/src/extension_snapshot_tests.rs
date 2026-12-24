@@ -242,6 +242,9 @@ fn voice_roster_snapshot_carries_names_flags_and_speaking() {
 			default_message_notifications: None,
 			stickers: None,
 			id: Id(guild),
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 			name: format!("Synthetic {guild}"),
 			icon: None,
 			emojis: None,
@@ -874,6 +877,8 @@ fn extension_channel_metadata_exposes_only_loaded_topics_and_scoped_parents() {
 				nsfw: false,
 				overwrites: vec![],
 				forum: None,
+				voice: None,
+				hide_after: 0,
 			})),
 		}),
 	});
