@@ -90,14 +90,18 @@ impl AgentAccess {
 		use sha2::Digest;
 		let config = &mut messaging.agent_access.config;
 		config.enabled = true;
+		let mut permissions = Permissions::ASK;
+		for area in model::agent_access::Area::ALL {
+			permissions.set(area, model::agent_access::Access::Ask);
+		}
 		config.rules_mut(account).agents.push(Agent {
 			id: 1,
 			name: "Claude Code".into(),
 			token_hash: sha2::Sha256::digest(b"demo").into(),
 			guilds: vec![Id(10)],
-			permissions: Permissions::ASK,
+			permissions,
 			readable: vec![Id(20)],
-			people: Vec::new(),
+			people: vec![Id(2), Id(29)],
 		});
 		config.rules_mut(account).folder = std::env::args().find_map(|arg| {
 			arg.strip_prefix("--demo-agent-folder=")
