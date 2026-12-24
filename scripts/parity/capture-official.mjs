@@ -21,33 +21,58 @@ const hook = `(() => {
   window.__parityEvents = [];
   const push = (e) => { window.__parityEvents.push(e); if (window.__parityEvents.length > 2000) window.__parityEvents.splice(0, 500); };
   const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
-  const dec = (data) => {
-    if (typeof data === 'string') return data;
-    try { return new TextDecoder().decode(data); } catch { return ''; }
-  };
   const isWs = (url) => /gateway\\.discord\\.gg|discord\\.media/.test(url);
+  const emit = (url, data) => {
+    const bin = typeof data !== 'string';
+    let b = null;
+    if (bin) { try { b = b64(data); } catch {} }
+    push({ t: 'ws-send', url, text: bin ? '' : data, binary: bin, b64: b });
+  };
   const Orig = window.WebSocket;
+  // Patch prototype AND constructor: catches sockets made before hook/realm.
+  const protoSend = Orig.prototype.send;
+  Orig.prototype.send = function (data) {
+    if (isWs(this.url || '')) emit(this.url, data);
+    return protoSend.call(this, data);
+  };
   class ParityWS extends Orig {
     constructor(...a) {
       super(...a);
       const url = String(a[0]);
       if (isWs(url)) push({ t: 'ws-open', url });
     }
-    send(data) {
-      const url = this.url || '';
-      if (isWs(url)) push({ t: 'ws-send', url, text: dec(data), binary: typeof data !== 'string' });
-      return super.send(data);
-    }
   }
   ParityWS.CONNECTING = Orig.CONNECTING; ParityWS.OPEN = Orig.OPEN;
   ParityWS.CLOSING = Orig.CLOSING; ParityWS.CLOSED = Orig.CLOSED;
   window.WebSocket = ParityWS;
+  const patchSocket = (w) => {
+    if (w && !w.__parityOwn) {
+      const orig = w.send;
+      w.send = function (data) { emit(w.url || 'wss://gateway.discord.gg', data); return orig.apply(this, arguments); };
+      w.__parityOwn = true;
+    }
+  };
+  window.__parityPatch = () => { try { patchSocket(window._ws && window._ws.ws); } catch {} };
+  // fast-connect assigns window._ws before main adopts and clears it; patch at assignment.
+  let heldWs;
+  try { heldWs = window._ws; } catch {}
+  try { patchSocket(heldWs && heldWs.ws); } catch {}
+  try {
+    Object.defineProperty(window, '_ws', {
+      configurable: true,
+      get() { return heldWs; },
+      set(v) { heldWs = v; try { patchSocket(v && v.ws); } catch {} },
+    });
+  } catch {}
+  try { window.__parityPatch(); } catch {}
+  setInterval(() => { try { window.__parityPatch(); } catch {} }, 250);
   const of = window.fetch;
   window.fetch = async function (input, init) {
     try {
       const url = String(input?.url ?? input);
-      if (/\\/api\\/v\\d+\\/channels\\/\\d+\\/call(\\/|$)/.test(url) && init?.method && init.method !== 'GET') {
-        push({ t: 'http', method: init.method, url, body: typeof init.body === 'string' ? init.body : null });
+      const method = (init?.method || 'GET').toUpperCase();
+      if (/\\/api\\/v\\d+\\//.test(url) && method !== 'GET') {
+        push({ t: 'http', method, url, body: typeof init.body === 'string' ? init.body : null });
       }
     } catch {}
     return of.apply(this, arguments);
@@ -81,12 +106,49 @@ const b64decode = (s) => {
   } catch { return { active: null, derived: 0 }; }
 };
 
+function decodeEtf(buf) {
+  let at = 0;
+  const u8 = () => buf[at++];
+  const u16 = () => { const v = buf.readUInt16BE(at); at += 2; return v; };
+  const u32 = () => { const v = buf.readUInt32BE(at); at += 4; return v; };
+  const val = () => {
+    const tag = u8();
+    switch (tag) {
+      case 97: return u8();
+      case 98: { const v = buf.readInt32BE(at); at += 4; return v; }
+      case 70: { const v = buf.readDoubleBE(at); at += 8; return v; }
+      case 99: { const v = parseFloat(buf.toString('latin1', at, at + 31)); at += 31; return v; }
+      case 100: case 118: { const len = u16(); const v = buf.toString('utf8', at, at + len); at += len; return v; }
+      case 119: case 115: { const len = u8(); const v = buf.toString('utf8', at, at + len); at += len; return v; }
+      case 107: { const len = u16(); const v = buf.toString('utf8', at, at + len); at += len; return v; }
+      case 109: { const len = u32(); const v = buf.toString('utf8', at, at + len); at += len; return v; }
+      case 116: { const n = u32(); const o = {}; for (let i = 0; i < n; i++) { const k = val(); o[k] = val(); } return o; }
+      case 108: { const n = u32(); const a = []; for (let i = 0; i < n; i++) a.push(val()); return a; }
+      case 104: { const n = u8(); const a = []; for (let i = 0; i < n; i++) a.push(val()); return a; }
+      case 105: { const n = u32(); const a = []; for (let i = 0; i < n; i++) a.push(val()); return a; }
+      case 106: return null;
+      case 77: { const n = u32(); u8(); const v = buf.toString('utf8', at, at + n); at += n; return v; }
+      default: throw new Error('etf tag ' + tag);
+    }
+  };
+  if (u8() !== 131) throw new Error('etf version');
+  return val();
+}
+
 function normalize(e) {
   if (e.t === 'ws-send') {
     let url;
     try { url = new URL(e.url); } catch { return []; }
     let v;
-    try { v = JSON.parse(e.text); } catch { return []; }
+    try {
+      if (e.b64) {
+        v = decodeEtf(Buffer.from(e.b64, 'base64'));
+      } else if (e.text.charCodeAt(0) === 131) {
+        v = decodeEtf(Buffer.from(e.text, 'latin1'));
+      } else {
+        v = JSON.parse(e.text);
+      }
+    } catch { return []; }
     const op = v?.op, d = v?.d;
     if (/gateway\\.discord\\.gg/.test(url.host)) {
       if (op === 2) {
@@ -106,7 +168,12 @@ function normalize(e) {
       if (op === 4) return [{ kind: 'op4', data: d }];
       if (op === 13) return [{ kind: 'CALL_CONNECT', data: d }];
       if (op === 41) return [{ kind: 'op41', data: d }];
-      return [];
+      if (op === 0 && d?.server_id) return [{ kind: 'voice_identify', data: { server_id: d.server_id, channel_id: d.channel_id ?? null, video: d.video, streams: (d.streams ?? []).length, max_dave_protocol_version: d.max_dave_protocol_version ?? null } }];
+      if (op === 1 && d?.codecs) return [{ kind: 'SelectProtocol', data: { protocol: d.protocol, mode: d.data?.mode ?? d.mode ?? null, codecs: (d.codecs ?? []).length, codec_names: (d.codecs ?? []).map((c) => c.name), rtc_connection_id: !!d.rtc_connection_id, experiments: Array.isArray(d.experiments) ? d.experiments.length : null } }];
+      if (op === 16) return [{ kind: 'voice_ack16', data: {} }];
+      if (op === 3 && d?.seq_ack !== undefined) return [{ kind: 'VoiceHeartbeat', data: { t: d?.t ?? null, t_ms: typeof d?.t === 'number' && d.t > 1e12, seq_ack: d?.seq_ack ?? null } }];
+      if (op === 3) return [{ kind: 'presence', data: d }];
+      return [{ kind: 'gw_op', data: { op, keys: d && typeof d === 'object' ? Object.keys(d) : [] } }];
     }
     if (/discord\\.media/.test(url.host)) {
       if (op === 0) return [{ kind: 'voice_identify', data: { server_id: d.server_id, channel_id: d.channel_id ?? null, video: d.video, streams: (d.streams ?? []).length, max_dave_protocol_version: d.max_dave_protocol_version ?? null } }];
@@ -120,9 +187,13 @@ function normalize(e) {
     }
   }
   if (e.t === 'http') {
-    const kind = /stop-ringing/.test(e.url) ? 'ring-stop' : 'ring';
-    let body = null; try { body = e.body ? JSON.parse(e.body) : null; } catch {}
-    return [{ kind, data: { url: e.url, body } }];
+    let path = e.url; try { const u = new URL(e.url); path = u.pathname; } catch {}
+    if (/\/channels\/\d+\/call(\/|$)/.test(path)) {
+      const kind = /stop-ringing/.test(path) ? 'ring-stop' : 'ring';
+      let body = null; try { body = e.body ? JSON.parse(e.body) : null; } catch {}
+      return [{ kind, data: { url: e.url, body } }];
+    }
+    return [{ kind: 'rest', data: { method: e.method, path, body: e.body ? e.body.slice(0, 300) : null } }];
   }
   return [];
 }
@@ -138,25 +209,55 @@ const pending = new Map();
 const send = (method, params = {}) => new Promise((res) => {
   const n = ++id; pending.set(n, res); ws.send(JSON.stringify({ id: n, method, params }));
 });
-ws.onmessage = (m) => { const v = JSON.parse(m.data); if (v.id && pending.has(v.id)) { pending.get(v.id)(v.result); pending.delete(v.id); } };
+const wsUrls = new Map();
+const lines = [];
+const emitLine = (e) => {
+  for (const n of normalize(e)) {
+    const line = { t: Date.now(), kind: n.kind, data: n.data };
+    lines.push(line);
+    fs.appendFileSync(out, JSON.stringify(line) + '\n');
+    console.log(line.kind, JSON.stringify(line.data).slice(0, 180));
+  }
+};
+fs.writeFileSync(out, '');
+ws.onmessage = (m) => {
+  let v;
+  try { v = JSON.parse(m.data); } catch { return; }
+  if (v.id && pending.has(v.id)) { pending.get(v.id)(v.result); pending.delete(v.id); return; }
+  try {
+    if (v.method === 'Network.webSocketCreated') wsUrls.set(v.params.requestId, v.params.url);
+    if (v.method === 'Network.webSocketFrameSent') {
+      let url = wsUrls.get(v.params.requestId) || '';
+      if (!url) url = 'wss://gateway.discord.gg'; // CDP missed Created; op decides below
+      let text = v.params.response?.payloadData || '';
+      let b64 = null;
+      if (v.params.response?.opcode === 2) {
+        b64 = text;
+        try { text = Buffer.from(text, 'base64').toString('latin1'); } catch {}
+      }
+      emitLine({ t: 'ws-send', url, text, binary: v.params.response?.opcode === 2, b64 });
+    }
+  } catch (err) { console.error('capture event error', err); }
+};
 await send('Runtime.enable');
+await send('Network.enable');
 await send('Page.enable');
 await send('Page.addScriptToEvaluateOnNewDocument', { source: hook });
 await send('Runtime.evaluate', { expression: hook });
-console.log('watching', page.url, '— reload Discord (Ctrl+R) if Identify was already sent; Ctrl+C to finish');
-const lines = [];
+console.log('watching', page.url, '— reload Discord (Ctrl+R) if Identify was already sent; Ctrl+C or --seconds N to finish');
 let stop = false;
 process.on('SIGINT', () => { stop = true; });
+let warnedHook = false;
 const started = Date.now();
 setInterval(async () => {
-  const r = await send('Runtime.evaluate', { expression: 'JSON.stringify(window.__parityDump ? window.__parityDump() : [])', returnByValue: true });
+  const r = await send('Runtime.evaluate', { expression: '(()=>{try{window.__parityPatch&&window.__parityPatch()}catch{};return JSON.stringify(window.__parityDump?window.__parityDump():[])})()', returnByValue: true });
   let events = [];
   try { events = JSON.parse(r?.result?.value ?? '[]'); } catch {}
-  for (const e of events) for (const n of normalize(e)) {
-    const line = { t: Date.now(), kind: n.kind, data: n.data };
-    lines.push(line);
-    console.log(line.kind, JSON.stringify(line.data).slice(0, 180));
+  if (!warnedHook && !events.length) {
+    const h = await send('Runtime.evaluate', { expression: '!!window.__parityHooked', returnByValue: true });
+    if (h?.result?.value === false) { warnedHook = true; console.error('page hook not installed yet — reload Discord (Ctrl+R)'); }
   }
+  for (const e of events) emitLine(e);
   if (stop || (seconds > 0 && Date.now() - started > seconds * 1000)) {
     fs.writeFileSync(out, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
     console.log('wrote', out, lines.length, 'events');
