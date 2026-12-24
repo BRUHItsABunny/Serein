@@ -10,8 +10,14 @@ pub const MAX_ACCOUNTS: usize = 8;
 pub const MAX_AGENTS: usize = 8;
 /// Discord's own limit on joined servers.
 pub const MAX_GUILDS: usize = 200;
+/// Channels one agent may read.
+pub const MAX_READABLE: usize = 200;
+/// People and groups one agent may write to.
+pub const MAX_PEOPLE: usize = 100;
 pub const MAX_NAME_CHARS: usize = 40;
 pub const MAX_LOG: usize = 100;
+/// Longest stored path of the upload folder.
+pub const MAX_FOLDER_BYTES: usize = 4096;
 const MAX_TOOL_BYTES: usize = 32;
 
 /// What an agent may change, set separately for each area.
@@ -24,14 +30,47 @@ pub enum Area {
 	Invites,
 	/// New forum posts, written as the user.
 	Posts,
+	/// Who the members are, and which roles they hold.
+	Members,
+	/// Custom emoji and stickers.
+	Expressions,
+	/// Webhooks and connected apps.
+	Integrations,
+	/// Creating new servers, which belongs to the account rather than to one server.
+	Servers,
+	/// Messages, reactions, pins and threads, written as the user. Reading is set per channel.
+	Messages,
+	/// Acting on other members, and the audit log.
+	Moderation,
+	/// The user's profile, status, server list and notifications.
+	Profile,
+	/// Friend requests, blocking and notes.
+	Friends,
+	/// Private conversations, only with the people and groups the user picked.
+	Direct,
+	/// Bot commands and buttons in shared servers.
+	Bots,
+	/// Joining, leaving and deleting servers.
+	Memberships,
 }
 impl Area {
-	pub const ALL: [Self; 5] = [
+	pub const ALL: [Self; 16] = [
 		Self::Channels,
 		Self::Roles,
 		Self::Settings,
 		Self::Invites,
 		Self::Posts,
+		Self::Messages,
+		Self::Members,
+		Self::Moderation,
+		Self::Expressions,
+		Self::Integrations,
+		Self::Servers,
+		Self::Profile,
+		Self::Friends,
+		Self::Direct,
+		Self::Bots,
+		Self::Memberships,
 	];
 }
 
@@ -47,7 +86,7 @@ pub enum Access {
 	Allow,
 }
 
-/// Off unless stored, so an agent paired before changes existed stays read-only.
+/// Off unless stored, so an agent gains nothing from an area added after it was paired.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Permissions {
@@ -56,14 +95,38 @@ pub struct Permissions {
 	pub settings: Access,
 	pub invites: Access,
 	pub posts: Access,
+	pub members: Access,
+	pub expressions: Access,
+	pub integrations: Access,
+	pub servers: Access,
+	pub messages: Access,
+	pub moderation: Access,
+	pub profile: Access,
+	pub friends: Access,
+	pub direct: Access,
+	pub bots: Access,
+	pub memberships: Access,
 }
 impl Permissions {
+	/// Where a new agent starts: it may ask about the servers it is given, but nothing that
+	/// reaches beyond them.
 	pub const ASK: Self = Self {
 		channels: Access::Ask,
 		roles: Access::Ask,
 		settings: Access::Ask,
 		invites: Access::Ask,
 		posts: Access::Ask,
+		members: Access::Ask,
+		expressions: Access::Ask,
+		integrations: Access::Ask,
+		servers: Access::Ask,
+		messages: Access::Ask,
+		moderation: Access::Ask,
+		profile: Access::Off,
+		friends: Access::Off,
+		direct: Access::Off,
+		bots: Access::Off,
+		memberships: Access::Off,
 	};
 	pub fn get(self, area: Area) -> Access {
 		match area {
@@ -72,6 +135,17 @@ impl Permissions {
 			Area::Settings => self.settings,
 			Area::Invites => self.invites,
 			Area::Posts => self.posts,
+			Area::Members => self.members,
+			Area::Expressions => self.expressions,
+			Area::Integrations => self.integrations,
+			Area::Servers => self.servers,
+			Area::Messages => self.messages,
+			Area::Moderation => self.moderation,
+			Area::Profile => self.profile,
+			Area::Friends => self.friends,
+			Area::Direct => self.direct,
+			Area::Bots => self.bots,
+			Area::Memberships => self.memberships,
 		}
 	}
 	pub fn set(&mut self, area: Area, access: Access) {
@@ -81,6 +155,17 @@ impl Permissions {
 			Area::Settings => &mut self.settings,
 			Area::Invites => &mut self.invites,
 			Area::Posts => &mut self.posts,
+			Area::Members => &mut self.members,
+			Area::Expressions => &mut self.expressions,
+			Area::Integrations => &mut self.integrations,
+			Area::Servers => &mut self.servers,
+			Area::Messages => &mut self.messages,
+			Area::Moderation => &mut self.moderation,
+			Area::Profile => &mut self.profile,
+			Area::Friends => &mut self.friends,
+			Area::Direct => &mut self.direct,
+			Area::Bots => &mut self.bots,
+			Area::Memberships => &mut self.memberships,
 		} = access;
 	}
 }
@@ -96,6 +181,14 @@ pub struct Agent {
 	pub guilds: Vec<Id>,
 	#[serde(default)]
 	pub permissions: Permissions,
+	/// Channels whose messages, threads included, this agent may read. None until the user
+	/// picks some, whatever `permissions` says.
+	#[serde(default)]
+	pub readable: Vec<Id>,
+	/// Users, and channel IDs of group conversations, this agent may write to and read from
+	/// once [`Area::Direct`] is on.
+	#[serde(default)]
+	pub people: Vec<Id>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +220,9 @@ pub struct Rules {
 	/// Oldest first.
 	#[serde(default)]
 	pub log: Vec<LogEntry>,
+	/// The only folder agents may upload pictures from. None until the user picks one.
+	#[serde(default)]
+	pub folder: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,6 +262,7 @@ impl Config {
 					account,
 					agents: Vec::new(),
 					log: Vec::new(),
+					folder: None,
 				});
 				self.accounts.len() - 1
 			});
@@ -185,6 +282,7 @@ impl Config {
 			.retain(|rules| rules.account.0 != 0 && accounts.insert(rules.account));
 		self.accounts.truncate(MAX_ACCOUNTS);
 		for rules in &mut self.accounts {
+			rules.folder.take_if(|folder| !valid_folder(folder));
 			let mut ids = std::collections::BTreeSet::new();
 			rules
 				.agents
@@ -194,6 +292,12 @@ impl Config {
 				agent.guilds.sort_unstable();
 				agent.guilds.dedup();
 				agent.guilds.truncate(MAX_GUILDS);
+				agent.readable.sort_unstable();
+				agent.readable.dedup();
+				agent.readable.truncate(MAX_READABLE);
+				agent.people.sort_unstable();
+				agent.people.dedup();
+				agent.people.truncate(MAX_PEOPLE);
 			}
 			rules
 				.log
@@ -214,6 +318,10 @@ impl Rules {
 		}
 		self.log.push(entry);
 	}
+}
+
+pub fn valid_folder(folder: &str) -> bool {
+	folder.len() <= MAX_FOLDER_BYTES && std::path::Path::new(folder).is_absolute()
 }
 
 pub fn valid_name(name: &str) -> bool {

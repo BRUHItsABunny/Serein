@@ -926,6 +926,31 @@ impl MessagingUi {
 		}
 	}
 
+	/// Publishes what is given, as if the user had picked it here.
+	pub fn set_own_status(
+		&mut self,
+		presence: Option<PresenceStatus>,
+		text: Option<String>,
+		clear_after_minutes: Option<u32>,
+	) {
+		if let Some(presence) = presence {
+			self.own_presence.status = presence;
+		}
+		if let Some(text) = text {
+			let expires = clear_after_minutes.map(|minutes| {
+				let now = std::time::SystemTime::now()
+					.duration_since(std::time::UNIX_EPOCH)
+					.map_or(0, |now| u64::try_from(now.as_millis()).unwrap_or(0));
+				now + u64::from(minutes) * 60_000
+			});
+			self.own_presence_expires = expires;
+			self.own_presence.expires_at_ms = expires;
+			self.account_menu.draft.clone_from(&text);
+			self.own_presence.custom_status = text;
+		}
+		self.own_presence_changed = true;
+	}
+
 	/// Trimmed draft, whether it is publishable, and whether it differs from what is live.
 	fn custom_status_draft(&self) -> (String, bool, bool) {
 		let draft = self.account_menu.draft.trim().to_owned();

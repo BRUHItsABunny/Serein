@@ -2,7 +2,7 @@
 use crate::{
 	http::{self, Refusal},
 	rpc::{self, Step},
-	tools::{self, Tool},
+	tools::{self, Granted, Tool},
 };
 use std::{
 	collections::HashMap,
@@ -33,6 +33,8 @@ const RATE_LIMIT: u32 = 120;
 pub struct Credential {
 	pub agent: u64,
 	pub hash: [u8; 32],
+	/// Decides only which tools are listed; the state owner checks every call itself.
+	pub granted: Granted,
 }
 
 /// One authenticated tool call. The receiver looks the agent up again: it may have been
@@ -133,12 +135,12 @@ async fn connection(mut stream: TcpStream, shared: &Shared) {
 }
 
 impl Shared {
-	fn agent(&self, hash: &[u8; 32]) -> Option<u64> {
+	fn agent(&self, hash: &[u8; 32]) -> Option<(u64, Granted)> {
 		self.credentials
 			.borrow()
 			.iter()
 			.find(|credential| credential.hash == *hash)
-			.map(|credential| credential.agent)
+			.map(|credential| (credential.agent, credential.granted))
 	}
 	fn admit(&self, agent: u64) -> bool {
 		let Ok(mut rates) = self.rates.lock() else {
@@ -151,13 +153,13 @@ impl Shared {
 		*count <= RATE_LIMIT
 	}
 	async fn answer(&self, request: http::Request) -> (u16, Vec<u8>) {
-		let Some(agent) = self.agent(&request.token) else {
+		let Some((agent, granted)) = self.agent(&request.token) else {
 			return (401, Vec::new());
 		};
 		if !self.admit(agent) {
 			return (429, Vec::new());
 		}
-		let value = match rpc::handle(&request.body) {
+		let value = match rpc::handle(&request.body, granted) {
 			Step::Accepted => return (202, Vec::new()),
 			Step::Reply(value) => value,
 			Step::Call { id, tool } => {
@@ -197,7 +199,11 @@ mod tests {
 	}
 	async fn host() -> Host {
 		let (token, hash) = crate::new_token().unwrap();
-		let (credentials, receive) = watch::channel(vec![Credential { agent: 7, hash }]);
+		let (credentials, receive) = watch::channel(vec![Credential {
+			agent: 7,
+			hash,
+			granted: Granted::default(),
+		}]);
 		let (send, calls) = mpsc::channel(4);
 		let listener = bind(0).await.unwrap();
 		let port = listener.local_addr().unwrap().port();

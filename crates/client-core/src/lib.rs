@@ -1,5 +1,7 @@
 //! Single UI-thread state owner. Adapters deliver generation-tagged typed events.
+pub mod agent_account;
 pub mod agent_changes;
+pub mod agent_messages;
 pub mod application_commands;
 pub mod archives;
 pub mod auth;
@@ -4753,6 +4755,7 @@ impl Event {
 				| Event::AgentChange(agent_changes::Event {
 					result: Ok(agent_changes::Outcome::Channel { .. }
 						| agent_changes::Outcome::ChannelDeleted(_)
+						| agent_changes::Outcome::Admin(_)
 						| agent_changes::Outcome::Roles { .. }),
 					..
 				})
