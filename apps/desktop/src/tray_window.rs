@@ -33,6 +33,18 @@ pub struct State {
 	focused: bool,
 }
 
+/// Whether the client identity reports "focused": raw keyboard focus alone can stay stale
+/// or true while Windows minimizes the window, so hidden/minimized/unmapped override it.
+#[allow(dead_code)]
+pub fn activity_focused(
+	raw_focused: bool,
+	minimized: bool,
+	hidden: bool,
+	window_visible: bool,
+) -> bool {
+	raw_focused && !minimized && !hidden && window_visible
+}
+
 /// Frames a winit hide gets to take effect before it counts as failed.
 const HIDE_CONFIRM_FRAMES: u8 = 3;
 
@@ -290,7 +302,7 @@ fn usable(
 
 #[cfg(test)]
 mod tests {
-	use super::{HIDE_CONFIRM_FRAMES, HideOutcome, hide_outcome};
+	use super::{HIDE_CONFIRM_FRAMES, HideOutcome, activity_focused, hide_outcome};
 
 	#[test]
 	fn hide_confirmed_when_window_disappears_or_minimizes() {
@@ -395,5 +407,13 @@ mod tests {
 				"only a compositor that minimizes may keep the window open in the tray"
 			);
 		}
+	}
+	#[test]
+	fn minimized_and_tray_hidden_are_not_focused() {
+		assert!(activity_focused(true, false, false, true));
+		assert!(!activity_focused(true, true, false, true), "minimized");
+		assert!(!activity_focused(true, false, true, true), "tray hidden");
+		assert!(!activity_focused(true, false, false, false), "unmapped");
+		assert!(!activity_focused(false, false, false, true));
 	}
 }

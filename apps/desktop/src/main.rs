@@ -6781,8 +6781,19 @@ impl eframe::App for Desktop {
 			}
 		}
 		// The client identity says whether the app is in use: focused, or in a connected call.
-		discord_gateway::set_activity(
+		// Windows can keep raw focus true while minimized; hidden/unmapped never counts.
+		let minimized = raw_input
+			.viewports
+			.get(&raw_input.viewport_id)
+			.is_some_and(|viewport| viewport.minimized == Some(true));
+		let app_focused = tray_window::activity_focused(
 			raw_input.focused,
+			minimized,
+			self.tray_window.hidden,
+			self.window.is_visible() != Some(false),
+		);
+		discord_gateway::set_activity(
+			app_focused,
 			self.state
 				.voice
 				.active
@@ -6958,11 +6969,17 @@ impl eframe::App for Desktop {
 			.as_ref()
 			.is_some_and(|connection| *connection.afk.borrow());
 		self.sync_fonts(ctx);
-		// Raw focus follows the window even while it is hidden and runs no UI pass.
-		self.hotkeys.set_activity(
-			ctx.input(|input| input.raw.focused),
-			self.state.voice.active.is_some(),
+		// Raw focus follows the window even while it is hidden; hidden/minimized never counts.
+		let raw_focused = ctx.input(|input| input.raw.focused);
+		let minimized = ctx.input(|input| input.viewport().minimized == Some(true));
+		let focused = tray_window::activity_focused(
+			raw_focused,
+			minimized,
+			self.tray_window.hidden,
+			self.window.is_visible() != Some(false),
 		);
+		self.hotkeys
+			.set_activity(focused, self.state.voice.active.is_some());
 		self.hotkeys.sync(
 			&self.messaging.keybinds,
 			self.messaging.voice_push_to_talk,
