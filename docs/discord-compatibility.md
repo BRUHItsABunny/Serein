@@ -3692,6 +3692,7 @@ account was used: the evidence is synthetic loopback tests and the offline demo.
 | Create a server | `POST /guilds`, as the app's own dialog does | Unofficial; live-unverified here |
 | List members | `POST /guilds/{guild}/members-search`, then `GET /guilds/{guild}` | Unofficial; live-unverified here |
 | Member roles, emoji, stickers, webhooks, apps | The routes the app's own screens use, described above | As described there |
+| Nicknames, timeouts, kicks, bans, prunes, audit log | The routes the app's own screens use, described above. Serein has no route for lifting a ban. | As described there |
 | Roles, server settings, invites | The routes the app's own screens use, described above | As described there |
 
 - Serein assumes that Discord does not copy a category's permissions to a channel created in

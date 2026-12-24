@@ -1,6 +1,6 @@
 //! Tools that change a server: argument parsing, schemas and results. The state owner checks
 //! the user's rules, asks for approval and runs them.
-use crate::messages;
+use crate::{audit, messages};
 use client_core::{
 	agent_changes::{Change, ChannelEdit, ChannelKind, ForumChange, Outcome, TagEdit},
 	server_actions::InviteOptions,
@@ -11,6 +11,7 @@ use model::{
 	forum, permission_names,
 	permissions::Overwrite,
 	server_admin::{self, Action as Admin},
+	server_audit_log,
 	server_integrations::Action as Integrations,
 	server_invites::Action as Invites,
 	server_roles, server_settings,
@@ -423,6 +424,44 @@ fn admin(name: &str, args: &mut Args, file: &mut Option<String>) -> Parsed<Optio
 			role: args.id("role_id")?,
 			assigned: name == "give_role",
 		},
+		"set_nickname" => Admin::SetNickname {
+			user: args.id("user_id")?,
+			nick: Args::required("nickname", args.text("nickname")?)?,
+		},
+		"timeout_member" => Admin::Timeout {
+			user: args.id("user_id")?,
+			seconds: Some(
+				Args::required("minutes", args.number::<u32>("minutes")?)?.saturating_mul(60),
+			),
+		},
+		"remove_timeout" => Admin::Timeout {
+			user: args.id("user_id")?,
+			seconds: None,
+		},
+		"kick_member" => Admin::Kick {
+			user: args.id("user_id")?,
+		},
+		"ban_member" => Admin::Ban {
+			user: args.id("user_id")?,
+			delete_seconds: args
+				.number::<u32>("delete_message_hours")?
+				.unwrap_or(0)
+				.saturating_mul(3600),
+		},
+		"get_prune_count" | "prune_members" => Admin::Prune {
+			days: Args::required("days", args.number("days")?)?,
+			execute: name == "prune_members",
+		},
+		"list_audit_log" => Admin::AuditLog(server_audit_log::Query {
+			user: args.maybe_id("user_id")?,
+			action: args.take("action", "an action name as in the answer", |value| {
+				audit::ACTIONS
+					.iter()
+					.find(|(_, name)| value == name)
+					.map(|(action, _)| *action)
+			})?,
+			before: args.maybe_id("before")?,
+		}),
 		"list_emojis" => Admin::LoadEmojis,
 		"create_emoji" => {
 			*file = Some(Args::required("file", args.text("file")?)?);
@@ -512,6 +551,14 @@ pub fn name(change: &Change) -> &'static str {
 			Admin::LoadMembers(_) => "list_members",
 			Admin::SetRole { assigned: true, .. } => "give_role",
 			Admin::SetRole { .. } => "remove_role",
+			Admin::SetNickname { .. } => "set_nickname",
+			Admin::Timeout { seconds: None, .. } => "remove_timeout",
+			Admin::Timeout { .. } => "timeout_member",
+			Admin::Kick { .. } => "kick_member",
+			Admin::Ban { .. } => "ban_member",
+			Admin::Prune { execute: true, .. } => "prune_members",
+			Admin::Prune { .. } => "get_prune_count",
+			Admin::AuditLog(_) => "list_audit_log",
 			Admin::LoadEmojis => "list_emojis",
 			Admin::CreateEmoji { .. } => "create_emoji",
 			Admin::RenameEmoji { .. } => "rename_emoji",
@@ -638,6 +685,49 @@ pub fn result(change: &Change, outcome: &Outcome) -> Value {
 	}
 }
 
+fn audit_log(page: &server_audit_log::Page) -> Value {
+	let person = |id: Option<Id>| {
+		let user = page.users.iter().find(|user| Some(user.id) == id);
+		json!({"id": id, "username": user.and_then(|user| user.username.as_deref())})
+	};
+	let value = |patch: &Patch<String>| match patch {
+		Patch::Value(text) => json!(text),
+		_ => Value::Null,
+	};
+	json!({
+		"entries": page
+			.entries
+			.iter()
+			.map(|entry| json!({
+				"id": entry.id,
+				"at": model::threads::snowflake_ms(entry.id) / 1000,
+				"action": audit::ACTIONS
+					.iter()
+					.find(|(action, _)| *action == entry.action_type)
+					.map_or_else(|| json!(entry.action_type), |(_, name)| json!(name)),
+				"by": person(entry.user_id),
+				"target_id": entry.target_id,
+				"reason": entry.reason,
+				"changes": entry
+					.changes
+					.iter()
+					.map(|change| json!({
+						"field": change.key,
+						"old": value(&change.old),
+						"new": value(&change.new),
+					}))
+					.collect::<Vec<_>>(),
+				"details": entry
+					.options
+					.iter()
+					.map(|detail| json!({"field": detail.key, "value": detail.value}))
+					.collect::<Vec<_>>(),
+			}))
+			.collect::<Vec<_>>(),
+		"next_before": page.entries.last().filter(|_| page.has_more).map(|entry| entry.id),
+	})
+}
+
 /// Webhook addresses are secrets: only the settings screen can copy them.
 fn admin_result(change: &Change, result: &server_admin::Result) -> Value {
 	let Change::Admin(action) = change else {
@@ -711,7 +801,17 @@ fn admin_result(change: &Change, result: &server_admin::Result) -> Value {
 		(_, server_admin::Result::Member(member)) => json!({
 			"user_id": member.user.id,
 			"role_ids": member.roles,
+			"nickname": member.nick,
+			"timed_out_until": member.timeout_until.and_then(seconds),
 		}),
+		(Admin::Ban { user, .. }, _) => json!({"banned_user_id": user}),
+		(_, server_admin::Result::Kicked(user)) => json!({"removed_user_id": user}),
+		(Admin::Prune { execute: true, .. }, _) => json!({
+			"started": true,
+			"note": "Discord removes the members in the background.",
+		}),
+		(_, server_admin::Result::Pruned(count)) => json!({"members": count}),
+		(_, server_admin::Result::AuditLog(page)) => audit_log(page),
 		(_, server_admin::Result::Invites(snapshot)) => json!({"paused": snapshot.paused()}),
 		(action, server_admin::Result::Integrations(page)) => {
 			if let Some(items) = &page.integrations {
@@ -803,7 +903,9 @@ pub(crate) fn definition(
 		},
 		"annotations": {
 			"readOnlyHint": starts(&["list_", "get_", "search_"]),
-			"destructiveHint": starts(&["delete_", "remove_", "revoke_", "clear_"]),
+			"destructiveHint": starts(&[
+				"delete_", "remove_", "revoke_", "clear_", "kick_", "ban_", "prune_",
+			]),
 			"idempotentHint": false,
 			"openWorldHint": true,
 		},
@@ -876,6 +978,7 @@ pub(crate) fn definitions(granted: Permissions) -> Vec<Value> {
 		"moderators_only": flag("Only moderators may apply it"),
 	});
 	let user = text("Member's user ID from list_members");
+	let moderate = &[Area::Moderation, Area::Members][..];
 	let sticker_fields = json!({
 		"name": text("2 to 30 characters"),
 		"description": text("Empty, or 2 to 100 characters"),
@@ -1169,8 +1272,82 @@ pub(crate) fn definitions(granted: Permissions) -> Vec<Value> {
 			"remove_role",
 			"Remove role",
 			"Takes a role from a member. Load the member with list_members first.",
-			json!({"user_id": user, "role_id": text("Role ID from list_roles")}),
+			json!({"user_id": user.clone(), "role_id": text("Role ID from list_roles")}),
 			&["user_id", "role_id"],
+		),
+		tool(
+			moderate,
+			"set_nickname",
+			"Set nickname",
+			"Changes a member's nickname in this server. Load the member with list_members first.",
+			json!({
+				"user_id": user.clone(),
+				"nickname": text("Up to 32 characters; empty removes it"),
+			}),
+			&["user_id", "nickname"],
+		),
+		tool(
+			moderate,
+			"timeout_member",
+			"Time out member",
+			"Stops a member from writing, reacting and joining voice for a while. Load the member with list_members first.",
+			json!({"user_id": user.clone(), "minutes": number(1, 40320, "At most 28 days")}),
+			&["user_id", "minutes"],
+		),
+		tool(
+			moderate,
+			"remove_timeout",
+			"Remove timeout",
+			"Ends a member's timeout early. Load the member with list_members first.",
+			json!({"user_id": user.clone()}),
+			&["user_id"],
+		),
+		tool(
+			moderate,
+			"kick_member",
+			"Kick member",
+			"Removes a member, who can return with a new invite. The user is always asked. Load the member with list_members first.",
+			json!({"user_id": user.clone()}),
+			&["user_id"],
+		),
+		tool(
+			moderate,
+			"ban_member",
+			"Ban member",
+			"Bans a member. Serein cannot lift a ban. The user is always asked. Load the member with list_members first.",
+			json!({
+				"user_id": user,
+				"delete_message_hours": number(0, 168, "Also deletes their messages from this many past hours; 0 unless given"),
+			}),
+			&["user_id"],
+		),
+		tool(
+			&[Area::Moderation],
+			"get_prune_count",
+			"Count inactive members",
+			"Counts members without roles who have been inactive for a number of days.",
+			json!({"days": number(1, 30, "Days of inactivity")}),
+			&["days"],
+		),
+		tool(
+			&[Area::Moderation],
+			"prune_members",
+			"Prune members",
+			"Removes every member without roles who has been inactive. Call get_prune_count with the same days first. The user is always asked.",
+			json!({"days": number(1, 30, "Days of inactivity")}),
+			&["days"],
+		),
+		tool(
+			&[Area::Moderation],
+			"list_audit_log",
+			"List audit log",
+			"Loads up to 50 entries of who changed what in the server, newest first. at is in Unix seconds.",
+			json!({
+				"user_id": text("Only actions by this user"),
+				"action": text("Only this action, named as in the answer, for example banned_member"),
+				"before": text("next_before of the previous answer, for older entries"),
+			}),
+			&[],
 		),
 		tool(
 			&[Area::Expressions],

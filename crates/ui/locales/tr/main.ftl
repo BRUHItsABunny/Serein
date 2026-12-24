@@ -5627,3 +5627,6 @@ agent-access-remove-reaction = Tepkiyi kaldır
 agent-access-reopen-thread = Konuyu yeniden aç
 agent-access-author = Yazan
 agent-access-new-text = Yeni metin
+agent-access-area-moderation = Moderasyon
+agent-access-ban-member = Üyeyi yasakla
+agent-access-prune-count = Çıkarılacak üyeler

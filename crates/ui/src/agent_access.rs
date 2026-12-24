@@ -273,6 +273,7 @@ impl AgentAccessUi {
 							Area::Posts => "agent-access-area-posts",
 							Area::Messages => "extensions-ui-tag-messages",
 							Area::Members => "server-settings-page-members",
+							Area::Moderation => "agent-access-area-moderation",
 							Area::Expressions => "agent-access-area-expressions",
 							Area::Integrations => "agent-access-area-integrations",
 							Area::Servers => "agent-access-area-servers",

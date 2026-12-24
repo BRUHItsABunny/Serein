@@ -5670,3 +5670,6 @@ agent-access-remove-reaction = Odebrat reakci
 agent-access-reopen-thread = Znovu otevřít vlákno
 agent-access-author = Autor
 agent-access-new-text = Nový text
+agent-access-area-moderation = Moderování
+agent-access-ban-member = Zabanovat člena
+agent-access-prune-count = Počet odebraných členů

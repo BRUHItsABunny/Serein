@@ -36,7 +36,7 @@ fn area_quota(area: Area) -> usize {
 	match area {
 		Area::Posts | Area::Integrations | Area::Servers => 10,
 		Area::Messages => 20,
-		Area::Members | Area::Expressions => 30,
+		Area::Members | Area::Expressions | Area::Moderation => 30,
 		Area::Channels | Area::Roles | Area::Settings | Area::Invites => QUOTA,
 	}
 }

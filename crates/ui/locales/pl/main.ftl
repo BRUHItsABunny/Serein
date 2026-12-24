@@ -5672,3 +5672,6 @@ agent-access-remove-reaction = Usuń reakcję
 agent-access-reopen-thread = Otwórz wątek ponownie
 agent-access-author = Autor
 agent-access-new-text = Nowa treść
+agent-access-area-moderation = Moderacja
+agent-access-ban-member = Zbanuj członka
+agent-access-prune-count = Członkowie do usunięcia

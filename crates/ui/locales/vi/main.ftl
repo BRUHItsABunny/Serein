@@ -5698,3 +5698,6 @@ agent-access-remove-reaction = Gỡ biểu cảm
 agent-access-reopen-thread = Mở lại chủ đề
 agent-access-author = Người viết
 agent-access-new-text = Nội dung mới
+agent-access-area-moderation = Kiểm duyệt
+agent-access-ban-member = Cấm thành viên
+agent-access-prune-count = Số thành viên sẽ bị xóa

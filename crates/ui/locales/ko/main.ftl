@@ -5662,3 +5662,6 @@ agent-access-remove-reaction = 반응 제거
 agent-access-reopen-thread = 스레드 다시 열기
 agent-access-author = 작성자
 agent-access-new-text = 새 내용
+agent-access-area-moderation = 멤버 관리 조치
+agent-access-ban-member = 멤버 차단
+agent-access-prune-count = 내보낼 멤버 수

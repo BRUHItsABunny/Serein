@@ -353,6 +353,12 @@ impl Change {
 				Admin::Invites(_) => &[Area::Invites],
 				Admin::Integrations(_) => &[Area::Integrations],
 				Admin::SetRole { .. } => &[Area::Members, Area::Roles],
+				// Their target has to be found with list_members.
+				Admin::SetNickname { .. }
+				| Admin::Timeout { .. }
+				| Admin::Kick { .. }
+				| Admin::Ban { .. } => &[Area::Moderation, Area::Members],
+				Admin::Prune { .. } | Admin::AuditLog(_) => &[Area::Moderation],
 				Admin::LoadEmojis
 				| Admin::CreateEmoji { .. }
 				| Admin::RenameEmoji { .. }
@@ -484,9 +490,11 @@ pub struct Listed {
 	pub members: Vec<server_admin::Member>,
 	pub integrations: Option<Vec<model::server_integrations::Integration>>,
 	pub webhooks: Option<Vec<Webhook>>,
+	/// Days of inactivity last counted, and how many members a prune would remove.
+	pub prunable: Option<(u8, u64)>,
 }
 impl Listed {
-	fn remember(&mut self, guild: Id, result: &server_admin::Result) {
+	fn remember(&mut self, guild: Id, counted_days: Option<u8>, result: &server_admin::Result) {
 		if self.guild != Some(guild) {
 			*self = Self {
 				guild: Some(guild),
@@ -503,6 +511,12 @@ impl Listed {
 		match result {
 			server_admin::Result::Members(page) => page.items.iter().for_each(member),
 			server_admin::Result::Member(one) => member(one),
+			server_admin::Result::Kicked(user) => {
+				self.members.retain(|known| known.user.id != *user);
+			}
+			server_admin::Result::Pruned(count) => {
+				self.prunable = counted_days.zip(*count);
+			}
 			server_admin::Result::Emojis(page) => self.emojis = Some(page.clone()),
 			server_admin::Result::Stickers(page) => self.stickers = Some(page.clone()),
 			server_admin::Result::Integrations(page) => {
@@ -541,6 +555,8 @@ pub struct Tracker {
 	pending: Option<(u64, Id)>,
 	finished: Option<(u64, Result<Outcome, Failure>)>,
 	listed: Listed,
+	/// Days of inactivity the running request counts members for.
+	counting: Option<u8>,
 	known: agent_messages::Known,
 }
 
@@ -919,6 +935,43 @@ impl State {
 						&& (own || self.outranks_member(guild, *user, &member.roles)),
 				)
 			}
+			Admin::SetNickname { user, nick } => {
+				if !plain(nick) {
+					return Err("nickname has hidden characters.");
+				}
+				self.check_agent_target(guild, *user, p::MANAGE_NICKNAMES)
+			}
+			Admin::Kick { user } => self.check_agent_target(guild, *user, p::KICK_MEMBERS),
+			Admin::Ban { user, .. } => self.check_agent_target(guild, *user, p::BAN_MEMBERS),
+			Admin::Timeout { user, .. } => {
+				self.check_agent_target(guild, *user, p::MODERATE_MEMBERS)?;
+				let held = listed
+					.and_then(|listed| listed.member(*user))
+					.map_or(&[][..], |member| &member.roles);
+				if self.guild_roles(guild).is_none_or(|roles| {
+					roles.iter().any(|role| {
+						(role.id == guild || held.contains(&role.id))
+							&& role.bits & p::ADMINISTRATOR != 0
+					})
+				}) {
+					return Err("Discord does not time out administrators.");
+				}
+				Ok(())
+			}
+			Admin::Prune { days, execute } => {
+				if *execute {
+					match listed.and_then(|listed| listed.prunable) {
+						Some((counted, _)) if counted != *days => {
+							return Err("Call get_prune_count for this number of days first.");
+						}
+						None => return Err("Call get_prune_count first."),
+						Some((_, 0)) => return Err("No member has been inactive that long."),
+						Some(_) => {}
+					}
+				}
+				permitted(self.guild_permission(guild, p::MANAGE_GUILD | p::KICK_MEMBERS))
+			}
+			Admin::AuditLog(_) => permitted(self.can_open_audit_log_settings(guild)),
 			Admin::Integrations(action) => {
 				let hook = |id: Id| {
 					let hook = listed
@@ -992,6 +1045,25 @@ impl State {
 			_ => Err(NOT_OFFERED),
 		}
 	}
+	/// A member an agent acts on: listed, someone else, and ranked below the user.
+	fn check_agent_target(
+		&self,
+		guild: Id,
+		user: Id,
+		permission: u128,
+	) -> Result<(), &'static str> {
+		let member = self
+			.agent_listed(guild)
+			.and_then(|listed| listed.member(user))
+			.ok_or("Find this member with list_members first.")?;
+		if self.user.as_ref().is_some_and(|own| own.id == user) {
+			return Err("This is the user's own account.");
+		}
+		(self.guild_permission(guild, permission)
+			&& self.outranks_member(guild, user, &member.roles))
+		.then_some(())
+		.ok_or(NO_PERMISSION)
+	}
 	/// Whether the user must approve this even where the agent may otherwise act alone:
 	/// deletions, powerful permissions, anything that opens access up, and safety settings.
 	pub fn agent_change_needs_approval(&self, guild: Id, change: &Change) -> bool {
@@ -1027,7 +1099,11 @@ impl State {
 			Change::CreateServer { .. } => true,
 			Change::EditForum { edit, .. } => !edit.remove_tags.is_empty(),
 			Change::Admin(action) => match &**action {
-				Admin::DeleteEmoji { .. } | Admin::DeleteSticker { .. } => true,
+				Admin::DeleteEmoji { .. }
+				| Admin::DeleteSticker { .. }
+				| Admin::Kick { .. }
+				| Admin::Ban { .. }
+				| Admin::Prune { .. } => true,
 				Admin::SetRole {
 					role,
 					assigned: true,
@@ -1110,6 +1186,16 @@ impl State {
 		self.agent_changes.sequence += 1;
 		let request = self.agent_changes.sequence;
 		self.agent_changes.pending = Some((request, guild));
+		self.agent_changes.counting = match &change {
+			Change::Admin(action) => match **action {
+				Admin::Prune {
+					days,
+					execute: false,
+				} => Some(days),
+				_ => None,
+			},
+			_ => None,
+		};
 		self.agent_changes.finished = None;
 		Ok((
 			request,
@@ -1211,7 +1297,10 @@ impl State {
 					let _ = self.insert_post(parent, post);
 				}
 			}
-			Ok(Outcome::Admin(result)) => self.agent_changes.listed.remember(guild, result),
+			Ok(Outcome::Admin(result)) => {
+				let days = self.agent_changes.counting;
+				self.agent_changes.listed.remember(guild, days, result);
+			}
 			// The Gateway repeats new messages and threads to every window.
 			Ok(Outcome::Messages { action, answer }) => {
 				self.agent_changes.known.remember(action, answer);
@@ -1526,22 +1615,50 @@ mod tests {
 			}),
 		});
 		assert!(state.agent_change_needs_approval(GUILD, &give(50, 4)));
-		// Moderation and webhook addresses are not offered, even to the owner.
+		// Moderation needs its own permission, someone else as target, and a lower rank.
+		let kick = |user| admin(Admin::Kick { user: Id(user) });
+		assert_eq!(
+			state.check_agent_change(GUILD, &kick(50)),
+			Err(NO_PERMISSION)
+		);
+		assert!(state.agent_change_needs_approval(GUILD, &kick(50)));
+		// A webhook's address is not offered, even to the owner.
 		state.permissions.guilds.get_mut(&GUILD).unwrap().owner = Some(Id(1));
 		state.permissions.clear_cache();
-		for action in [
-			Admin::Kick { user: Id(50) },
-			Admin::Integrations(Integrations::CopyWebhookUrl {
-				scope: None,
-				webhook: Id(9),
-				channel: CHANNEL,
+		assert_eq!(state.check_agent_change(GUILD, &kick(50)), Ok(()));
+		assert!(state.check_agent_change(GUILD, &kick(1)).is_err());
+		// Administrators cannot be timed out, whoever asks.
+		let timeout = |user| {
+			admin(Admin::Timeout {
+				user: Id(user),
+				seconds: Some(60),
+			})
+		};
+		assert_eq!(state.check_agent_change(GUILD, &timeout(50)), Ok(()));
+		assert!(state.check_agent_change(GUILD, &timeout(60)).is_err());
+		// The user approves a prune by its count, so it has to be known for the same days.
+		let prune = |days, execute| admin(Admin::Prune { days, execute });
+		assert!(state.check_agent_change(GUILD, &prune(7, true)).is_err());
+		let (request, _) = state.request_agent_change(GUILD, prune(7, false)).unwrap();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: StateEvent::AgentChange(Event {
+				guild: GUILD,
+				request,
+				result: Ok(Outcome::Admin(Box::new(server_admin::Result::Pruned(
+					Some(3),
+				)))),
 			}),
-		] {
-			assert_eq!(
-				state.check_agent_change(GUILD, &admin(action)),
-				Err(NOT_OFFERED)
-			);
-		}
+		});
+		assert_eq!(state.check_agent_change(GUILD, &prune(7, true)), Ok(()));
+		assert!(state.check_agent_change(GUILD, &prune(1, true)).is_err());
+		assert!(state.agent_change_needs_approval(GUILD, &prune(7, true)));
+		let address = admin(Admin::Integrations(Integrations::CopyWebhookUrl {
+			scope: None,
+			webhook: Id(9),
+			channel: CHANNEL,
+		}));
+		assert_eq!(state.check_agent_change(GUILD, &address), Err(NOT_OFFERED));
 		// Updates may be missed while disconnected, so the list does not outlive it.
 		state.cancel_agent_change();
 		assert!(state.check_agent_change(GUILD, &give(50, 4)).is_err());

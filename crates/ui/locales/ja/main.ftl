@@ -5624,3 +5624,6 @@ agent-access-remove-reaction = リアクションを取り消す
 agent-access-reopen-thread = スレッドを再開
 agent-access-author = 投稿者
 agent-access-new-text = 新しい本文
+agent-access-area-moderation = モデレーション
+agent-access-ban-member = メンバーをBAN
+agent-access-prune-count = 削除されるメンバー数

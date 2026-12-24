@@ -373,7 +373,8 @@ pub fn execute_admin(
 		}
 		Action::Voice { user, .. } => Outcome::VoiceUpdated(user),
 		Action::Kick { user } | Action::Ban { user, .. } => Outcome::Kicked(user),
-		Action::Prune { .. } => Outcome::Pruned(Some(0)),
+		Action::Prune { execute: false, .. } => Outcome::Pruned(Some(4)),
+		Action::Prune { .. } => Outcome::Pruned(None),
 		Action::ShowMembers { enabled } => Outcome::ChannelList(enabled),
 	};
 	assert!(

@@ -302,6 +302,12 @@ fn title(change: &Change) -> (&'static str, bool) {
 			Admin::Invites(_) => ("server-invites-show-pause-invites", false),
 			Admin::SetRole { assigned: true, .. } => ("agent-access-give-role", false),
 			Admin::SetRole { .. } => ("agent-access-remove-role", false),
+			Admin::SetNickname { .. } => ("server-admin-member-menu-change-nickname", false),
+			Admin::Timeout { seconds: None, .. } => ("moderation-remove-timeout", false),
+			Admin::Timeout { .. } => ("moderation-confirm-timeout", false),
+			Admin::Kick { .. } => ("server-admin-dialog-kick-member", true),
+			Admin::Ban { .. } => ("agent-access-ban-member", true),
+			Admin::Prune { .. } => ("server-admin-dialog-prune-members", true),
 			Admin::CreateEmoji { .. } => ("server-admin-emojis-upload-emoji", false),
 			Admin::RenameEmoji { .. } => ("agent-access-rename-emoji", false),
 			Admin::DeleteEmoji { .. } => ("server-admin-emojis-delete-emoji", true),
@@ -494,6 +500,12 @@ fn admin_rows(state: &State, guild: Id, action: &Admin, rows: &mut Rows) {
 				.map_or_else(|| id.to_string(), |row| format!(":{}:", row.emoji.name)),
 		)
 	};
+	let member = |user: Id| {
+		(
+			"channel-permissions-targets-member",
+			member_name(state, guild, user),
+		)
+	};
 	match action {
 		Admin::SetRole { user, role, .. } => {
 			rows.push((
@@ -504,6 +516,42 @@ fn admin_rows(state: &State, guild: Id, action: &Admin, rows: &mut Rows) {
 				"channel-permissions-targets-role",
 				target_name(state, guild, 0, *role),
 			));
+		}
+		Admin::SetNickname { user, nick } => {
+			rows.push(member(*user));
+			rows.push(("server-admin-dialog-nickname", text(nick)));
+		}
+		Admin::Timeout { user, seconds } => {
+			rows.push(member(*user));
+			if let Some(seconds) = seconds {
+				rows.push(("polls-creator-duration", duration(*seconds)));
+			}
+		}
+		Admin::Kick { user } => rows.push(member(*user)),
+		Admin::Ban {
+			user,
+			delete_seconds,
+		} => {
+			rows.push(member(*user));
+			rows.push((
+				"moderation-delete-history",
+				if *delete_seconds == 0 {
+					tr("moderation-delete-none")
+				} else {
+					duration(*delete_seconds)
+				},
+			));
+		}
+		Admin::Prune { days, .. } => {
+			rows.push((
+				"server-admin-dialog-inactive-for",
+				duration(u32::from(*days) * 86400),
+			));
+			if let Some((counted, count)) = listed.and_then(|listed| listed.prunable)
+				&& counted == *days
+			{
+				rows.push(("agent-access-prune-count", count.to_string()));
+			}
 		}
 		Admin::CreateEmoji { name, .. } => {
 			rows.push(("server-admin-emojis-name", name.clone()));

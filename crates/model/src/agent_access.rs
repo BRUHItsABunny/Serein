@@ -38,9 +38,11 @@ pub enum Area {
 	Servers,
 	/// Messages, reactions, pins and threads, written as the user. Reading is set per channel.
 	Messages,
+	/// Acting on other members, and the audit log.
+	Moderation,
 }
 impl Area {
-	pub const ALL: [Self; 10] = [
+	pub const ALL: [Self; 11] = [
 		Self::Channels,
 		Self::Roles,
 		Self::Settings,
@@ -48,6 +50,7 @@ impl Area {
 		Self::Posts,
 		Self::Messages,
 		Self::Members,
+		Self::Moderation,
 		Self::Expressions,
 		Self::Integrations,
 		Self::Servers,
@@ -80,6 +83,7 @@ pub struct Permissions {
 	pub integrations: Access,
 	pub servers: Access,
 	pub messages: Access,
+	pub moderation: Access,
 }
 impl Permissions {
 	pub const ASK: Self = Self {
@@ -93,6 +97,7 @@ impl Permissions {
 		integrations: Access::Ask,
 		servers: Access::Ask,
 		messages: Access::Ask,
+		moderation: Access::Ask,
 	};
 	pub fn get(self, area: Area) -> Access {
 		match area {
@@ -106,6 +111,7 @@ impl Permissions {
 			Area::Integrations => self.integrations,
 			Area::Servers => self.servers,
 			Area::Messages => self.messages,
+			Area::Moderation => self.moderation,
 		}
 	}
 	pub fn set(&mut self, area: Area, access: Access) {
@@ -120,6 +126,7 @@ impl Permissions {
 			Area::Integrations => &mut self.integrations,
 			Area::Servers => &mut self.servers,
 			Area::Messages => &mut self.messages,
+			Area::Moderation => &mut self.moderation,
 		} = access;
 	}
 }

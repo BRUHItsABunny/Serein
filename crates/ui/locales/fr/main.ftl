@@ -5649,3 +5649,6 @@ agent-access-remove-reaction = Retirer la réaction
 agent-access-reopen-thread = Rouvrir le fil
 agent-access-author = Écrit par
 agent-access-new-text = Nouveau texte
+agent-access-area-moderation = Modération
+agent-access-ban-member = Bannir le membre
+agent-access-prune-count = Membres à expulser

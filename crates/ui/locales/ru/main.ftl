@@ -5694,3 +5694,6 @@ agent-access-remove-reaction = Убрать реакцию
 agent-access-reopen-thread = Открыть ветку снова
 agent-access-author = Автор
 agent-access-new-text = Новый текст
+agent-access-area-moderation = Модерация
+agent-access-ban-member = Забанить участника
+agent-access-prune-count = Участников будет удалено

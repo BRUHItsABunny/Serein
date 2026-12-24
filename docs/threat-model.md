@@ -66,8 +66,9 @@ for that agent one by one, with their public threads; none are on at first, and 
 does not ask. An agent can change channels, roles and channel
 permissions, server settings and invites, publish forum posts as the user, send, edit, react to,
 pin and delete messages, send polls, manage threads, list members and
-give or take their roles, manage emoji and stickers, manage webhooks and connected apps, and
-create servers. Each of these areas is set per agent to Off, Ask or Allow, and tools of an area
+give or take their roles, manage emoji and stickers, manage webhooks and connected apps,
+create servers, and with the Moderation area set nicknames, time out, kick, ban and prune members and
+read the audit log. A prune needs a count for the same period first, which the question shows. Each of these areas is set per agent to Off, Ask or Allow, and tools of an area
 that is off are not offered. An
 existing message can be edited, deleted, pinned or reacted to only after an agent received it, so
 the window can show its author and the start of its text as last seen. An area added after an agent was paired stays Off for it; new
@@ -78,15 +79,15 @@ before deleting a channel or role, revoking an invite, clearing channel permissi
 moderation or admin permissions, removing a denial, opening a channel to or changing
 `@everyone`, moving a role that holds such permissions, or changing verification or the
 content filter, posting or editing text that mentions anyone, replying
-with a ping, deleting any message or thread, creating a server, creating, moving or
+with a ping, deleting any message or thread, a kick, ban or prune, creating a server, creating, moving or
 deleting a webhook, removing an app, resuming paused invites, deleting an emoji, sticker or
 forum tag, or giving a role that holds moderation or admin permissions in the server or any
 channel. It also asks after 60 unasked changes by one agent in an hour, and sooner for posts
-and webhooks (10), messages (20) and for members, emoji and stickers (30). The user's own
+and webhooks (10), messages (20) and for members, moderation, emoji and stickers (30). The user's own
 permissions and role rank bound every change, and access, rank and approval are checked again
 immediately before sending. One request is sent to Discord at a time, reads included, at least
 5 seconds apart across all agents, and changes are never retried automatically; an unconfirmed result is reported as unknown. There is no tool for
-raw API requests, credentials, bans, kicks, server deletion or ownership, and a webhook's
+raw API requests, credentials, lifting a ban, server deletion or ownership, and a webhook's
 address, which lets anyone post, is never returned to an agent. Under Allow, text
 that misleads an agent can still cause any change that does not ask.
 Pictures come only from one folder the user picks, named by plain file name: paths, links and

@@ -312,6 +312,7 @@ fn access(agent: &Agent) -> Value {
 		"webhooks_and_apps": label(Area::Integrations),
 		"create_servers": label(Area::Servers),
 		"messages": label(Area::Messages),
+		"moderation": label(Area::Moderation),
 		"readable_channels": agent.readable.len(),
 	})
 }

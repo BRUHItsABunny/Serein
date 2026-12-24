@@ -5654,3 +5654,6 @@ agent-access-remove-reaction = 移除反应
 agent-access-reopen-thread = 重新打开帖子
 agent-access-author = 作者
 agent-access-new-text = 新内容
+agent-access-area-moderation = 成员管理
+agent-access-ban-member = 封禁成员
+agent-access-prune-count = 将移除的成员数

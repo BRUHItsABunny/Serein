@@ -5718,3 +5718,6 @@ agent-access-remove-reaction = Remove reaction
 agent-access-reopen-thread = Reopen thread
 agent-access-author = Written by
 agent-access-new-text = New text
+agent-access-area-moderation = Moderation
+agent-access-ban-member = Ban member
+agent-access-prune-count = Members to remove
