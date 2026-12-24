@@ -458,7 +458,10 @@ impl Connection {
                         if matches!(&event,Event::Disconnected|Event::Resync) {let _=voice_online.send(false);}
                         if let Event::Voice(client_core::voice::Event::TakenOver{channel,request})=&event {let _=gateway_takeover.send_replace(Some((*channel,*request)));}
                         gateway_emit(event)
-                    }).await.err().unwrap_or(Failure::Network).protocol_at("Gateway connection: unsupported handshake or event");
+                    }).await;
+                    let error = match error { Ok(()) => Failure::Network, Err(error) => error };
+                    client_core::parity::event("GatewayStop", serde_json::json!({"error": format!("{error:?}")}));
+                    let error = error.protocol_at("Gateway connection: unsupported handshake or event");
                     // Gateway Expired is only close 4004; an earlier REST cause is kept.
                     if error==Failure::Expired {gateway_api.note_expiry("Gateway close 4004",None);}
                     gateway_api.stop_with(error);publish_terminal(&terminal_send, gateway_api.stop_reason().unwrap_or(error));gateway_wake.request_repaint();

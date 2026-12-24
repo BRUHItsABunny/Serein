@@ -2426,6 +2426,7 @@ async fn run_session(
 										if !participants.is_empty() { emit(Event::Voice(client_core::voice::Event::Snapshot { partial: false, guild: None, participants }))?; }
 										if !stage_instances.is_empty() { emit(Event::Voice(client_core::voice::Event::StageSnapshot { guild: None, instances: stage_instances }))?; }
 										state.failures = 0;
+										client_core::parity::event("ReadyDone", serde_json::json!({"ok":true}));
 										ready_at = Some(Instant::now());
 										// As recorded, the client names its heartbeat session to the new
 										// Gateway session and reports its use at once; the timed heartbeats
