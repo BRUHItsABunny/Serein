@@ -62,14 +62,14 @@ replies and requests per agent are bounded. Tool calls run on the thread that ow
 state, which looks the agent and its server list up again, so a revocation applies to calls
 already in flight. Tools see only servers the user chose and channels the account can view;
 messages, members and DMs are not exposed. An agent can change channels, roles and channel
-permissions, server settings and invites, each set per agent to Off, Ask or Allow. Agents
+permissions, server settings and invites, and publish forum posts as the user, each set per agent to Off, Ask or Allow. Agents
 paired before these settings existed stay Off and new ones start at Ask. Ask shows every
 value of the change in a window whose Approve button becomes active only after a short delay;
 closing it declines, and an unanswered question expires after 10 minutes. Allow still asks
 before deleting a channel or role, revoking an invite, clearing channel permissions, granting
 moderation or admin permissions, removing a denial, opening a channel to or changing
 `@everyone`, moving a role that holds such permissions, or changing verification or the
-content filter, and after 60 unasked changes by one agent in an hour. The user's own
+content filter, or posting text that mentions anyone, and after 60 unasked changes by one agent in an hour. The user's own
 permissions and role rank bound every change, and access, rank and approval are checked again
 immediately before sending. One request is sent to Discord at a time, reads included, at least
 5 seconds apart across all agents, and changes are never retried automatically; an unconfirmed result is reported as unknown. There is no tool for

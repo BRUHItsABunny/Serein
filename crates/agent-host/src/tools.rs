@@ -201,6 +201,20 @@ impl Read {
 						})
 					})
 					.collect();
+				if matches!(channel.kind, 15 | 16) {
+					value["tag_required"] = state.forum_requires_tag(channel.id).into();
+					value["tags"] = state
+						.forum_tags(channel.id)
+						.iter()
+						.map(|tag| {
+							json!({
+								"id": tag.id,
+								"name": tag.name,
+								"user_can_apply": state.can_apply_tag(channel.id, tag),
+							})
+						})
+						.collect();
+				}
 				value
 			}
 			Self::ListRoles(guild) => {
@@ -247,6 +261,7 @@ fn access(agent: &Agent) -> Value {
 		"roles_and_permissions": label(Area::Roles),
 		"server_settings": label(Area::Settings),
 		"invites": label(Area::Invites),
+		"forum_posts": label(Area::Posts),
 	})
 }
 
@@ -346,7 +361,7 @@ pub(crate) fn definitions() -> Value {
 		tool(
 			"get_channel",
 			"Get channel",
-			"Describes one channel with its permission overwrites.",
+			"Describes one channel with its permission overwrites, and a forum's tags.",
 			json!({
 				"type": "object",
 				"properties": {
@@ -507,6 +522,17 @@ mod tests {
 		] {
 			assert!(with(key, value.clone()).is_err(), "{key}: {value}");
 		}
+		let post = |tags| {
+			parse(
+				"create_forum_post",
+				json!({
+					"server_id": "10", "channel_id": "20", "title": "Rules",
+					"content": "Be kind.", "tag_ids": tags,
+				}),
+			)
+		};
+		assert!(post(json!(["70"])).is_ok());
+		assert!(post(json!([70])).is_err());
 		assert!(parse("send_message", json!({"server_id": "10"})).is_err());
 	}
 

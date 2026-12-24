@@ -214,6 +214,7 @@ fn title(change: &Change) -> (&'static str, bool) {
 		Change::DeleteRole(_) => ("server-roles-list-delete-role", true),
 		Change::EditServer(_) | Change::LoadServer => ("agent-access-edit-server", false),
 		Change::CreateInvite { .. } => ("server-menu-header-create-invite", false),
+		Change::CreatePost { .. } => ("forum-toolbar-new-post", false),
 		Change::RevokeInvite(_) | Change::LoadInvites => {
 			("server-invites-show-revoke-invite", true)
 		}
@@ -321,6 +322,29 @@ fn details(state: &State, guild: Id, change: &Change) -> Rows {
 		}
 		Change::RevokeInvite(code) => {
 			rows.push(("server-invite-picker-invite", format!("discord.gg/{code}")));
+		}
+		Change::CreatePost {
+			channel: id,
+			title,
+			content,
+			tags,
+		} => {
+			rows.push(channel(*id));
+			rows.push(("forum-composer-title", title.clone()));
+			rows.push(("agent-access-post-text", content.clone()));
+			if !tags.is_empty() {
+				let offered = state.forum_tags(*id);
+				let names: Vec<_> = tags
+					.iter()
+					.map(|id| {
+						offered
+							.iter()
+							.find(|tag| tag.id == *id)
+							.map_or_else(|| id.to_string(), |tag| tag.name.clone())
+					})
+					.collect();
+				rows.push(("forum-settings-show-tags", names.join(", ")));
+			}
 		}
 		Change::LoadServer | Change::LoadInvites => {}
 	}

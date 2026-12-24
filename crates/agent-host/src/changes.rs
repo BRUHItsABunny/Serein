@@ -244,6 +244,16 @@ pub(crate) fn parse(name: &str, args: &mut Args) -> Parsed<Option<Change>> {
 			},
 		},
 		"revoke_invite" => Change::RevokeInvite(Args::required("code", args.text("code")?)?),
+		"create_forum_post" => Change::CreatePost {
+			channel: args.id("channel_id")?,
+			title: Args::required("title", args.text("title")?)?,
+			content: Args::required("content", args.text("content")?)?,
+			tags: args
+				.take("tag_ids", "a list of IDs as decimal strings", |value| {
+					value.as_array()?.iter().map(id).collect()
+				})?
+				.unwrap_or_default(),
+		},
 		"get_server_settings" => Change::LoadServer,
 		"list_invites" => Change::LoadInvites,
 		_ => return Ok(None),
@@ -264,6 +274,7 @@ pub fn name(change: &Change) -> &'static str {
 		Change::EditServer(_) => "edit_server",
 		Change::CreateInvite { .. } => "create_invite",
 		Change::RevokeInvite(_) => "revoke_invite",
+		Change::CreatePost { .. } => "create_forum_post",
 		Change::LoadServer => "get_server_settings",
 		Change::LoadInvites => "list_invites",
 	}
@@ -310,6 +321,11 @@ pub fn result(change: &Change, outcome: &Outcome) -> Value {
 			"inactive_timeout_seconds": settings.afk_timeout,
 			"community": settings.community(),
 			"member_count": settings.member_count,
+		}),
+		Outcome::Post(post) => json!({
+			"post_id": post.id,
+			"title": post.name,
+			"channel_id": post.parent_id,
 		}),
 		Outcome::InviteCreated(code) => {
 			json!({"code": code, "url": format!("https://discord.gg/{code}")})
@@ -529,7 +545,7 @@ pub(crate) fn definitions() -> Vec<Value> {
 			"Create invite",
 			"Creates an invite link to a channel. It lasts 7 days with unlimited uses unless given.",
 			json!({
-				"channel_id": channel,
+				"channel_id": channel.clone(),
 				"max_age_seconds": number(0, 30 * 86400, "0 means it never expires"),
 				"max_uses": number(0, 100, "0 means unlimited"),
 				"temporary_membership": flag(
@@ -544,6 +560,23 @@ pub(crate) fn definitions() -> Vec<Value> {
 			"Permanently disables an invite link.",
 			json!({"code": text("Code from list_invites")}),
 			&["code"],
+		),
+		tool(
+			"create_forum_post",
+			"Create forum post",
+			"Publishes a new post in a forum channel, written as the user. Members can see it and may be notified.",
+			json!({
+				"channel_id": channel,
+				"title": text("Up to 100 characters"),
+				"content": text("The post's first message, in Discord Markdown; up to 2000 characters, or 4000 with Nitro"),
+				"tag_ids": {
+					"type": "array",
+					"maxItems": model::forum::MAX_APPLIED_TAGS,
+					"items": {"type": "string"},
+					"description": "Tag IDs from get_channel. Needed when tag_required is true.",
+				},
+			}),
+			&["channel_id", "title", "content"],
 		),
 		tool(
 			"get_server_settings",

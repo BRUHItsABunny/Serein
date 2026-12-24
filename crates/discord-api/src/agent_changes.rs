@@ -147,6 +147,21 @@ impl DiscordApi {
 				.server_invite_action(guild, &InviteAction::Revoke { code: code.clone() })
 				.await
 				.map(Outcome::Invites),
+			Change::CreatePost {
+				channel,
+				title,
+				content,
+				tags,
+			} => self
+				.create_post(
+					*channel,
+					guild,
+					(title, tags),
+					model::message_options::starter(content),
+					None,
+				)
+				.await
+				.map(|post| Outcome::Post(Box::new(post))),
 			Change::LoadInvites => self
 				.server_invite_action(guild, &InviteAction::Load)
 				.await

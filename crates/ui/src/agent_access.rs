@@ -222,6 +222,7 @@ impl AgentAccessUi {
 							Area::Roles => "agent-access-area-roles",
 							Area::Settings => "server-settings-nav-title",
 							Area::Invites => "server-settings-page-invites",
+							Area::Posts => "agent-access-area-posts",
 						};
 						design::row(ui, label, None, |ui| {
 							const MODES: [Access; 3] = [Access::Off, Access::Ask, Access::Allow];

@@ -3682,6 +3682,7 @@ account was used: the evidence is synthetic loopback tests and the offline demo.
 | Create a channel | `GET /channels/{category}` when it goes in a category, then `POST /guilds/{guild}/channels` | Documented for bots; live-unverified here |
 | Edit or delete a channel | `PATCH` / `DELETE /channels/{channel}` | Documented for bots; live-unverified here |
 | Set or clear one channel permission entry | `PUT` / `DELETE /channels/{channel}/permissions/{target}`, then `GET /channels/{channel}` | Documented for bots; live-unverified here |
+| Create a forum post | `POST /channels/{forum}/threads`, as the app's own New Post does | Documented for bots; live-unverified here |
 | Roles, server settings, invites | The routes the app's own screens use, described above | As described there |
 
 - Serein assumes that Discord does not copy a category's permissions to a channel created in

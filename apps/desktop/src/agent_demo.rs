@@ -155,6 +155,27 @@ fn outcome(state: &State, guild: Id, change: Change, next_id: &mut u64) -> Optio
 			guild,
 			model::server_invites::Action::Revoke { code },
 		)),
+		Change::CreatePost {
+			channel,
+			title,
+			tags,
+			..
+		} => {
+			let mut post = state.channel(channel)?.clone();
+			post.id = id();
+			post.kind = 11;
+			post.parent_id = Some(channel);
+			post.name = title;
+			post.last_message = None;
+			post.message_count = Some(0);
+			post.tags = (!tags.is_empty()).then(|| {
+				Box::new(model::forum::Tags {
+					applied: tags,
+					..Default::default()
+				})
+			});
+			Outcome::Post(Box::new(post))
+		}
 		Change::LoadInvites => Outcome::Invites(super::server_settings_demo::invites(
 			state,
 			guild,
