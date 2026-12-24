@@ -40,9 +40,11 @@ pub enum Area {
 	Messages,
 	/// Acting on other members, and the audit log.
 	Moderation,
+	/// The user's profile, status, server list and notifications.
+	Profile,
 }
 impl Area {
-	pub const ALL: [Self; 11] = [
+	pub const ALL: [Self; 12] = [
 		Self::Channels,
 		Self::Roles,
 		Self::Settings,
@@ -54,6 +56,7 @@ impl Area {
 		Self::Expressions,
 		Self::Integrations,
 		Self::Servers,
+		Self::Profile,
 	];
 }
 
@@ -84,8 +87,11 @@ pub struct Permissions {
 	pub servers: Access,
 	pub messages: Access,
 	pub moderation: Access,
+	pub profile: Access,
 }
 impl Permissions {
+	/// Where a new agent starts: it may ask about the servers it is given, but nothing that
+	/// reaches beyond them.
 	pub const ASK: Self = Self {
 		channels: Access::Ask,
 		roles: Access::Ask,
@@ -98,6 +104,7 @@ impl Permissions {
 		servers: Access::Ask,
 		messages: Access::Ask,
 		moderation: Access::Ask,
+		profile: Access::Off,
 	};
 	pub fn get(self, area: Area) -> Access {
 		match area {
@@ -112,6 +119,7 @@ impl Permissions {
 			Area::Servers => self.servers,
 			Area::Messages => self.messages,
 			Area::Moderation => self.moderation,
+			Area::Profile => self.profile,
 		}
 	}
 	pub fn set(&mut self, area: Area, access: Access) {
@@ -127,6 +135,7 @@ impl Permissions {
 			Area::Servers => &mut self.servers,
 			Area::Messages => &mut self.messages,
 			Area::Moderation => &mut self.moderation,
+			Area::Profile => &mut self.profile,
 		} = access;
 	}
 }

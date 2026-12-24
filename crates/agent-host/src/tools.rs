@@ -1,6 +1,7 @@
 //! Every tool an agent can call, and the reading ones: those answer from the state Serein
 //! already holds and send no Discord request.
 use crate::{
+	account,
 	changes::{self, Args},
 	messages,
 };
@@ -19,11 +20,16 @@ pub enum Read {
 	ListServers,
 	GetServer(Id),
 	ListChannels(Id),
-	GetChannel { guild: Id, channel: Id },
+	GetChannel {
+		guild: Id,
+		channel: Id,
+	},
 	ListRoles(Id),
+	/// Every server the user is in, as their server list shows it.
+	ListFolders,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Tool {
 	Read(Read),
 	/// Runs through Discord once the user's rules, or the user, admit it.
@@ -110,28 +116,34 @@ impl Tool {
 		let mut args = Args::new(arguments)?;
 		let tool = match name {
 			"list_servers" => Self::Read(Read::ListServers),
+			"list_server_folders" => Self::Read(Read::ListFolders),
 			"get_change" => {
 				Self::GetChange(args.number("change_id")?.ok_or("change_id is required")?)
 			}
 			_ => {
-				let guild = if name == "create_server" {
-					Ok(Id(0))
-				} else {
-					args.id("server_id")
-				};
+				let given = args.maybe_id("server_id")?;
+				let guild = || Args::required("server_id", given);
 				match name {
-					"get_server" => Self::Read(Read::GetServer(guild?)),
-					"list_channels" => Self::Read(Read::ListChannels(guild?)),
-					"list_roles" => Self::Read(Read::ListRoles(guild?)),
+					"get_server" => Self::Read(Read::GetServer(guild()?)),
+					"list_channels" => Self::Read(Read::ListChannels(guild()?)),
+					"list_roles" => Self::Read(Read::ListRoles(guild()?)),
 					"get_channel" => Self::Read(Read::GetChannel {
-						guild: guild?,
+						guild: guild()?,
 						channel: args.id("channel_id")?,
 					}),
 					_ => {
 						let (change, file) =
 							changes::parse(name, &mut args)?.ok_or("Unknown tool")?;
+						// The account itself stands for no server.
+						let guild = given.unwrap_or(Id(0));
+						if !change.fits(guild) {
+							return Err(match given {
+								Some(_) => "This tool takes no server_id".into(),
+								None => "server_id is required".into(),
+							});
+						}
 						Self::Change {
-							guild: guild?,
+							guild,
 							change: Box::new(change),
 							file,
 						}
@@ -149,6 +161,7 @@ impl Tool {
 			Self::Read(Read::ListChannels(_)) => "list_channels",
 			Self::Read(Read::GetChannel { .. }) => "get_channel",
 			Self::Read(Read::ListRoles(_)) => "list_roles",
+			Self::Read(Read::ListFolders) => "list_server_folders",
 			Self::Change { change, .. } => changes::name(change),
 			Self::GetChange(_) => "get_change",
 		}
@@ -162,11 +175,18 @@ impl Tool {
 impl Read {
 	pub fn guild(self) -> Option<Id> {
 		match self {
-			Self::ListServers => None,
+			Self::ListServers | Self::ListFolders => None,
 			Self::GetServer(guild)
 			| Self::ListChannels(guild)
 			| Self::GetChannel { guild, .. }
 			| Self::ListRoles(guild) => Some(guild),
+		}
+	}
+	/// The area that has to be on; the rest depends on the shared servers alone.
+	fn area(self) -> Option<Area> {
+		match self {
+			Self::ListFolders => Some(Area::Profile),
+			_ => None,
 		}
 	}
 	/// Answers from `state` as far as `agent`'s rules allow. `folder` is where it may upload
@@ -177,7 +197,14 @@ impl Read {
 		{
 			return Err(Refusal::Server);
 		}
+		if self
+			.area()
+			.is_some_and(|area| agent.permissions.get(area) == Access::Off)
+		{
+			return Err(Refusal::Area);
+		}
 		let mut reply = match self {
+			Self::ListFolders => account::server_folders(state).ok_or(Refusal::Unavailable)?,
 			Self::ListServers => json!({
 				"servers": state
 					.guilds
@@ -191,6 +218,7 @@ impl Read {
 						Area::Expressions,
 						Area::Servers,
 						Area::Messages,
+						Area::Profile,
 					]
 						.iter()
 						.any(|area| agent.permissions.get(*area) != Access::Off)
@@ -313,6 +341,7 @@ fn access(agent: &Agent) -> Value {
 		"create_servers": label(Area::Servers),
 		"messages": label(Area::Messages),
 		"moderation": label(Area::Moderation),
+		"profile_and_server_list": label(Area::Profile),
 		"readable_channels": agent.readable.len(),
 	})
 }
@@ -461,6 +490,7 @@ pub(crate) fn definitions(granted: Granted) -> Value {
 		),
 	];
 	tools.extend(changes::definitions(granted.permissions));
+	tools.extend(account::definitions(granted.permissions));
 	tools.extend(messages::definitions(
 		granted.reads,
 		granted.permissions.get(Area::Messages) != Access::Off,
@@ -619,6 +649,13 @@ mod tests {
 		assert!(thread(json!({"locked": true})).is_ok());
 		assert!(thread(json!({"locked": true, "closed": true})).is_err());
 		assert!(thread(json!({})).is_err());
+		// An account change must not look like one about a server, nor the reverse.
+		let server = json!({"server_id": "10"});
+		assert!(parse("get_profile", json!({})).is_ok());
+		assert!(parse("get_profile", server.clone()).is_ok());
+		assert!(parse("set_status", json!({"server_id": "10", "text": "hi"})).is_err());
+		assert!(parse("mark_server_read", json!({})).is_err());
+		assert!(parse("mark_server_read", server).is_ok());
 		// The system messages named are the ones that stay on; Discord stores those turned off.
 		let Ok(Tool::Change { change, file, .. }) = parse(
 			"edit_server",
@@ -644,8 +681,12 @@ mod tests {
 
 	#[test]
 	fn every_listed_tool_is_callable() {
+		let mut permissions = Permissions::ASK;
+		for area in Area::ALL {
+			permissions.set(area, Access::Ask);
+		}
 		for tool in definitions(Granted {
-			permissions: Permissions::ASK,
+			permissions,
 			reads: true,
 		})
 		.as_array()

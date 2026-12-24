@@ -1,6 +1,7 @@
 //! Synthetic answers to agent changes; this module never reaches a network adapter.
 use client_core::{
 	Event, State,
+	agent_account::{self, Action as Account},
 	agent_changes::{self, Change, ChannelEdit, Outcome},
 	agent_messages::{Action as Messages, Answer, ThreadEdit},
 	auth::Failure,
@@ -280,6 +281,10 @@ fn outcome(state: &State, guild: Id, change: Change, next_id: &mut u64) -> Optio
 				_ => return None,
 			}
 		}
+		Change::Account(action) => {
+			let answer = account(state, guild, &action)?;
+			Outcome::Account { action, answer }
+		}
 		Change::Messages(action) => {
 			let answer = message(state, guild, &action, id())?;
 			Outcome::Messages { action, answer }
@@ -291,6 +296,59 @@ fn outcome(state: &State, guild: Id, change: Change, next_id: &mut u64) -> Optio
 			guild,
 			model::server_invites::Action::Load,
 		)),
+	})
+}
+
+fn account(state: &State, guild: Id, action: &Account) -> Option<agent_account::Answer> {
+	use agent_account::Answer;
+	Some(match action {
+		Account::LoadProfile { .. }
+		| Account::EditProfile { .. }
+		| Account::EditServerProfile { .. } => {
+			let mut profile = ui::synthetic_own_profile(state.user.as_ref()?);
+			let (bio, pronouns) = match action {
+				Account::EditProfile { edit, .. } => {
+					if let Some(name) = &edit.global_name {
+						profile.global_name.clone_from(name);
+					}
+					(edit.bio.clone(), edit.pronouns.clone())
+				}
+				Account::EditServerProfile { edit, .. } => {
+					profile.guild = Some(model::GuildProfile {
+						guild,
+						roles: Vec::new(),
+						nick: edit.nick.clone().flatten(),
+						avatar: None,
+						banner: None,
+						bio: edit.bio.clone().unwrap_or_default(),
+						pronouns: edit.pronouns.clone().unwrap_or_default(),
+						joined_at: None,
+					});
+					(None, None)
+				}
+				_ => (None, None),
+			};
+			profile.bio = bio.unwrap_or(profile.bio);
+			profile.pronouns = pronouns.unwrap_or(profile.pronouns);
+			Answer::Profile(Box::new(profile))
+		}
+		Account::ArrangeServers { base, folders } => {
+			Answer::Folders(model::guild_folders::Settings {
+				folders: folders.clone(),
+				version: base.version,
+			})
+		}
+		Account::ChannelNotifications { level, .. } => Answer::Channel {
+			muted: None,
+			level: Some(*level),
+			mute_until: None,
+		},
+		Account::MuteChannel { mute, .. } => Answer::Channel {
+			muted: Some(*mute != client_core::channel_actions::Mute::Unmute),
+			level: None,
+			mute_until: None,
+		},
+		_ => Answer::Done,
 	})
 }
 

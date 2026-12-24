@@ -2,6 +2,7 @@
 // bounded Discord device state in `device`.
 mod activity_sharing;
 mod admission;
+mod agent_account;
 mod agent_changes;
 mod agent_messages;
 mod archives;

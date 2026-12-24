@@ -71,8 +71,11 @@ create servers, and with the Moderation area set nicknames, time out, kick, ban 
 read the audit log. A prune needs a count for the same period first, which the question shows. Each of these areas is set per agent to Off, Ask or Allow, and tools of an area
 that is off are not offered. An
 existing message can be edited, deleted, pinned or reacted to only after an agent received it, so
-the window can show its author and the start of its text as last seen. An area added after an agent was paired stays Off for it; new
-agents start at Ask. Ask shows every
+the window can show its author and the start of its text as last seen. The profile area covers
+the whole account: it reads and changes the user's profile and per-server profiles, sets their
+status, changes notifications and reorders their server list, which tells the agent the names of every server the
+user is in, shared or not. An area added after an agent was paired stays Off for it; new
+agents start at Ask, except for areas that reach beyond the chosen servers, which start Off. Ask shows every
 value of the change in a window whose Approve button becomes active only after a short delay;
 closing it declines, and an unanswered question expires after 10 minutes. Allow still asks
 before deleting a channel or role, revoking an invite, clearing channel permissions, granting
@@ -83,7 +86,7 @@ with a ping, deleting any message or thread, a kick, ban or prune, creating a se
 deleting a webhook, removing an app, resuming paused invites, deleting an emoji, sticker or
 forum tag, or giving a role that holds moderation or admin permissions in the server or any
 channel. It also asks after 60 unasked changes by one agent in an hour, and sooner for posts
-and webhooks (10), messages (20) and for members, moderation, emoji and stickers (30). The user's own
+and webhooks (10), messages (20) and for members, moderation, the profile, emoji and stickers (30). The user's own
 permissions and role rank bound every change, and access, rank and approval are checked again
 immediately before sending. One request is sent to Discord at a time, reads included, at least
 5 seconds apart across all agents, and changes are never retried automatically; an unconfirmed result is reported as unknown. There is no tool for

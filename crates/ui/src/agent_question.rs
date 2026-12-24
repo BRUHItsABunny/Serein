@@ -7,8 +7,10 @@ use crate::{
 };
 use client_core::{
 	State,
+	agent_account::Action as Account,
 	agent_changes::{Change, ChannelEdit, ChannelKind, ForumChange, TagEdit},
 	agent_messages::{Action as Messages, ThreadEdit},
+	channel_actions::Mute,
 };
 use egui::RichText;
 use model::{
@@ -168,13 +170,18 @@ impl AgentAccessUi {
 			.map(|(_, texture)| texture);
 		let (action, dangerous) = title(&question.change);
 		let mut window = dialog::Dialog::new("agent-question", tr(action))
-			.subtitle(if matches!(question.change, Change::CreateServer { .. }) {
-				translate_args("agent-access-question-new", &[("name", &question.agent)])
-			} else {
-				translate_args(
+			.subtitle(match question.change {
+				Change::CreateServer { .. } => {
+					translate_args("agent-access-question-new", &[("name", &question.agent)])
+				}
+				Change::Account(_) => translate_args(
+					"agent-access-question-account",
+					&[("name", &question.agent)],
+				),
+				_ => translate_args(
 					"agent-access-question",
 					&[("name", &question.agent), ("server", &server)],
-				)
+				),
 			})
 			.icon(icons::Icon::Link)
 			.width(480.0);
@@ -270,6 +277,21 @@ fn title(change: &Change) -> (&'static str, bool) {
 			("channel-menu-report-capacity-duplicate-channel", false)
 		}
 		Change::CreateServer { .. } => ("agent-access-create-server", false),
+		Change::Account(action) => match &**action {
+			Account::LoadProfile { .. }
+			| Account::EditProfile { .. }
+			| Account::EditServerProfile { .. } => ("profiles-show-edit-profile", false),
+			Account::SetStatus { .. } => ("agent-access-set-status", false),
+			Account::ArrangeServers { .. } => ("agent-access-arrange-servers", false),
+			Account::ServerNotifications(_) | Account::ChannelNotifications { .. } => {
+				("server-notifications-title", false)
+			}
+			Account::MuteChannel {
+				mute: Mute::Unmute, ..
+			} => ("channel-menu-context-unmute-channel", false),
+			Account::MuteChannel { .. } => ("channel-menu-context-mute-channel", false),
+			Account::MarkRead => ("channel-menu-context-mark-as-read", false),
+		},
 		Change::Messages(action) => match &**action {
 			Messages::Poll { .. } => ("polls-creator-title", false),
 			Messages::Edit { .. } => ("timeline-message-actions-edit-message", false),
@@ -468,6 +490,7 @@ fn details(state: &State, guild: Id, change: &Change) -> Rows {
 		}
 		Change::Admin(action) => admin_rows(state, guild, action, &mut rows),
 		Change::Messages(action) => message_rows(state, action, &mut rows),
+		Change::Account(action) => account_rows(state, guild, action, &mut rows),
 		Change::LoadServer | Change::LoadInvites => {}
 	}
 	rows
@@ -621,6 +644,135 @@ fn admin_rows(state: &State, guild: Id, action: &Admin, rows: &mut Rows) {
 		},
 		_ => {}
 	}
+}
+
+fn account_rows(state: &State, guild: Id, action: &Account, rows: &mut Rows) {
+	if let Some(server) = state.guild(guild) {
+		rows.push(("extensions-ui-picker-server", server.name.clone()));
+	}
+	let mut patch = |label, value: &Option<Option<String>>| {
+		if let Some(value) = value {
+			rows.push((label, text(value.as_deref().unwrap_or_default())));
+		}
+	};
+	match action {
+		Account::EditProfile { edit, .. } => {
+			patch("settings-account-page-display-name", &edit.global_name);
+			patch("profile-edit-form-about-me", &edit.bio.clone().map(Some));
+			patch(
+				"profile-edit-form-pronouns",
+				&edit.pronouns.clone().map(Some),
+			);
+			// A new picture shows as the file and its picture.
+			if edit.avatar == Some(None) {
+				patch("agent-access-avatar", &Some(None));
+			}
+			if let Some(color) = edit.accent_color.flatten() {
+				rows.push((
+					"server-settings-profile-form-banner",
+					format!("#{color:06x}"),
+				));
+			}
+		}
+		Account::EditServerProfile { edit, .. } => {
+			patch("profile-edit-server-nickname", &edit.nick);
+			patch("profile-edit-form-about-me", &edit.bio.clone().map(Some));
+			patch(
+				"profile-edit-form-pronouns",
+				&edit.pronouns.clone().map(Some),
+			);
+			if edit.avatar == Some(None) {
+				patch("profile-edit-server-picture", &Some(None));
+			}
+		}
+		Account::SetStatus {
+			presence,
+			text: status,
+			clear_after_minutes,
+		} => {
+			patch(
+				"account-menu-custom-status-editor-status-text",
+				&status.clone().map(Some),
+			);
+			if let Some(presence) = presence {
+				rows.push((
+					"network-auto-status",
+					tr(crate::account_menu::presence_status_key(*presence)),
+				));
+			}
+			if let Some(minutes) = clear_after_minutes {
+				rows.push((
+					"account-menu-custom-status-editor-clear-after",
+					duration(minutes.saturating_mul(60)),
+				));
+			}
+		}
+		Account::ArrangeServers { folders, .. } => {
+			let names = |ids: &[Id]| {
+				ids.iter()
+					.map(|id| {
+						state
+							.guild(*id)
+							.map_or_else(|| id.to_string(), |guild| guild.name.clone())
+					})
+					.collect::<Vec<_>>()
+					.join(", ")
+			};
+			let list: Vec<_> = folders
+				.iter()
+				.map(|folder| {
+					let servers = names(&folder.guild_ids);
+					match folder.id {
+						None => servers,
+						Some(_) => {
+							format!("{} [{servers}]", folder.name.as_deref().unwrap_or_default())
+						}
+					}
+				})
+				.collect();
+			rows.push(("agent-access-new-order", list.join("\n")));
+		}
+		Account::ServerNotifications(options) => {
+			if let Some(level) = options.level {
+				rows.push(("server-notifications-title", level_name(level)));
+			}
+			for (label, value) in [
+				("profiles-more-menu-mute", options.muted),
+				("server-notifications-everyone", options.suppress_everyone),
+				("server-notifications-roles", options.suppress_roles),
+			] {
+				if let Some(value) = value {
+					rows.push((label, yes_no(value)));
+				}
+			}
+		}
+		Account::ChannelNotifications { channel, level } => {
+			rows.push((
+				"extensions-ui-picker-channel",
+				channel_name(state, *channel),
+			));
+			rows.push(("server-notifications-title", level_name(*level)));
+		}
+		Account::MuteChannel { channel, mute } => {
+			rows.push((
+				"extensions-ui-picker-channel",
+				channel_name(state, *channel),
+			));
+			if let Mute::For(seconds) = mute {
+				rows.push(("polls-creator-duration", duration(*seconds)));
+			}
+		}
+		Account::LoadProfile { .. } | Account::MarkRead => {}
+	}
+}
+
+fn level_name(level: u8) -> String {
+	tr(match level {
+		0 => "server-notifications-all",
+		1 => "server-notifications-mentions",
+		2 => "server-notifications-nothing",
+		_ => "server-notifications-default",
+	})
 }
 
 fn message_rows(state: &State, action: &Messages, rows: &mut Rows) {

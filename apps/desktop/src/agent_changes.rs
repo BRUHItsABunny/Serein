@@ -4,7 +4,9 @@ use agent_host::{
 	MAX_WAIT,
 	tools::{Refusal, Reply},
 };
-use client_core::{Command, State, agent_changes::Change, auth::Failure};
+use client_core::{
+	Command, State, agent_account::Action as Account, agent_changes::Change, auth::Failure,
+};
 use model::{
 	Id,
 	agent_access::{Access, Agent, Area, LogEntry, MAX_GUILDS, Outcome, Rules},
@@ -36,7 +38,7 @@ fn area_quota(area: Area) -> usize {
 	match area {
 		Area::Posts | Area::Integrations | Area::Servers => 10,
 		Area::Messages => 20,
-		Area::Members | Area::Expressions | Area::Moderation => 30,
+		Area::Members | Area::Expressions | Area::Moderation | Area::Profile => 30,
 		Area::Channels | Area::Roles | Area::Settings | Area::Invites => QUOTA,
 	}
 }
@@ -90,6 +92,8 @@ pub struct Changes {
 	sequence: u64,
 	next_send: Option<Instant>,
 	unasked: Unasked,
+	/// A status to publish over the app's own connection.
+	pub status: Option<Account>,
 }
 
 impl Changes {
@@ -189,6 +193,12 @@ impl Changes {
 							&& !agent.guilds.contains(&guild)
 						{
 							agent.guilds.push(guild);
+						}
+						if let client_core::agent_changes::Outcome::Account { action, .. } =
+							&outcome
+							&& matches!(**action, Account::SetStatus { .. })
+						{
+							self.status = Some((**action).clone());
 						}
 						Some(Ok(agent_host::changes::result(&job.change, &outcome)))
 					}
@@ -353,6 +363,7 @@ impl Job {
 			Change::CreateServer { .. }
 			| Change::EditServer(_)
 			| Change::Admin(_)
+			| Change::Account(_)
 			| Change::Messages(_) => {
 				self.change = Change::LoadServer;
 			}
@@ -388,9 +399,9 @@ pub fn admitted(
 	guild: Id,
 	change: &Change,
 ) -> Result<Access, Refusal> {
-	// A new server cannot be shared before it exists; its own area decides.
-	if !matches!(change, Change::CreateServer { .. })
-		&& (!agent.guilds.contains(&guild) || state.guild(guild).is_none())
+	// What belongs to the account rather than to a server is up to its own area.
+	if !change.fits(guild)
+		|| guild.0 != 0 && (!agent.guilds.contains(&guild) || state.guild(guild).is_none())
 	{
 		return Err(Refusal::Server);
 	}
@@ -592,6 +603,7 @@ mod tests {
 	#[test]
 	fn a_new_server_always_asks_and_is_shared_only_with_the_agent_that_made_it() {
 		let mut desk = desk(Access::Allow);
+		desk.guild = Id(0);
 		let mut other = desk.rules.agents[0].clone();
 		other.id = 8;
 		desk.rules.agents.push(other);
@@ -621,6 +633,32 @@ mod tests {
 		assert!(desk.rules.agents[0].guilds.contains(&created));
 		assert!(!desk.rules.agents[1].guilds.contains(&created));
 		assert!(desk.state.guild(created).is_some());
+	}
+
+	#[test]
+	fn account_changes_need_their_own_area_even_without_a_server() {
+		let mut desk = desk(Access::Allow);
+		desk.guild = Id(0);
+		let status = || {
+			Change::Account(Box::new(Account::SetStatus {
+				presence: None,
+				text: Some("Away".into()),
+				clear_after_minutes: None,
+			}))
+		};
+		let mut refused = desk.submit(status());
+		assert_eq!(refused.try_recv(), Ok(Err(Refusal::Area)));
+		desk.rules.agents[0]
+			.permissions
+			.set(Area::Profile, Access::Allow);
+		let mut answer = desk.submit(status());
+		let command = desk.advance(None).unwrap();
+		desk.complete(command);
+		assert!(matches!(answer.try_recv(), Ok(Ok(_))));
+		assert!(matches!(
+			desk.changes.status,
+			Some(Account::SetStatus { .. })
+		));
 	}
 
 	#[test]

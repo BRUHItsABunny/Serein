@@ -3,6 +3,7 @@
 //! screens' own requests, and none is ever repeated automatically.
 use crate::{
 	Command, State,
+	agent_account::{self, Action as Account},
 	agent_messages::{self, Action as Messages, Answer},
 	auth::{AuthState, Failure},
 	channel_actions::{ForumEdit, HIDE_AFTER, valid_name, valid_tag_name},
@@ -256,7 +257,7 @@ pub enum Picture {
 	Png(Vec<u8>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Change {
 	CreateChannel {
 		kind: ChannelKind,
@@ -314,6 +315,8 @@ pub enum Change {
 	Admin(Box<Admin>),
 	/// Messages and threads. Reading them is allowed per channel, not by an area.
 	Messages(Box<Messages>),
+	/// The user's own account, across servers or as a member of one.
+	Account(Box<Account>),
 	/// Not tied to a shared server; the new one is shared with the agent that asked.
 	CreateServer {
 		name: String,
@@ -324,6 +327,15 @@ pub enum Change {
 	LoadInvites,
 }
 impl Change {
+	/// Whether it can be made in this server, or, for `Id(0)`, for the account itself.
+	pub fn fits(&self, guild: Id) -> bool {
+		let server = guild.0 != 0;
+		match self {
+			Self::CreateServer { .. } => !server,
+			Self::Account(action) => action.on_server().is_none_or(|needed| needed == server),
+			_ => server,
+		}
+	}
 	/// Every area whose setting must admit this change.
 	pub fn areas(&self) -> &'static [Area] {
 		match self {
@@ -349,6 +361,7 @@ impl Change {
 			Self::CreateServer { .. } => &[Area::Servers],
 			Self::Messages(action) if action.write() => &[Area::Messages],
 			Self::Messages(_) => &[],
+			Self::Account(action) => action.areas(),
 			Self::Admin(action) => match **action {
 				Admin::Invites(_) => &[Area::Invites],
 				Admin::Integrations(_) => &[Area::Integrations],
@@ -376,6 +389,7 @@ impl Change {
 			Self::LoadServer | Self::LoadInvites => false,
 			Self::Admin(action) => action.write(),
 			Self::Messages(action) => action.write(),
+			Self::Account(action) => action.write(),
 			_ => true,
 		}
 	}
@@ -391,6 +405,14 @@ impl Change {
 			Self::Messages(action) if matches!(**action, Messages::Send { .. }) => {
 				Some(PictureKind::Message)
 			}
+			Self::Account(action)
+				if matches!(
+					**action,
+					Account::EditProfile { .. } | Account::EditServerProfile { .. }
+				) =>
+			{
+				Some(PictureKind::Icon)
+			}
 			_ => None,
 		}
 	}
@@ -405,6 +427,11 @@ impl Change {
 		match (self, picture) {
 			(Self::EditServer(edit), Picture::DataUri(uri)) => edit.icon = Patch::Value(uri),
 			(Self::CreateServer { icon, .. }, Picture::DataUri(uri)) => *icon = Some(uri),
+			(Self::Account(action), Picture::DataUri(uri)) => match &mut **action {
+				Account::EditProfile { edit, .. } => edit.avatar = Some(Some(uri)),
+				Account::EditServerProfile { edit, .. } => edit.avatar = Some(Some(uri)),
+				_ => {}
+			},
 			(Self::Admin(action), picture) => match (&mut **action, picture) {
 				(Admin::CreateEmoji { image, .. }, Picture::DataUri(uri)) => *image = uri,
 				(Admin::CreateSticker { file, .. }, Picture::Png(bytes)) => *file = bytes,
@@ -447,6 +474,10 @@ pub enum Outcome {
 		action: Box<Messages>,
 		answer: Answer,
 	},
+	Account {
+		action: Box<Account>,
+		answer: agent_account::Answer,
+	},
 }
 impl Outcome {
 	pub fn bytes(&self) -> usize {
@@ -463,6 +494,7 @@ impl Outcome {
 			Self::ChannelDeleted(_) | Self::ServerCreated(_) => 0,
 			Self::Admin(result) => result.bytes(),
 			Self::Messages { answer, .. } => answer.bytes(),
+			Self::Account { answer, .. } => answer.bytes(),
 			Self::Roles { catalog, .. } => catalog.bytes(),
 			Self::Server(settings) => {
 				size_of::<server_settings::Settings>() + settings.heap_bytes()
@@ -557,6 +589,8 @@ pub struct Tracker {
 	listed: Listed,
 	/// Days of inactivity the running request counts members for.
 	counting: Option<u8>,
+	/// The running request marks a server read, under this number.
+	marking: Option<u64>,
 	known: agent_messages::Known,
 }
 
@@ -579,6 +613,9 @@ impl State {
 	}
 	/// Why this account cannot make the change now. Discord stays authoritative.
 	pub fn check_agent_change(&self, guild: Id, change: &Change) -> Result<(), &'static str> {
+		if !change.fits(guild) {
+			return Err("This does not apply here.");
+		}
 		let channel = |id: Id| {
 			self.channel(id)
 				.filter(|channel| {
@@ -833,6 +870,7 @@ impl State {
 			}
 			Change::Admin(action) => self.check_agent_admin(guild, action),
 			Change::Messages(action) => self.check_agent_message(guild, action),
+			Change::Account(action) => self.check_agent_account(guild, action),
 			Change::CreateServer { name, icon } => {
 				if plain(name) && guild_creation::Request::new(name.clone(), icon.clone()).is_some()
 				{
@@ -1096,6 +1134,7 @@ impl State {
 			// Anything that could notify people.
 			Change::CreatePost { content, .. } => agent_messages::mentions(content),
 			Change::Messages(action) => Self::agent_message_needs_approval(action),
+			Change::Account(action) => Self::agent_account_needs_approval(action),
 			Change::CreateServer { .. } => true,
 			Change::EditForum { edit, .. } => !edit.remove_tags.is_empty(),
 			Change::Admin(action) => match &**action {
@@ -1180,8 +1219,20 @@ impl State {
 			return Err("Another change is running.");
 		}
 		self.check_agent_change(guild, &change)?;
-		if let Change::Messages(action) = &mut change {
-			self.complete_agent_message(action);
+		self.agent_changes.marking = None;
+		match &mut change {
+			Change::Messages(action) => self.complete_agent_message(action),
+			Change::Account(action) => {
+				self.complete_agent_account(action);
+				// What is unread now is what gets marked, not what arrives meanwhile.
+				if **action == Account::MarkRead
+					&& let Some(Command::MarkGuildRead { request, .. }) =
+						self.prepare_mark_guild_read(guild)
+				{
+					self.agent_changes.marking = Some(request);
+				}
+			}
+			_ => {}
 		}
 		self.agent_changes.sequence += 1;
 		let request = self.agent_changes.sequence;
@@ -1246,7 +1297,18 @@ impl State {
 				event,
 			});
 		};
+		if let Some(marking) = self.agent_changes.marking.take() {
+			let result = result.as_ref().map(|_| ()).map_err(|failure| *failure);
+			let _ = self.apply_read_state(crate::read_state::Event::GuildAck {
+				guild,
+				request: marking,
+				result,
+			});
+		}
 		match &result {
+			Ok(Outcome::Account { action, answer }) => {
+				self.apply_agent_account(guild, action, answer);
+			}
 			Ok(_) if self.guild(guild).is_none() => {}
 			Ok(Outcome::Channel {
 				channel,

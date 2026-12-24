@@ -265,6 +265,10 @@ impl AgentAccessUi {
 				if open {
 					design::hint(ui, "agent-access-mode-hint");
 					for area in Area::ALL {
+						if area == Area::Profile {
+							design::card_divider(ui);
+							design::hint(ui, "agent-access-account-hint");
+						}
 						let label = match area {
 							Area::Channels => "agent-access-area-channels",
 							Area::Roles => "agent-access-area-roles",
@@ -277,6 +281,7 @@ impl AgentAccessUi {
 							Area::Expressions => "agent-access-area-expressions",
 							Area::Integrations => "agent-access-area-integrations",
 							Area::Servers => "agent-access-area-servers",
+							Area::Profile => "agent-access-area-profile",
 						};
 						design::row(ui, label, None, |ui| {
 							const MODES: [Access; 3] = [Access::Off, Access::Ask, Access::Allow];

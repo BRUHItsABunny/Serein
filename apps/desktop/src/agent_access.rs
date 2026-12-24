@@ -210,6 +210,15 @@ impl AgentAccess {
 		self.sync_listener(view, ctx, runtime);
 		self.answer(state, view, ctx, runtime);
 		let command = self.advance(state, view, ctx);
+		if let Some(client_core::agent_account::Action::SetStatus {
+			presence,
+			text,
+			clear_after_minutes,
+		}) = self.changes.status.take()
+		{
+			messaging.set_own_status(presence, text, clear_after_minutes);
+		}
+		let view = &mut messaging.agent_access;
 		if view.config != self.saved {
 			view.config.sanitize();
 			self.saved = view.config.clone();

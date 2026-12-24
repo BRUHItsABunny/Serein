@@ -39,7 +39,7 @@ impl DiscordApi {
 		request: u64,
 		change: &Change,
 	) -> Result<Outcome, Failure> {
-		if (guild.0 == 0) != matches!(change, Change::CreateServer { .. }) {
+		if !change.fits(guild) {
 			return Err(Failure::Protocol);
 		}
 		match change {
@@ -196,6 +196,14 @@ impl DiscordApi {
 				self.agent_message(guild, request, action)
 					.await
 					.map(|answer| Outcome::Messages {
+						action: action.clone(),
+						answer,
+					})
+			}
+			Change::Account(action) => {
+				self.agent_account(guild, action)
+					.await
+					.map(|answer| Outcome::Account {
 						action: action.clone(),
 						answer,
 					})

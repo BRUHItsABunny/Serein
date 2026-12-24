@@ -3694,6 +3694,7 @@ account was used: the evidence is synthetic loopback tests and the offline demo.
 | Member roles, emoji, stickers, webhooks, apps | The routes the app's own screens use, described above | As described there |
 | Nicknames, timeouts, kicks, bans, prunes, audit log | The routes the app's own screens use, described above. Serein has no route for lifting a ban. | As described there |
 | Roles, server settings, invites | The routes the app's own screens use, described above | As described there |
+| Own profile, server list, notifications, marking a server read | The routes the app's own screens use, described above. A status goes out over the Gateway. | As described there |
 
 - Serein assumes that Discord does not copy a category's permissions to a channel created in
   it, so it reads them first and sends them with the new channel. If they cannot be read,

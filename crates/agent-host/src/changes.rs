@@ -1,6 +1,6 @@
 //! Tools that change a server: argument parsing, schemas and results. The state owner checks
 //! the user's rules, asks for approval and runs them.
-use crate::{audit, messages};
+use crate::{account, audit, messages};
 use client_core::{
 	agent_changes::{Change, ChannelEdit, ChannelKind, ForumChange, Outcome, TagEdit},
 	server_actions::InviteOptions,
@@ -99,7 +99,7 @@ impl Args {
 			})?
 			.unwrap_or(Patch::Absent))
 	}
-	fn choice(&mut self, key: &str, choices: &[&str]) -> Parsed<Option<u8>> {
+	pub(crate) fn choice(&mut self, key: &str, choices: &[&str]) -> Parsed<Option<u8>> {
 		self.take(key, &format!("one of: {}", choices.join(", ")), |value| {
 			let index = choices.iter().position(|choice| value == choice)?;
 			u8::try_from(index).ok()
@@ -112,7 +112,7 @@ impl Args {
 			})
 		})
 	}
-	fn color(&mut self, key: &str) -> Parsed<Option<u32>> {
+	pub(crate) fn color(&mut self, key: &str) -> Parsed<Option<u32>> {
 		self.take(key, "a color such as #5865f2", |value| {
 			let hex = value.as_str()?.strip_prefix('#')?;
 			if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -156,7 +156,7 @@ impl Args {
 			})
 			.transpose()
 	}
-	fn ids(&mut self, key: &str) -> Parsed<Option<Vec<Id>>> {
+	pub(crate) fn ids(&mut self, key: &str) -> Parsed<Option<Vec<Id>>> {
 		self.take(key, "a list of IDs as decimal strings", |value| {
 			value.as_array()?.iter().map(id).collect()
 		})
@@ -391,6 +391,8 @@ pub(crate) fn parse(name: &str, args: &mut Args) -> Parsed<Option<Request>> {
 		_ => {
 			if let Some(action) = messages::parse(name, args, &mut file)? {
 				Change::Messages(Box::new(action))
+			} else if let Some(action) = account::parse(name, args, &mut file)? {
+				Change::Account(Box::new(action))
 			} else if let Some(action) = admin(name, args, &mut file)? {
 				Change::Admin(Box::new(action))
 			} else {
@@ -546,6 +548,7 @@ pub fn name(change: &Change) -> &'static str {
 		Change::LoadServer => "get_server_settings",
 		Change::LoadInvites => "list_invites",
 		Change::Messages(action) => messages::name(action),
+		Change::Account(action) => account::name(action),
 		Change::Admin(action) => match &**action {
 			Admin::Invites(_) => "pause_invites",
 			Admin::LoadMembers(_) => "list_members",
@@ -607,6 +610,7 @@ pub fn result(change: &Change, outcome: &Outcome) -> Value {
 		}),
 		Outcome::Admin(result) => admin_result(change, result),
 		Outcome::Messages { action, answer } => messages::result(action, answer),
+		Outcome::Account { action, answer } => account::result(action, answer),
 		Outcome::ChannelDeleted(id) => json!({"deleted_channel_id": id}),
 		Outcome::Roles { catalog, selected } => match (change, selected) {
 			(Change::DeleteRole(id), _) => json!({"deleted_role_id": id}),

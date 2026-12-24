@@ -1,4 +1,5 @@
 //! Single UI-thread state owner. Adapters deliver generation-tagged typed events.
+pub mod agent_account;
 pub mod agent_changes;
 pub mod agent_messages;
 pub mod application_commands;
