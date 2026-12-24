@@ -1873,24 +1873,18 @@ async fn run_session(
 			identify.push_str(&properties);
 			identify.push_str(r#","presence":"#);
 			identify.push_str(&outgoing_activity.identify_presence().to_string());
-			identify.push_str(r#","compress":false,"client_state":{"guild_versions":{}}"#);
-			// Desktop fast-connect Identify carries no qos_token; a reconnect after READY
-			// replays the server-issued derived token like the full web Identify.
-			let wire_token = qos_derived
-				.as_deref()
-				.map(|derived| discord_protocol::qos::encode(qos.is_active(), Some(derived)));
-			if let Some(token) = &wire_token {
-				identify.push_str(r#","qos_token":""#);
-				identify.push_str(token);
-				identify.push('"');
-			}
-			identify.push_str(r#"}}"#);
+			identify.push_str(
+				r#","compress":false,"client_state":{"guild_versions":{}},"qos_token":""#,
+			);
+			let wire_token = discord_protocol::qos::encode(qos.is_active(), qos_derived.as_deref());
+			identify.push_str(&wire_token);
+			identify.push_str(r#""}}"#);
 			client_core::parity::event(
 				"Identify",
 				serde_json::json!({
 					"capabilities": CAPABILITIES,
 					"qos_token": wire_token,
-					"qos_active": wire_token.as_ref().map(|_| qos.is_active()),
+					"qos_active": qos.is_active(),
 					"qos_derived_bytes": qos_derived.as_ref().map_or(0, Vec::len),
 					"properties": properties,
 				}),
