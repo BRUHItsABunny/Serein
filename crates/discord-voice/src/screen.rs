@@ -264,7 +264,21 @@ impl Worker {
 		let keyframe = Arc::new(AtomicBool::new(true));
 		let plan = bitrate_plan(settings);
 		let max_bitrate = plan.max;
-		let bitrate = Arc::new(AtomicU32::new(plan.target));
+		// Match the transport's starting target (>= 2 Mb/s): the first keyframe is what a
+		// still window leaves on screen, so it must not be encoded at the 600 kb/s start.
+		let initial_bitrate = plan.target.max(2_000_000).min(plan.max);
+		let bitrate = Arc::new(AtomicU32::new(initial_bitrate));
+		client_core::parity::event(
+			"ScreenStart",
+			serde_json::json!({
+				"width": settings.width,
+				"height": settings.height,
+				"fps": settings.fps,
+				"target": initial_bitrate,
+				"max": max_bitrate,
+				"window": matches!(settings.source, client_core::screen::SourceId::Window(_)),
+			}),
+		);
 		let worker_bitrate = bitrate.clone();
 		let preview = Arc::new(Mutex::new(None));
 		let worker_preview = preview.clone();
@@ -519,6 +533,7 @@ fn encode_loop(
 	#[cfg(not(target_os = "windows"))]
 	let interval = Duration::from_secs_f64(1.0 / f64::from(settings.fps));
 	let mut latest_frame = None;
+	let mut encoded_target = 0u32;
 	let mut preview_shown = preview_visible.load(Ordering::Acquire);
 
 	while !stop.load(Ordering::Acquire) && !send.is_closed() {
@@ -679,14 +694,27 @@ fn encode_loop(
 			}
 			wake();
 		}
+		let ready_now = ready.load(Ordering::Acquire);
+		let target_now = encoder_bitrate(&bitrate, settings);
+		// A still window emits no new frames after the first. When the ramp raises the
+		// budget, re-encode the retained picture as a keyframe so viewers get the sharper
+		// frame now instead of staying on the initial low-bitrate keyframe.
+		if frame.is_none()
+			&& ready_now
+			&& latest_frame.is_some()
+			&& target_now > encoded_target.saturating_mul(5) / 4
+			&& target_now > encoded_target.saturating_add(250_000)
+		{
+			keyframe.store(true, Ordering::Release);
+		}
 		let encode = retain_screen_frame(
 			&mut latest_frame,
 			frame,
-			ready.load(Ordering::Acquire),
+			ready_now,
 			keyframe.load(Ordering::Acquire),
 		)?;
 		// Local capture remains available while alone; only secure media is encoded or queued.
-		if !ready.load(Ordering::Acquire) {
+		if !ready_now {
 			encoding = None;
 			keyframe.store(true, Ordering::Release);
 			continue;
@@ -708,7 +736,7 @@ fn encode_loop(
 		if send.capacity() == 0 {
 			continue;
 		}
-		let target = encoder_bitrate(&bitrate, settings);
+		let target = target_now;
 		if encoding.is_none() {
 			encoding = Some(ScreenEncoder::new(settings, target)?);
 		}
@@ -719,6 +747,7 @@ fn encode_loop(
 		{
 			keyframe.store(true, Ordering::Release);
 		}
+		encoded_target = target;
 		// Retain one current source snapshot, never encoded media, for a viewer's keyframe
 		// request on an unchanged desktop. VideoToolbox takes packed BGRA at the stream size
 		// (ScreenCaptureKit already scales); other encoders convert the source in one pass.
