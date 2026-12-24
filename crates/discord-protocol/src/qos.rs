@@ -105,6 +105,13 @@ fn field<'a>(data: &'a [u8], at: &mut usize) -> Option<&'a [u8]> {
 	Some(&data[start..end])
 }
 
+/// READY carries the base64 raw `DerivedQosData` message itself (not wrapped in QosToken).
+/// Identify field 2 copies those bytes verbatim.
+pub fn derived_bytes(input: &str) -> Option<Vec<u8>> {
+	let bytes = base64_decode(input)?;
+	(!bytes.is_empty()).then_some(bytes)
+}
+
 /// Decode a READY/Identify token. Malformed input is treated as absent.
 pub fn decode(input: &str) -> Option<Token> {
 	let bytes = base64_decode(input)?;
@@ -202,10 +209,15 @@ mod tests {
 		);
 		assert_eq!(encode(true, None), "CgIIAQ==");
 		assert_eq!(encode(false, None), "CgA=");
-		// READY carries only derived (field 2); decode -> re-encode keeps it.
-		let ready = encode(true, Some(&[0x08, 0x05]));
-		let parsed = decode(&ready).unwrap();
-		assert_eq!(parsed.derived.as_deref(), Some(&[0x08, 0x05][..]));
+		// READY carries base64(DerivedQosData) directly; Identify wraps it as field 2.
+		let raw = [0x0a, 0x03, 1, 2, 3, 0x18, 7];
+		let b64 = base64_encode(&raw);
+		assert_eq!(derived_bytes(&b64).as_deref(), Some(raw.as_slice()));
+		let wrapped = encode(true, derived_bytes(&b64).as_deref());
+		assert_eq!(
+			decode(&wrapped).unwrap().derived.as_deref(),
+			Some(raw.as_slice())
+		);
 		let derived = vec![0x08, 0x07, 0x12, 0x03, 1, 2, 3];
 		let token = encode(true, Some(&derived));
 		let decoded = decode(&token).unwrap();

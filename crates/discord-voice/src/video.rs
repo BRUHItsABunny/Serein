@@ -3,12 +3,14 @@ use std::{collections::VecDeque, time::Duration};
 use tokio::time::Instant;
 
 const MTU: usize = 1200;
-// 12-byte fixed header + 12 bytes: 0xBEDE, abs-send-time (id 3), transport-wide seq (id 5).
-pub(crate) const RTP_HEADER: usize = 24;
+// Discord rtpsize: 12-byte RTP + 4-byte 0xBEDE preamble clear (16), then 8 bytes of
+// encrypted extensions (abs-send-time id 3, transport-wide seq id 5, pad) + media payload.
+pub(crate) const RTP_HEADER: usize = 16;
+const EXT_BODY: usize = 8;
 // XChaCha20-Poly1305 tag plus the rtpsize nonce trailer.
 const TRANSPORT_OVERHEAD: usize = 20;
 // Reserve the original sequence number added by RFC 4588 retransmission.
-const MAX_PAYLOAD: usize = MTU - RTP_HEADER - TRANSPORT_OVERHEAD - 2;
+const MAX_PAYLOAD: usize = MTU - RTP_HEADER - EXT_BODY - TRANSPORT_OVERHEAD - 2;
 pub(crate) const MAX_FRAGMENTS: usize = 2048;
 const MAX_DAVE_FRAME: usize = 2 * 1024 * 1024 + 64 * 1024;
 
@@ -184,8 +186,10 @@ impl Rate {
 		} else if (loss.is_some_and(|loss| loss <= 5) || (loss.is_none() && estimate.is_some()))
 			&& now.duration_since(self.last_congestion) >= Duration::from_secs(2)
 		{
+			// WebRTC-style fast ramp after a keyframe/quiet second; slow 5%/s left a 4K
+			// keyframe draining for seconds at the 600 kb/s start target.
 			target = target
-				.saturating_add((target / 20).max(25_000))
+				.saturating_add((target / 2).max(250_000))
 				.min(ceiling);
 		}
 		target = target.clamp(150_000.min(self.maximum), self.maximum);
@@ -412,22 +416,30 @@ fn push(
 	header[2..4].copy_from_slice(&sequence.to_be_bytes());
 	header[4..8].copy_from_slice(&timestamp.to_be_bytes());
 	header[8..12].copy_from_slice(&ssrc.to_be_bytes());
-	// RFC 8285 one-byte extensions: abs-send-time id 3 (24-bit, 64 ms), transport-cc id 5.
+	// Preamble stays clear; the 8-byte extension body goes in front of the encrypted payload.
 	header[12..16].copy_from_slice(&[0xbe, 0xde, 0, 2]);
-	header[16] = 0x32;
 	let now_ms = std::time::SystemTime::now()
 		.duration_since(std::time::UNIX_EPOCH)
 		.map_or(0, |d| d.as_millis() as u64);
 	let abs = ((now_ms / 64) & 0xff_ffff) as u32;
-	header[17] = (abs >> 16) as u8;
-	header[18] = (abs >> 8) as u8;
-	header[19] = abs as u8;
-	header[20] = 0x51;
-	header[21..23].copy_from_slice(&twcc.to_be_bytes());
-	header[23] = 0;
+	let mut body = Vec::with_capacity(EXT_BODY + payload.len());
+	body.extend_from_slice(&[
+		0x32,
+		(abs >> 16) as u8,
+		(abs >> 8) as u8,
+		abs as u8,
+		0x51,
+		twcc.to_be_bytes()[0],
+		twcc.to_be_bytes()[1],
+		0,
+	]);
+	body.extend_from_slice(&payload);
 	*twcc = twcc.wrapping_add(1);
 	*sequence = sequence.wrapping_add(1);
-	packets.push(Packet { header, payload });
+	packets.push(Packet {
+		header,
+		payload: body,
+	});
 	Ok(())
 }
 
@@ -472,23 +484,24 @@ mod tests {
 		let mut frame = Vec::new();
 		let mut fragmented = false;
 		for packet in packets {
-			if packet.payload[0] & 0x1f == 28 {
-				if packet.payload[1] & 0x80 != 0 {
+			let payload = &packet.payload[EXT_BODY..];
+			if payload[0] & 0x1f == 28 {
+				if payload[1] & 0x80 != 0 {
 					assert!(!fragmented);
 					frame.extend([0, 0, 0, 1]);
-					frame.push((packet.payload[0] & 0xe0) | (packet.payload[1] & 0x1f));
+					frame.push((payload[0] & 0xe0) | (payload[1] & 0x1f));
 					fragmented = true;
 				} else {
 					assert!(fragmented);
 				}
-				frame.extend_from_slice(&packet.payload[2..]);
-				if packet.payload[1] & 0x40 != 0 {
+				frame.extend_from_slice(&payload[2..]);
+				if payload[1] & 0x40 != 0 {
 					fragmented = false;
 				}
 			} else {
 				assert!(!fragmented);
 				frame.extend([0, 0, 0, 1]);
-				frame.extend_from_slice(&packet.payload);
+				frame.extend_from_slice(payload);
 			}
 		}
 		assert!(!fragmented);
@@ -509,9 +522,10 @@ mod tests {
 				.all(|packet| packet.header[1] & 0x80 == 0)
 		);
 		assert_eq!(packets.last().unwrap().header[1], 101 | 0x80);
+		assert_eq!(packets[0].header.len(), 16);
 		assert_eq!(&packets[0].header[12..16], &[0xbe, 0xde, 0, 2]);
-		assert_eq!(packets[0].header[16], 0x32);
-		assert_eq!(packets[0].header[20], 0x51);
+		assert_eq!(packets[0].payload[0], 0x32);
+		assert_eq!(packets[0].payload[4], 0x51);
 		assert!(
 			packets
 				.iter()
@@ -519,17 +533,18 @@ mod tests {
 					|packet| packet.header.len() + packet.payload.len() + TRANSPORT_OVERHEAD <= MTU
 				)
 		);
-		assert_eq!(packets[0].payload[0] & 0x1f, 28);
-		assert_ne!(packets[0].payload[1] & 0x80, 0);
+		assert_eq!(packets[0].payload[EXT_BODY] & 0x1f, 28);
+		assert_ne!(packets[0].payload[EXT_BODY + 1] & 0x80, 0);
 		let mut rebuilt = Vec::new();
 		for packet in packets
 			.iter()
-			.take_while(|packet| packet.payload[0] & 0x1f == 28)
+			.take_while(|packet| packet.payload[EXT_BODY] & 0x1f == 28)
 		{
-			if packet.payload[1] & 0x80 != 0 {
-				rebuilt.push((packet.payload[0] & 0xe0) | (packet.payload[1] & 0x1f));
+			let payload = &packet.payload[EXT_BODY..];
+			if payload[1] & 0x80 != 0 {
+				rebuilt.push((payload[0] & 0xe0) | (payload[1] & 0x1f));
 			}
-			rebuilt.extend_from_slice(&packet.payload[2..]);
+			rebuilt.extend_from_slice(&payload[2..]);
 		}
 		assert_eq!(rebuilt, frame[4..5 + MAX_PAYLOAD * 2]);
 	}

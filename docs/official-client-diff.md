@@ -792,12 +792,16 @@ Implemented in this branch:
 - Go Live: 480p=640x480, official 3.5M/9M caps with 500k min / 600k initial target, viewer
   `pixelCounts` op15 scaling (`P/N`, 2%-pixels floor/150k), stream audio 64 kbps, encoder clamps
   150k, `Rate` starts at target.
-- Screen-share timing/feedback: outbound H.264 RTP carries RFC 8285 `abs-send-time` (id 3) and
-  `transport-wide-cc` (id 5); inbound RTCP `205/15` TWCC is parsed (`received/total`) alongside
+- Screen-share timing/feedback: outbound H.264 RTP carries the `0xBEDE` preamble in the clear
+  with the 8-byte `abs-send-time` (id 3) + `transport-wide-cc` (id 5) body at the front of the
+  encrypted payload (rtpsize, matching Serein's soundshare ext); inbound RTCP `205/15` TWCC is parsed (`received/total`) alongside
   RR loss + REMB and fed into `Rate` (loss = max(RR, TWCC), REMB×0.8 ceiling); the screen worker
   reads the atomic target each frame and calls hardware `set_bitrate` or restarts OpenH264 on
   ≥15% cut / ≥25% growth with a keyframe. `SelectProtocol` trace/compare now includes ordered
   `codec_names` (`opus,H264` stream; official `opus,AV1,H265,H264,VP8` filtered by caps).
+- First-keyframe pacing: stream target starts at `max(2 Mb/s, 600k)` capped by max, ramps 1.5×/s
+  when healthy, and no longer resets to 600k every tick; viewer `pixelCounts` changes apply once.
+- READY `qos_token` is raw base64(DerivedQosData), wrapped as Identify field 2 (not a QosToken).
 - Hardware encoder fallback: Windows enumerates up to 16 MFT hardware H.264 candidates
   (`MFTEnumEx SORTANDFILTER`) and initializes each in order; a mid-stream encode/bitrate failure
   retires that candidate and tries the next MFT before OpenH264 (screen and camera), requesting

@@ -2314,8 +2314,7 @@ async fn run_session(
 										owner_id=Some(ready.user.id);
 										qos_derived = ready_qos
 											.as_deref()
-											.and_then(discord_protocol::qos::decode)
-											.and_then(|token| token.derived);
+											.and_then(discord_protocol::qos::derived_bytes);
 										client_core::parity::event("READY", serde_json::json!({
 											"qos_token_present": ready_qos.is_some(),
 											"derived_bytes": qos_derived.as_ref().map_or(0, Vec::len),

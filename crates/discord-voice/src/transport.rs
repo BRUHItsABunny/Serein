@@ -1673,14 +1673,18 @@ async fn run_stream_inner(
 	let mut rtx_sequence = u16::from_be_bytes([random[2], random[3]]);
 	let mut twcc_sequence = u16::from_be_bytes([random[0], random[1]]).wrapping_add(1000);
 	let mut history = crate::video::History::default();
-	let stream_target = video.as_ref().map_or(150_000, |video| {
-		crate::screen::bitrate_plan(video.settings)
-			.target
-			.min(video.max_bitrate)
-	});
 	let stream_max = video.as_ref().map_or(150_000, |video| video.max_bitrate);
+	// Official starts at 600 kb/s but WebRTC probes up within a frame or two; Serein's
+	// pacer needs a usable first keyframe budget, so start at least 2 Mb/s (capped by max).
+	let stream_target = video.as_ref().map_or(150_000, |video| {
+		let plan = crate::screen::bitrate_plan(video.settings);
+		plan.target
+			.max(2_000_000)
+			.min(plan.max.min(video.max_bitrate))
+	});
 	let mut rate = crate::video::Rate::new(stream_target, stream_max, Instant::now());
 	let mut viewer_pixels: Option<u32> = None;
+	let mut applied_pixels: Option<u32> = None;
 	let mut heartbeat_ms = None;
 	let mut heartbeat_at = Instant::now();
 	let mut server_version = 3u64;
@@ -1813,8 +1817,13 @@ async fn run_stream_inner(
 				// A rekey can begin after initial readiness cleared the allocation deadline.
 				if !secure && !waiting {deadline.get_or_insert(now+Duration::from_secs(30));}
 				if secure && let Some(video)=&video {
-					let plan = video.settings.scaled_plan(viewer_pixels);
-					rate.set_limits(plan.target, plan.max.min(video.max_bitrate));
+					// Scale once per viewer-want change; re-applying the 600 kb target every
+					// tick would undo the fast ramp and starve the first keyframe.
+					if viewer_pixels != applied_pixels {
+						let plan = video.settings.scaled_plan(viewer_pixels);
+						rate.set_limits(plan.target.max(2_000_000).min(plan.max), plan.max.min(video.max_bitrate));
+						applied_pixels = viewer_pixels;
+					}
 					if let Some(target)=rate.tick(now) {
 						video.bitrate.store(target,Ordering::Release);
 						client_core::parity::event("StreamBitrate", json!({
@@ -1969,7 +1978,8 @@ async fn run_stream_inner(
 					let plan=crate::screen::bitrate_plan(settings);
 					video.max_bitrate=plan.max;
 					let scaled=settings.scaled_plan(viewer_pixels);
-					rate.set_limits(scaled.target,plan.max);
+					rate.set_limits(scaled.target.max(2_000_000).min(plan.max),plan.max);
+					applied_pixels=viewer_pixels;
 					video.bitrate.store(rate.target,Ordering::Release);
 					json_send(&mut ws,screen_video_announcement(video,audio_ssrc,video_ssrc,rtx_ssrc)).await?;
 				}
