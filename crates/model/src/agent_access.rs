@@ -22,9 +22,17 @@ pub enum Area {
 	Roles,
 	Settings,
 	Invites,
+	/// New forum posts, written as the user.
+	Posts,
 }
 impl Area {
-	pub const ALL: [Self; 4] = [Self::Channels, Self::Roles, Self::Settings, Self::Invites];
+	pub const ALL: [Self; 5] = [
+		Self::Channels,
+		Self::Roles,
+		Self::Settings,
+		Self::Invites,
+		Self::Posts,
+	];
 }
 
 /// Ordered from least to most trusting.
@@ -47,6 +55,7 @@ pub struct Permissions {
 	pub roles: Access,
 	pub settings: Access,
 	pub invites: Access,
+	pub posts: Access,
 }
 impl Permissions {
 	pub const ASK: Self = Self {
@@ -54,6 +63,7 @@ impl Permissions {
 		roles: Access::Ask,
 		settings: Access::Ask,
 		invites: Access::Ask,
+		posts: Access::Ask,
 	};
 	pub fn get(self, area: Area) -> Access {
 		match area {
@@ -61,6 +71,7 @@ impl Permissions {
 			Area::Roles => self.roles,
 			Area::Settings => self.settings,
 			Area::Invites => self.invites,
+			Area::Posts => self.posts,
 		}
 	}
 	pub fn set(&mut self, area: Area, access: Access) {
@@ -69,6 +80,7 @@ impl Permissions {
 			Area::Roles => &mut self.roles,
 			Area::Settings => &mut self.settings,
 			Area::Invites => &mut self.invites,
+			Area::Posts => &mut self.posts,
 		} = access;
 	}
 }

@@ -143,6 +143,13 @@ pub enum Change {
 		options: InviteOptions,
 	},
 	RevokeInvite(String),
+	/// A new post in a forum channel, with its first message.
+	CreatePost {
+		channel: Id,
+		title: String,
+		content: String,
+		tags: Vec<Id>,
+	},
 	/// Reads that need Discord; they follow the same access setting as changes.
 	LoadServer,
 	LoadInvites,
@@ -167,6 +174,7 @@ impl Change {
 			Self::CreateInvite { .. } | Self::RevokeInvite(_) | Self::LoadInvites => {
 				&[Area::Invites]
 			}
+			Self::CreatePost { .. } => &[Area::Posts],
 		}
 	}
 	pub fn write(&self) -> bool {
@@ -194,6 +202,7 @@ pub enum Outcome {
 	Server(Box<server_settings::Settings>),
 	InviteCreated(String),
 	Invites(model::server_invites::Snapshot),
+	Post(Box<model::Channel>),
 }
 impl Outcome {
 	pub fn bytes(&self) -> usize {
@@ -214,6 +223,7 @@ impl Outcome {
 			}
 			Self::InviteCreated(code) => code.capacity(),
 			Self::Invites(snapshot) => snapshot.bytes(),
+			Self::Post(post) => post.bytes(),
 		}
 	}
 }
@@ -438,6 +448,30 @@ impl State {
 				}
 				permitted(self.can_manage_guild(guild))
 			}
+			Change::CreatePost {
+				channel: id,
+				title,
+				content,
+				tags,
+			} => {
+				if channel(*id)?.kind != 15 {
+					return Err("Posts can only be created in a forum channel.");
+				}
+				if title.trim().is_empty()
+					|| title.chars().count() > crate::forum::MAX_TITLE
+					|| title.chars().any(char::is_control)
+					|| !plain(title)
+				{
+					return Err("title must be 1 to 100 characters on one line.");
+				}
+				if !model::message_options::valid(content, self.content_limit(), false)
+					|| !plain(content)
+				{
+					return Err("content is empty, too long or has hidden characters.");
+				}
+				self.check_post_tags(*id, tags)?;
+				permitted(self.permission(*id, p::SEND_MESSAGES) == Some(true))
+			}
 			Change::LoadServer | Change::LoadInvites => permitted(self.can_manage_guild(guild)),
 		}
 	}
@@ -470,6 +504,10 @@ impl State {
 			Change::EditServer(edit) => {
 				edit.verification_level.is_some() || edit.explicit_content_filter.is_some()
 			}
+			// Anything that could notify people.
+			Change::CreatePost { content, .. } => ["@everyone", "@here", "<@"]
+				.iter()
+				.any(|mention| content.contains(mention)),
 			Change::EditChannel { .. }
 			| Change::CreateInvite { .. }
 			| Change::LoadServer
@@ -606,6 +644,12 @@ impl State {
 						Some(settings.default_message_notifications);
 				}
 				self.invalidate_navigation();
+			}
+			Ok(Outcome::Post(post)) => {
+				// Without room for it here the post still exists; the forum's list loads it.
+				if let Some(parent) = post.parent_id {
+					let _ = self.insert_post(parent, post);
+				}
 			}
 			Ok(Outcome::InviteCreated(_) | Outcome::Invites(_)) => {}
 			Err(failure) if failure.ends_session() => self.fail(*failure),
@@ -846,6 +890,61 @@ mod tests {
 				"{change:?}"
 			);
 		}
+	}
+
+	#[test]
+	fn posts_follow_the_forums_rules_and_mentions_always_ask() {
+		let mut state = state();
+		let forum = &mut state.channels[0];
+		forum.kind = 15;
+		forum.tags = Some(Box::new(model::forum::Tags {
+			available: vec![model::forum::Tag {
+				id: Id(70),
+				name: "guide".into(),
+				moderated: false,
+				emoji_id: None,
+				emoji_name: None,
+			}],
+			required: true,
+			..Default::default()
+		}));
+		let post = |content: &str, tags: &[u64]| Change::CreatePost {
+			channel: CHANNEL,
+			title: "Welcome".into(),
+			content: content.into(),
+			tags: tags.iter().copied().map(Id).collect(),
+		};
+		let check = |state: &State, change| state.check_agent_change(GUILD, &change);
+		assert_eq!(check(&state, post("hello", &[70])), Ok(()));
+		assert!(check(&state, post("hello", &[])).is_err());
+		assert!(check(&state, post("hello", &[71])).is_err());
+		assert!(check(&state, post(" ", &[70])).is_err());
+		assert!(check(&state, post(&"a".repeat(2001), &[70])).is_err());
+		for (content, asks) in [("hello", false), ("hi @everyone", true), ("hi <@&4>", true)] {
+			assert_eq!(
+				state.agent_change_needs_approval(GUILD, &post(content, &[70])),
+				asks
+			);
+		}
+		// A confirmed post appears, without taking the user to it.
+		let (request, _) = state
+			.request_agent_change(GUILD, post("hello", &[70]))
+			.unwrap();
+		let mut created = state.channels[0].clone();
+		(created.id, created.kind, created.parent_id) = (Id(90), 11, Some(CHANNEL));
+		let generation = state.generation;
+		state.apply(Envelope {
+			generation,
+			event: StateEvent::AgentChange(Event {
+				guild: GUILD,
+				request,
+				result: Ok(Outcome::Post(Box::new(created))),
+			}),
+		});
+		assert_eq!(state.forum_posts(CHANNEL).len(), 1);
+		assert!(state.posting.created.is_none());
+		state.channels[0].kind = 0;
+		assert!(check(&state, post("hello", &[])).is_err());
 	}
 
 	#[test]
