@@ -564,6 +564,8 @@ fn people(
 	rows.sort_by_cached_key(|(id, name)| (!picked.contains(id), name.to_lowercase()));
 	egui::ScrollArea::vertical()
 		.id_salt("agent-people")
+		// Inside the scrolling page it would otherwise shrink to one row.
+		.min_scrolled_height(260.0)
 		.max_height(260.0)
 		.auto_shrink([false, true])
 		.show(ui, |ui| {
