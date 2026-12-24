@@ -2,8 +2,21 @@ name: native-client
 on:
   push:
     branches: [main]
+    # Docs-only PRs skip CI (no bare `**.md`: Rust compiles some Markdown in, e.g.
+    # `vendor/hpke-rs/Readme.md`). Locales run the narrow fluent.yml instead.
+    # Main pushes are unfiltered.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - ".agents/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/pull_request_template.md"
+      - "AGENTS.md"
+      - "CONTRIBUTING.md"
+      - "README.md"
+      - "SECURITY.md"
+      - "docs/**"
+      - "crates/ui/locales/**"
   workflow_dispatch:
 concurrency:
   group: native-client-${{ github.workflow }}-${{ github.ref }}
@@ -140,7 +153,7 @@ jobs:
   extension-sdk:
     needs: checked
     # Always on main, which keeps this job's cache warm; pull requests skip code that passed.
-    if: needs.checked.outputs.extension-sdk != 'true' || github.event_name != 'pull_request'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.checked.outputs.extension-sdk != 'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
