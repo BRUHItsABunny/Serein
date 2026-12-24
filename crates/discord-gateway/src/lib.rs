@@ -547,10 +547,11 @@ impl Qos {
 		let qos = sent.map_or_else(
 			|| "null".into(),
 			|p| {
-				let reasons = if p.active { p.reasons() } else { "null" };
+				// JSON Gateway expects a list here; null closed the session right after idle.
 				format!(
 					r#"{{"active":{},"ver":32,"reasons":{}}}"#,
-					p.active, reasons
+					p.active,
+					p.reasons()
 				)
 			},
 		);
@@ -1830,6 +1831,10 @@ async fn run_session(
 			return Err(failure);
 		}
 		if let Ok(Ok(Frame::Close(Some(close)))) = &hello {
+			client_core::parity::event(
+				"GatewayClose",
+				serde_json::json!({"code": u16::from(close.code), "reason": close.reason.as_str()}),
+			);
 			site.set(Site::Close(close.code.into()));
 			state.close(close.code.into())?;
 		}
@@ -2744,7 +2749,9 @@ async fn run_session(
 							}
 						}
 						Some(Ok(Frame::Close(close))) => {
+							let reason = close.as_ref().map_or(String::new(), |f| f.reason.as_str().to_owned());
 							let code = close.map_or(1006, |f| u16::from(f.code));
+							client_core::parity::event("GatewayClose", serde_json::json!({"code": code, "reason": reason}));
 							site.set(Site::Close(code));
 							state.close(code)?;
 							report(Report { cause: Site::Close(code).cause(), dispatch: "", code: Some(code), ready: was_ready, recoveries: 0, action: Action::Reconnecting });
@@ -3167,7 +3174,7 @@ mod tests {
 		assert!(!qos.observe((false, false)));
 		assert_eq!(
 			report(qos.heartbeat(None)),
-			(json!(null), json!({"active":false,"ver":32,"reasons":null}))
+			(json!(null), json!({"active":false,"ver":32,"reasons":[]}))
 		);
 		assert!(qos.observe((true, false)), "use began: report now");
 		assert!(!qos.observe((true, true)), "already in use");
