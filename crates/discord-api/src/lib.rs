@@ -2275,6 +2275,15 @@ impl DiscordApi {
 		} else {
 			serde_json::json!({"token":token.as_deref(),"manual":false})
 		};
+		client_core::parity::event(
+			"Ack",
+			serde_json::json!({
+				"channel": channel.0,
+				"message": message.0,
+				"manual": manual,
+				"focused": client_core::fingerprint::activity().0,
+			}),
+		);
 		let bytes = zeroize::Zeroizing::new(
 			self.request_limited(
 				Method::POST,

@@ -6800,6 +6800,11 @@ impl eframe::App for Desktop {
 				.as_ref()
 				.is_some_and(|call| matches!(call.phase, client_core::voice::Phase::Connected)),
 		);
+		// Winit can keep raw focus true while minimized or tray-hidden; egui consumers such
+		// as the timeline's live-edge read acknowledgement must see the real foreground state.
+		if !self.fixture_only && !self.state.demo {
+			raw_input.focused = app_focused;
+		}
 		if let Some(period) = self.frame_period() {
 			raw_input.predicted_dt = period.as_secs_f32();
 		}
