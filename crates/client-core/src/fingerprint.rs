@@ -42,9 +42,10 @@ pub fn adopt_build_number(page: &str) -> bool {
 	}
 	number.is_some()
 }
-/// The macOS updater's metadata version in the same recording. Discord's update manifests
-/// do not expose it, and no Windows or Linux value was observed, so only macOS sends one.
+/// Native host build numbers: macOS from the updater metadata recording (2026-11-19) and
+/// Windows from the live 1.0.9275 fast-connect identify (2026-12-24). Linux sends none.
 const MACOS_NATIVE_BUILD_NUMBER: u64 = 98_981;
+const WINDOWS_NATIVE_BUILD_NUMBER: u64 = 101_988;
 mod locale;
 mod os;
 pub use locale::{accept_language, discord_locale, system_locale, timezone};
@@ -59,7 +60,7 @@ fn desktop_version() -> &'static str {
 }
 /// The engine of the recorded desktop 0.0.423 client (2026-11-19), paired with wreq-util's
 /// Chromium 152 handshake. Not a claim that Serein runs on Electron.
-const ELECTRON_VERSION: &str = "44.10.2";
+const ELECTRON_VERSION: &str = "44.13.2";
 const DESKTOP_CHROMIUM_VERSION: &str = "152.0.7977.169";
 const WEBKIT: bool = !cfg!(windows);
 
@@ -304,6 +305,11 @@ fn fields() -> Vec<(&'static str, String)> {
 	fields.push(("client_build_number", client_build_number().to_string()));
 	if cfg!(target_os = "macos") {
 		fields.push(("native_build_number", MACOS_NATIVE_BUILD_NUMBER.to_string()));
+	} else if cfg!(target_os = "windows") {
+		fields.push((
+			"native_build_number",
+			WINDOWS_NATIVE_BUILD_NUMBER.to_string(),
+		));
 	}
 	fields.push(("client_event_source", "null".into()));
 	fields.push(("launch_signature", json(launch_signature())));
@@ -355,6 +361,21 @@ pub fn identify_properties() -> String {
 		("is_fast_connect", "false".into()),
 		("gateway_connect_reasons", json(gateway_connect_reason())),
 	]);
+	if let Some(installation) = installation_id() {
+		fields.push(("installation_id", json(&installation)));
+	}
+	object(fields)
+}
+
+/// Gateway `identify.d.properties` of the fast-connect socket the desktop client opens at
+/// launch: same super-properties, but `is_fast_connect:true`, no launch signature and no
+/// app-state/session/reason fields, plus the installation ID (recorded 2026-12-24).
+pub fn identify_properties_fast() -> String {
+	let mut fields: Vec<(&'static str, String)> = fields()
+		.into_iter()
+		.filter(|(key, _)| *key != "launch_signature")
+		.collect();
+	fields.push(("is_fast_connect", "true".into()));
 	if let Some(installation) = installation_id() {
 		fields.push(("installation_id", json(&installation)));
 	}

@@ -1866,7 +1866,15 @@ async fn run_session(
 			// keep the client's order; a JSON map would sort them. An empty `guild_versions`
 			// asks for every server in full, and `qos_token` is the value both recorded
 			// identifies carried; what the service derives from it is unverified.
-			let properties = client_core::fingerprint::identify_properties();
+			// A cold socket identifies exactly like the official fast-connect script: no
+			// presence/compress/qos_token, `is_fast_connect:true`. Only a reconnect that
+			// already holds READY's derived QoS token uses the full identify.
+			let fast = qos_derived.is_none();
+			let properties = if fast {
+				client_core::fingerprint::identify_properties_fast()
+			} else {
+				client_core::fingerprint::identify_properties()
+			};
 			let token = Zeroizing::new(
 				serde_json::to_string(secret.expose()).map_err(|_| Failure::Protocol)?,
 			);
@@ -1876,18 +1884,26 @@ async fn run_session(
 			identify.push_str(&token);
 			identify.push_str(&format!(r#","capabilities":{CAPABILITIES},"properties":"#));
 			identify.push_str(&properties);
-			identify.push_str(r#","presence":"#);
-			identify.push_str(&outgoing_activity.identify_presence().to_string());
-			identify.push_str(
-				r#","compress":false,"client_state":{"guild_versions":{}},"qos_token":""#,
-			);
-			let wire_token = discord_protocol::qos::encode(qos.is_active(), qos_derived.as_deref());
-			identify.push_str(&wire_token);
-			identify.push_str(r#""}}"#);
+			let wire_token = if fast {
+				identify.push_str(r#","client_state":{"guild_versions":{}}}}"#);
+				None
+			} else {
+				let wire_token =
+					discord_protocol::qos::encode(qos.is_active(), qos_derived.as_deref());
+				identify.push_str(r#","presence":"#);
+				identify.push_str(&outgoing_activity.identify_presence().to_string());
+				identify.push_str(
+					r#","compress":false,"client_state":{"guild_versions":{}},"qos_token":""#,
+				);
+				identify.push_str(&wire_token);
+				identify.push_str(r#""}}"#);
+				Some(wire_token)
+			};
 			client_core::parity::event(
 				"Identify",
 				serde_json::json!({
 					"capabilities": CAPABILITIES,
+					"fast": fast,
 					"qos_token": wire_token,
 					"qos_active": qos.is_active(),
 					"qos_derived_bytes": qos_derived.as_ref().map_or(0, Vec::len),
@@ -3227,8 +3243,11 @@ mod tests {
 	                    let handshake = packet(&mut socket).await;
 	                    assert_eq!(handshake["op"], if connection == 0 { 2 } else { 6 });
 	                    if connection == 0 {
-	                        assert_eq!(handshake["d"]["presence"]["activities"], json!([]));
-							assert_eq!(handshake["d"]["presence"]["status"], "dnd");
+	                        // Cold sockets match fast-connect: presence and qos_token are
+	                        // absent; presence rides the first op3 once READY arrives.
+	                        assert!(handshake["d"].get("presence").is_none());
+	                        assert!(handshake["d"].get("qos_token").is_none());
+	                        assert_eq!(handshake["d"]["properties"]["is_fast_connect"], json!(true));
 	                    } else {
 	                        observed.wait_for(|value| *value == ActivityObservation::Unconfirmed).await.unwrap();
 	                    }

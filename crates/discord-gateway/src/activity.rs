@@ -170,6 +170,10 @@ impl Pending {
 		self.sent_afk = Some(self.afk);
 		// Charge attempts too: a failed write may have reached Discord.
 		self.next_send = now + Duration::from_secs(5);
+		client_core::parity::event(
+			"op3",
+			serde_json::json!({"status": payload["status"], "afk": payload["afk"], "activities": payload["activities"].as_array().map_or(0, Vec::len)}),
+		);
 		Some(Message::Text(
 			serde_json::json!({"op": 3, "d": payload})
 				.to_string()
