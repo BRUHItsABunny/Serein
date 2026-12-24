@@ -1723,9 +1723,22 @@ async fn run_session(
 	let observe = *observe;
 	let mut last_observation = None;
 	let mut outgoing_activity = activity::Pending::default();
+	let mut app_use = ACTIVITY.subscribe();
+	// Unfocused (including minimized or tray-hidden) shows Online as Idle until the window
+	// is foregrounded again; Dnd, Idle and Invisible stay as chosen.
+	let presence_for_focus = |presence: &model::OwnPresence, focused: bool| {
+		let mut presence = presence.clone();
+		if !focused && presence.status == model::PresenceStatus::Online {
+			presence.status = model::PresenceStatus::Idle;
+		}
+		presence
+	};
 	outgoing_activity.update(&activity.borrow_and_update())?;
 	outgoing_activity.update_spotify(&spotify.borrow_and_update())?;
-	outgoing_activity.update_presence(&own_presence.borrow_and_update())?;
+	outgoing_activity.update_presence(&presence_for_focus(
+		&own_presence.borrow_and_update(),
+		app_use.borrow().0,
+	))?;
 	outgoing_activity.update_afk(*afk.borrow_and_update());
 	let mut member_diagnostics = Diagnostics::new(
 		"members",
@@ -1754,7 +1767,6 @@ async fn run_session(
 	let mut qos = Qos::default();
 	// Raw DerivedQosData from the latest READY; replayed inside the next Identify.
 	let mut qos_derived: Option<Vec<u8>> = None;
-	let mut app_use = ACTIVITY.subscribe();
 	qos.observe(*app_use.borrow_and_update());
 	// Initial login is bounded, but an established session must survive long outages.
 	while was_ready || attempt < 6 {
@@ -1854,7 +1866,10 @@ async fn run_session(
 			return Err(Failure::Protocol);
 		}
 		site.set(Site::Local);
-		outgoing_activity.update_presence(&own_presence.borrow_and_update())?;
+		outgoing_activity.update_presence(&presence_for_focus(
+			&own_presence.borrow_and_update(),
+			app_use.borrow().0,
+		))?;
 		outgoing_activity.update_afk(*afk.borrow_and_update());
 		let handshake = if let (Some(session), Some(sequence)) = (&state.session, state.sequence) {
 			Handshake::Resume(
@@ -2088,11 +2103,18 @@ async fn run_session(
 				}
 				changed = own_presence.changed(), if presence_open => {
 					presence_open = changed.is_ok();
-					outgoing_activity.update_presence(&own_presence.borrow_and_update())?;
+					outgoing_activity.update_presence(&presence_for_focus(
+						&own_presence.borrow_and_update(),
+						app_use.borrow().0,
+					))?;
 				}
 				// The process-wide sender never closes.
 				_ = app_use.changed() => {
 					let began = qos.observe(*app_use.borrow_and_update());
+					outgoing_activity.update_presence(&presence_for_focus(
+						&own_presence.borrow_and_update(),
+						app_use.borrow().0,
+					))?;
 					if ready_at.is_some() {
 						// Use that begins is reported at once. A heartbeat session it starts
 						// is announced and followed by another report, as recorded.
@@ -2127,7 +2149,10 @@ async fn run_session(
 					// Read the latest value even if a watch notification races the timer.
 					outgoing_activity.update_spotify(&spotify.borrow_and_update())?;
 					outgoing_activity.update(&activity.borrow_and_update())?;
-					outgoing_activity.update_presence(&own_presence.borrow_and_update())?;
+					outgoing_activity.update_presence(&presence_for_focus(
+						&own_presence.borrow_and_update(),
+						app_use.borrow().0,
+					))?;
 					outgoing_activity.update_afk(*afk.borrow_and_update());
 					if let Some(packet) = outgoing_activity.packet(Instant::now())
 						&& !matches!(timeout(Duration::from_secs(5), socket.send(packet)).await, Ok(Ok(()))) { break; }
