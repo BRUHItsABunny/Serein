@@ -240,6 +240,11 @@ pub fn starters() -> Result<Vec<Starter>, String> {
 		),
 		#[cfg(any(test, feature = "demo"))]
 		(
+			include_bytes!("../../../extensions/plugins/packages/light-text.serein-extension"),
+			"Draws regular text with a lighter face of the font when it has one, in light and dark mode.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
 			include_bytes!("../../../extensions/themes/ocean.serein-extension"),
 			"Deep blue surfaces with a bright ocean accent.",
 		),
@@ -307,14 +312,14 @@ pub fn starters() -> Result<Vec<Starter>, String> {
 #[cfg(feature = "demo")]
 pub fn demo_check_examples() -> Result<bool, String> {
 	let starters = starters()?;
-	if starters.len() != 15
+	if starters.len() != 16
 		|| starters
 			.iter()
 			.filter(|entry| entry.theme.is_some())
 			.count()
 			!= 9
 	{
-		return Err("Expected six starter plugins and nine themes".into());
+		return Err("Expected seven starter plugins and nine themes".into());
 	}
 	let gate = Gate::detached();
 	let mut activated = false;
@@ -355,6 +360,7 @@ pub fn demo_check_examples() -> Result<bool, String> {
 				"anonymise-file-names" => tweak(extensions::InterfaceTweak::AnonymousUploadNames),
 				"reverse-image-search" => tweak(extensions::InterfaceTweak::ReverseImageSearch),
 				"thinner-dark-text" => tweak(extensions::InterfaceTweak::ThinDarkText),
+				"light-text" => tweak(extensions::InterfaceTweak::LightText),
 				_ => false,
 			};
 			if !ok {
