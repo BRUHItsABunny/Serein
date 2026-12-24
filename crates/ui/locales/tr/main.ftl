@@ -4489,7 +4489,7 @@ voice-screen-share-settings = Ekran paylaşımı
 voice-screen-share-bitrate = En yüksek bit hızı
 voice-screen-share-bitrate-help = Ekran paylaşımının gönderebileceği en fazla miktar. Bağlantı yetişemediğinde Serein yine de düşürür. Bir sonraki ekran paylaşımından itibaren geçerlidir.
 voice-screen-share-bitrate-automatic = Otomatik
-voice-screen-share-bitrate-automatic-detail = Paylaştığın çözünürlük ve kare hızına göre belirlenir: 30 fps'de 1080p için 8 Mb/s, en fazla 16 Mb/s.
+voice-screen-share-bitrate-automatic-detail = Sunucu sınırını izler (en fazla 16 Mb/s); bağlantı zorlandığında tıkanıklık kontrolü yine de düşürür.
 voice-screen-share-bitrate-custom = Özel
 voice-screen-share-bitrate-custom-detail = Her çözünürlük ve kare hızında 0,5 ile 16 Mb/s arasında kendi sınırın. Daha yüksek daha net görünür ama daha fazla yükleme gerektirir.
 # Context: voice_settings_content

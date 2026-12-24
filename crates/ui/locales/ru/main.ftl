@@ -4528,7 +4528,7 @@ voice-screen-share-settings = Демонстрация экрана
 voice-screen-share-bitrate = Максимальный битрейт
 voice-screen-share-bitrate-help = Наибольший поток, который может отправлять демонстрация экрана. Serein всё равно снижает его, если соединение не справляется. Действует со следующей демонстрации экрана.
 voice-screen-share-bitrate-automatic = Автоматически
-voice-screen-share-bitrate-automatic-detail = Зависит от разрешения и частоты кадров: 8 Мбит/с для 1080p при 30 кадр/с, не более 16 Мбит/с.
+voice-screen-share-bitrate-automatic-detail = Следует лимиту сервера (до 16 Мбит/с); при проблемах со связью контроль перегрузки всё так же снижает его.
 voice-screen-share-bitrate-custom = Свой
 voice-screen-share-bitrate-custom-detail = Собственный предел от 0,5 до 16 Мбит/с при любом разрешении и частоте кадров. Чем выше, тем чётче, но нужна более быстрая отдача.
 # Context: voice_settings_content

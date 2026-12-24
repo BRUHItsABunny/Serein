@@ -874,12 +874,12 @@ mod tests {
 			}
 			.bit_rate()
 		};
-		assert_eq!(full_hd.bit_rate(), 9_000_000);
+		assert_eq!(full_hd.bit_rate(), 16_000_000);
 		assert_eq!(full_hd.bitrate_plan().target, 600_000);
 		let quarter = full_hd.scaled_plan(Some(1920 * 1080 / 4));
 		assert_eq!(
 			(quarter.min, quarter.target, quarter.max),
-			(150_000, 150_000, 2_250_000)
+			(150_000, 150_000, 4_000_000)
 		);
 		assert_eq!(chosen(12_000_000), 12_000_000);
 		assert_eq!(chosen(1_000_000), 1_000_000);

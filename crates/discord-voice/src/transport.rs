@@ -2086,11 +2086,20 @@ async fn run_stream_inner(
 									client_core::parity::event("voice_ack16", json!({"version": server_version}));
 								}
 								audio_ssrc=u32::try_from(number(data,"ssrc")?).ok().filter(|ssrc|*ssrc!=0).ok_or("Invalid stream SSRC")?;
+								let server_max=data["streams"].as_array().and_then(|streams| streams.iter().filter_map(|stream| stream.get("max_bitrate").or_else(|| stream.get("maxBitrate")).and_then(|value| value.as_u64())).filter_map(|value| u32::try_from(value).ok()).filter(|value| *value>=250_000).max());
+								client_core::parity::event("VoiceReady", json!({"max_bitrate": server_max, "streams": data["streams"], "experiments": data["experiments"]}));
 								if video.is_some() {
 									let stream=data["streams"].as_array().and_then(|v|v.first()).ok_or("Discord did not assign a stream SSRC")?;
 									video_ssrc=u32::try_from(number(stream,"ssrc")?).map_err(|_|"Invalid stream video SSRC")?;
 									rtx_ssrc=stream.get("rtx_ssrc").map(|value|value.as_u64().and_then(|value|u32::try_from(value).ok()).ok_or("Invalid stream retransmission SSRC")).transpose()?.unwrap_or(0);
 									if video_ssrc==0 || video_ssrc==audio_ssrc || (rtx_ssrc!=0 && (rtx_ssrc==video_ssrc || rtx_ssrc==audio_ssrc)) {return Err("Invalid stream video SSRC assignment");}
+								}
+								if let (Some(server_max), Some(video)) = (server_max, &mut video) {
+									let cap=server_max.min(video.max_bitrate);
+									video.max_bitrate=cap;
+									let target=video.bitrate.load(Ordering::Acquire).min(cap).max(150_000);
+									video.bitrate.store(target, Ordering::Release);
+									rate.set_limits(target.max(2_000_000).min(cap), cap);
 								}
 								let address:IpAddr=data["ip"].as_str().ok_or("Missing stream server address")?.parse().map_err(|_|"Invalid stream server address")?;
 								if !public_ip(address) && !(cfg!(test) && local_test && address.is_loopback()){return Err("Stream server advertised a nonpublic address");}

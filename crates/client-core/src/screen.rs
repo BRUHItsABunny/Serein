@@ -253,11 +253,9 @@ impl Settings {
 	}
 
 	fn automatic_bit_rate(self) -> u32 {
-		if (self.height == 0 && self.fps >= 10) || self.height > 720 || self.fps > 30 {
-			9_000_000
-		} else {
-			3_500_000
-		}
+		// The server's ceiling (same as the custom slider top); the encoder/rate controller
+		// only spends what the picture needs and loss still pulls it down.
+		*model::voice_settings::SCREEN_BIT_RATES.end()
 	}
 }
 
@@ -309,7 +307,7 @@ mod tests {
 		};
 		let grown = source.refit(1720, 1392).expect("window maximized");
 		assert_eq!((grown.width, grown.height), (1720, 1392));
-		assert_eq!(grown.bit_rate(), 9_000_000);
+		assert_eq!(grown.bit_rate(), 16_000_000);
 		assert!(grown.refit(1720, 1392).is_none());
 		let preset = Settings {
 			width: 592,

@@ -4518,7 +4518,7 @@ voice-screen-share-settings = 屏幕共享
 voice-screen-share-bitrate = 最大码率
 voice-screen-share-bitrate-help = 屏幕共享最多可发送的码率。连接跟不上时，Serein 仍会降低码率。从下次屏幕共享开始生效。
 voice-screen-share-bitrate-automatic = 自动
-voice-screen-share-bitrate-automatic-detail = 由共享的分辨率和帧率决定：1080p 30 fps 为 8 Mb/s，最高 16 Mb/s。
+voice-screen-share-bitrate-automatic-detail = 跟随服务器上限（最高 16 Mb/s）；连接不佳时拥塞控制仍会降低它。
 voice-screen-share-bitrate-custom = 自定义
 voice-screen-share-bitrate-custom-detail = 自行设定上限，范围 0.5 到 16 Mb/s，适用于任意分辨率和帧率。越高越清晰，但需要更多上传带宽。
 # Context: voice_settings_content

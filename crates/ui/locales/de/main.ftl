@@ -4495,7 +4495,7 @@ voice-screen-share-settings = Bildschirmübertragung
 voice-screen-share-bitrate = Maximale Bitrate
 voice-screen-share-bitrate-help = Das Höchste, was deine Bildschirmübertragung senden darf. Serein senkt sie trotzdem, wenn die Verbindung nicht mithält. Gilt ab deiner nächsten Bildschirmübertragung.
 voice-screen-share-bitrate-automatic = Automatisch
-voice-screen-share-bitrate-automatic-detail = Richtet sich nach Auflösung und Bildrate der Übertragung: 8 Mb/s bei 1080p mit 30 fps, höchstens 16 Mb/s.
+voice-screen-share-bitrate-automatic-detail = Folgt dem Serverlimit (bis 16 Mb/s); bei Verbindungsproblemen senkt die Überlastkontrolle es weiterhin.
 voice-screen-share-bitrate-custom = Eigene
 voice-screen-share-bitrate-custom-detail = Deine eigene Obergrenze von 0,5 bis 16 Mb/s, bei jeder Auflösung und Bildrate. Höher sieht schärfer aus, braucht aber mehr Upload.
 # Context: voice_settings_content

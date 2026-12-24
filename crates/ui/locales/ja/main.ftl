@@ -4368,7 +4368,7 @@ voice-screen-share-settings = 画面共有
 voice-screen-share-bitrate = 最大ビットレート
 voice-screen-share-bitrate-help = 画面共有が送信できる上限です。接続が追いつかない場合は Serein が引き続き下げます。次回の画面共有から適用されます。
 voice-screen-share-bitrate-automatic = 自動
-voice-screen-share-bitrate-automatic-detail = 共有する解像度とフレームレートで決まります：1080p・30 fps で 8 Mb/s、最大 16 Mb/s。
+voice-screen-share-bitrate-automatic-detail = サーバーの上限に従います（最大 16 Mb/s）。接続が苦しいときは輻輳制御が引き続き下げます。
 voice-screen-share-bitrate-custom = カスタム
 voice-screen-share-bitrate-custom-detail = 解像度やフレームレートに関係なく、0.5〜16 Mb/s の範囲で上限を指定します。高いほど鮮明ですが、より多くのアップロード帯域が必要です。
 # Context: voice_settings_content
