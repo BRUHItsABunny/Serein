@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
 	MAX_FRAME_HEIGHT, MAX_FRAME_WIDTH, MAX_SOURCE_BYTES, MAX_SOURCE_HEIGHT, MAX_SOURCE_WIDTH,
 	MAX_SOURCES, bounded_name,
@@ -34,6 +35,32 @@ fn window_id(window: &Window) -> u64 {
 	u64::try_from(window.as_raw_hwnd() as usize).unwrap_or(0)
 }
 
+/// A minimized window's GetWindowRect is the iconic 160x28 rectangle, which made a
+/// picked minimized window encode a tiny blurry strip. Use its restored rectangle instead.
+fn window_size(window: &Window) -> Option<(u32, u32)> {
+	use windows::Win32::{
+		Foundation::HWND,
+		UI::WindowsAndMessaging::{GetWindowPlacement, IsIconic, WINDOWPLACEMENT},
+	};
+	let hwnd = HWND(window.as_raw_hwnd());
+	if unsafe { IsIconic(hwnd).as_bool() } {
+		let mut placement = WINDOWPLACEMENT {
+			length: u32::try_from(std::mem::size_of::<WINDOWPLACEMENT>()).ok()?,
+			..Default::default()
+		};
+		if unsafe { GetWindowPlacement(hwnd, &mut placement) }.is_ok() {
+			let rect = placement.rcNormalPosition;
+			let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+			if width > 0 && height > 0 {
+				return (u32::try_from(width).ok()).zip(u32::try_from(height).ok());
+			}
+		}
+	}
+	let width = u32::try_from(window.width().ok()?).ok()?;
+	let height = u32::try_from(window.height().ok()?).ok()?;
+	(width > 0 && height > 0).then_some((width, height))
+}
+
 pub(crate) fn sources() -> Result<Vec<Source>, &'static str> {
 	let mut sources = Vec::with_capacity(MAX_SOURCES);
 	for monitor in Monitor::enumerate().map_err(|_| "Displays could not be enumerated")? {
@@ -63,10 +90,7 @@ pub(crate) fn sources() -> Result<Vec<Source>, &'static str> {
 		let Ok(title) = window.title() else {
 			continue;
 		};
-		let (Ok(width), Ok(height)) = (window.width(), window.height()) else {
-			continue;
-		};
-		let (Ok(width), Ok(height)) = (u32::try_from(width), u32::try_from(height)) else {
+		let Some((width, height)) = window_size(&window) else {
 			continue;
 		};
 		if title.trim().is_empty()
@@ -425,14 +449,7 @@ impl NativeSource for Monitor {
 
 impl NativeSource for Window {
 	fn dimensions(&self) -> Option<(u32, u32)> {
-		self.width()
-			.ok()
-			.and_then(|width| u32::try_from(width).ok())
-			.zip(
-				self.height()
-					.ok()
-					.and_then(|height| u32::try_from(height).ok()),
-			)
+		window_size(self)
 	}
 	fn probe(&self) -> Result<(), &'static str> {
 		<Window as TryInto<windows_capture::settings::GraphicsCaptureItemType>>::try_into(*self)

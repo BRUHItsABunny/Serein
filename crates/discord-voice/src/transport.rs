@@ -2115,8 +2115,16 @@ async fn run_stream_inner(
 							},
 							15=>{
 								if let Some(counts)=data.get("pixelCounts").and_then(|v|v.as_object()) {
-									let wanted=counts.values().filter_map(|v|v.as_u64()).filter(|v|*v>0).max();
-									viewer_pixels=wanted.and_then(|v|u32::try_from(v).ok());
+									let wanted=counts.values().filter_map(|v|v.as_u64()).filter(|v|*v>0).max()
+										.and_then(|v|u32::try_from(v).ok());
+									// Missing counts keep the last target; 5% hysteresis avoids flaps.
+									if let Some(wanted)=wanted {
+										let changed=viewer_pixels.is_none_or(|old| {
+											let (old,new)=(u64::from(old),u64::from(wanted));
+											new*100>old*105 || new*100<old*95
+										});
+										if changed { viewer_pixels=Some(wanted); }
+									}
 								}
 							},
 							14=>{
