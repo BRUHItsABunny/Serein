@@ -97,6 +97,7 @@ impl HostInfo {
 				Capability::MediaAudio,
 				Capability::MediaArchive,
 				Capability::MediaOwn,
+				Capability::SpeechRecognition,
 				Capability::LocalMessages,
 				Capability::BackgroundEffects,
 				Capability::MessageAlternatives,

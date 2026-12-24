@@ -684,6 +684,7 @@ impl MediaInstance {
 		state.calls = 0;
 		state.pending = None;
 		state.media = data;
+		state.services.begin();
 		let output = run(
 			&mut self.store,
 			&self.instance,

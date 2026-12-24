@@ -2416,10 +2416,12 @@ impl Bridge {
 				continue;
 			}
 			let repaint = ctx.clone();
-			// A worker that writes files gets a longer queue, so a disk that stalls for a
-			// moment does not cut holes into what it records.
+			// A worker that writes files or waits for the network gets a longer queue, so a
+			// disk or server that stalls for a moment does not cut holes into the call.
 			let backlog = if self.installed.iter().any(|entry| {
-				entry.manifest.id == *id && entry.manifest.capabilities.contains(&Capability::Files)
+				entry.manifest.id == *id
+					&& (entry.manifest.capabilities.contains(&Capability::Files)
+						|| entry.manifest.capabilities.contains(&Capability::Network))
 			}) {
 				extension_host::media::Backlog::FILES
 			} else {
@@ -2570,6 +2572,7 @@ impl Bridge {
 					packets: session.chunks && grants.contains(&Capability::MediaPackets),
 					audio: session.chunks && grants.contains(&Capability::MediaAudio),
 					own: grants.contains(&Capability::MediaOwn),
+					ticks: session.chunks && grants.contains(&Capability::SpeechRecognition),
 					started: session.started,
 				})
 			})

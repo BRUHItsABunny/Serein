@@ -186,6 +186,9 @@ pub enum Reply {
 /// Services behind the host functions. The front end supplies one per invocation; it runs
 /// on the extension worker thread, never the UI thread.
 pub trait HostImports: Send {
+	/// A long-lived instance, such as a media worker's, starts another call: budgets that
+	/// are per invocation, such as network requests and time, start over.
+	fn begin(&mut self) {}
 	/// Current Unix time in milliseconds.
 	fn now_ms(&mut self) -> Option<i64>;
 	/// Fills `out` with cryptographically secure random bytes.

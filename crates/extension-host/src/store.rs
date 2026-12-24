@@ -728,6 +728,11 @@ impl SystemImports {
 }
 
 impl extensions::HostImports for SystemImports {
+	fn begin(&mut self) {
+		if let Some(network) = &mut self.network {
+			network.renew();
+		}
+	}
 	fn now_ms(&mut self) -> Option<i64> {
 		let elapsed = std::time::SystemTime::now()
 			.duration_since(std::time::UNIX_EPOCH)

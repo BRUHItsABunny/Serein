@@ -5885,6 +5885,9 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::MediaOwn => {
 			"Also receive your own microphone, camera and screen share in your calls, as sent"
 		}
+		Capability::SpeechRecognition => {
+			"Get a quiet-call tick every 100 ms so clips can end and results be polled"
+		}
 		Capability::MediaWorker => {
 			"Stay running during your calls and hear who joins and leaves, and call media once available"
 		}
