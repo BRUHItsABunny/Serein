@@ -7,14 +7,18 @@ use crate::{
 };
 use client_core::{
 	State,
-	agent_changes::{Change, ChannelEdit, ChannelKind},
+	agent_changes::{Change, ChannelEdit, ChannelKind, ForumChange, TagEdit},
 };
 use egui::RichText;
 use model::{
-	Id, Patch,
+	Id, Patch, ReactionEmoji, forum,
 	permissions::{self as p, Overwrite},
+	server_admin::Action as Admin,
+	server_integrations::Action as Integrations,
+	server_invites::Action as Invites,
 	server_roles,
 };
+use std::sync::Arc;
 
 /// Approving is possible only after a window was up this long, so a click meant for the
 /// previous window, or for something else, cannot approve this one.
@@ -26,8 +30,16 @@ pub struct AgentQuestion {
 	pub agent: String,
 	pub guild: Id,
 	pub change: Change,
+	pub upload: Option<AgentUpload>,
 	/// Further changes waiting behind this one.
 	pub more: usize,
+}
+
+/// The picture a change sends, as it will look, and the file it came from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AgentUpload {
+	pub file: String,
+	pub preview: Arc<egui::ColorImage>,
 }
 
 const PERMISSIONS: [(u128, &str); 37] = [
@@ -122,6 +134,7 @@ impl AgentAccessUi {
 	pub(super) fn ask(&mut self, ctx: &egui::Context, state: &State) {
 		let Some(question) = &self.question else {
 			self.shown = None;
+			self.picture = None;
 			return;
 		};
 		let now = ctx.input(|input| input.time);
@@ -137,18 +150,40 @@ impl AgentAccessUi {
 		let server = state
 			.guild(question.guild)
 			.map_or_else(|| question.guild.to_string(), |guild| guild.name.clone());
+		if let Some(upload) = &question.upload
+			&& self
+				.picture
+				.as_ref()
+				.is_none_or(|(shown, _)| *shown != question.id)
+		{
+			let image = egui::ImageData::Color(upload.preview.clone());
+			let texture = ctx.load_texture("agent-upload", image, egui::TextureOptions::LINEAR);
+			self.picture = Some((question.id, texture));
+		}
+		let picture = self
+			.picture
+			.as_ref()
+			.filter(|(shown, _)| *shown == question.id)
+			.map(|(_, texture)| texture);
 		let (action, dangerous) = title(&question.change);
 		let mut window = dialog::Dialog::new("agent-question", tr(action))
-			.subtitle(translate_args(
-				"agent-access-question",
-				&[("name", &question.agent), ("server", &server)],
-			))
+			.subtitle(if matches!(question.change, Change::CreateServer { .. }) {
+				translate_args("agent-access-question-new", &[("name", &question.agent)])
+			} else {
+				translate_args(
+					"agent-access-question",
+					&[("name", &question.agent), ("server", &server)],
+				)
+			})
 			.icon(icons::Icon::Link)
 			.width(480.0);
 		if dangerous {
 			window = window.danger();
 		}
-		let rows = details(state, question.guild, &question.change);
+		let mut rows = details(state, question.guild, &question.change);
+		if let Some(upload) = &question.upload {
+			rows.push(("app-menu-file", upload.file.clone()));
+		}
 		let mut decision = None;
 		let mut stop = false;
 		let response = window.show(ctx, |body| {
@@ -157,6 +192,11 @@ impl AgentAccessUi {
 				for (label, value) in rows {
 					ui.label(design::medium(ui, tr(label), 12.0).color(colors.muted));
 					ui.label(RichText::new(value).size(14.0).color(colors.text_strong));
+					ui.add_space(4.0);
+				}
+				if let Some(picture) = picture {
+					let size = picture.resolution_vec2();
+					ui.image((picture.id(), size * (96.0 / size.max_elem()).min(1.0)));
 					ui.add_space(4.0);
 				}
 				if question.more > 0 {
@@ -218,6 +258,37 @@ fn title(change: &Change) -> (&'static str, bool) {
 		Change::RevokeInvite(_) | Change::LoadInvites => {
 			("server-invites-show-revoke-invite", true)
 		}
+		Change::EditForum { edit, .. } => ("agent-access-edit-forum", !edit.remove_tags.is_empty()),
+		Change::DuplicateChannel { .. } => {
+			("channel-menu-report-capacity-duplicate-channel", false)
+		}
+		Change::CreateServer { .. } => ("agent-access-create-server", false),
+		Change::Admin(action) => match &**action {
+			Admin::Invites(Invites::SetPaused { paused: false }) => {
+				("server-invites-show-resume-invites", false)
+			}
+			Admin::Invites(_) => ("server-invites-show-pause-invites", false),
+			Admin::SetRole { assigned: true, .. } => ("agent-access-give-role", false),
+			Admin::SetRole { .. } => ("agent-access-remove-role", false),
+			Admin::CreateEmoji { .. } => ("server-admin-emojis-upload-emoji", false),
+			Admin::RenameEmoji { .. } => ("agent-access-rename-emoji", false),
+			Admin::DeleteEmoji { .. } => ("server-admin-emojis-delete-emoji", true),
+			Admin::CreateSticker { .. } => ("server-stickers-show-upload-sticker", false),
+			Admin::EditSticker { .. } => ("agent-access-edit-sticker", false),
+			Admin::DeleteSticker { .. } => ("server-stickers-show-delete-sticker", true),
+			Admin::Integrations(action) => match action {
+				Integrations::CreateWebhook { .. } => {
+					("server-integrations-show-create-webhook", false)
+				}
+				Integrations::DeleteWebhook { .. } => ("agent-access-delete-webhook", true),
+				Integrations::DeleteIntegration { .. } => {
+					("server-integrations-app-remove-integration", true)
+				}
+				_ => ("server-integrations-show-edit-webhook", false),
+			},
+			// Reads never ask, and agents have no tool for the rest.
+			_ => ("agent-access-edit-server", true),
+		},
 	}
 }
 
@@ -346,9 +417,252 @@ fn details(state: &State, guild: Id, change: &Change) -> Rows {
 				rows.push(("forum-settings-show-tags", names.join(", ")));
 			}
 		}
+		Change::EditForum { channel: id, edit } => {
+			rows.push(channel(*id));
+			forum_rows(state, *id, edit, &mut rows);
+		}
+		Change::DuplicateChannel { channel: id, name } => {
+			rows.push(channel(*id));
+			rows.push(("agent-access-new-name", name.clone()));
+		}
+		Change::CreateServer { name, .. } => {
+			rows.push(("join-server-customize-server-name", name.clone()));
+		}
+		Change::Admin(action) => admin_rows(state, guild, action, &mut rows),
 		Change::LoadServer | Change::LoadInvites => {}
 	}
 	rows
+}
+
+fn admin_rows(state: &State, guild: Id, action: &Admin, rows: &mut Rows) {
+	let listed = state.agent_listed(guild);
+	let webhook = |id: Id| {
+		let name = listed
+			.and_then(|listed| listed.webhook(id))
+			.and_then(|hook| hook.name.clone());
+		(
+			"search-filters-show-webhook-2",
+			name.unwrap_or_else(|| id.to_string()),
+		)
+	};
+	let sticker = |id: Id| {
+		(
+			"agent-access-sticker",
+			listed
+				.and_then(|listed| listed.sticker(id))
+				.map_or_else(|| id.to_string(), |row| row.sticker.name.clone()),
+		)
+	};
+	let emoji = |id: Id| {
+		(
+			"server-admin-emojis-emoji",
+			listed
+				.and_then(|listed| listed.emoji(id))
+				.map_or_else(|| id.to_string(), |row| format!(":{}:", row.emoji.name)),
+		)
+	};
+	match action {
+		Admin::SetRole { user, role, .. } => {
+			rows.push((
+				"channel-permissions-targets-member",
+				member_name(state, guild, *user),
+			));
+			rows.push((
+				"channel-permissions-targets-role",
+				target_name(state, guild, 0, *role),
+			));
+		}
+		Admin::CreateEmoji { name, .. } => {
+			rows.push(("server-admin-emojis-name", name.clone()));
+		}
+		Admin::RenameEmoji { id, name } => {
+			rows.push(emoji(*id));
+			rows.push(("agent-access-new-name", name.clone()));
+		}
+		Admin::DeleteEmoji { id } => rows.push(emoji(*id)),
+		Admin::CreateSticker {
+			name,
+			description,
+			tags,
+			..
+		} => {
+			rows.push(("server-stickers-show-name", name.clone()));
+			rows.push((
+				"server-settings-profile-form-description",
+				text(description),
+			));
+			rows.push(("server-stickers-show-related-emoji", tags.clone()));
+		}
+		Admin::EditSticker {
+			id,
+			name,
+			description,
+			tags,
+		} => {
+			rows.push(sticker(*id));
+			rows.push(("agent-access-new-name", name.clone()));
+			rows.push((
+				"server-settings-profile-form-description",
+				text(description),
+			));
+			rows.push(("server-stickers-show-related-emoji", tags.clone()));
+		}
+		Admin::DeleteSticker { id } => rows.push(sticker(*id)),
+		Admin::Integrations(action) => match action {
+			Integrations::CreateWebhook { channel, name, .. } => {
+				rows.push(("server-integrations-editor-name", name.clone()));
+				rows.push((
+					"extensions-ui-picker-channel",
+					channel_name(state, *channel),
+				));
+			}
+			Integrations::EditWebhook {
+				webhook: id,
+				channel,
+				name,
+				..
+			} => {
+				rows.push(webhook(*id));
+				rows.push(("agent-access-new-name", name.clone()));
+				rows.push((
+					"extensions-ui-picker-channel",
+					channel_name(state, *channel),
+				));
+			}
+			Integrations::DeleteWebhook { webhook: id, .. } => rows.push(webhook(*id)),
+			Integrations::DeleteIntegration { integration } => rows.push((
+				"server-admin-join-method-integration",
+				listed
+					.and_then(|listed| listed.integration(*integration))
+					.map_or_else(|| integration.to_string(), |app| app.name.clone()),
+			)),
+			_ => {}
+		},
+		_ => {}
+	}
+}
+
+/// The username always shows: anyone can take the display name of someone else.
+fn member_name(state: &State, guild: Id, user: Id) -> String {
+	let Some(member) = state
+		.agent_listed(guild)
+		.and_then(|listed| listed.member(user))
+	else {
+		return user.to_string();
+	};
+	let shown = member.nick.as_ref().unwrap_or(&member.user.name);
+	match &member.user.username {
+		Some(username) => format!("{shown} (@{username})"),
+		None => format!("{shown} ({user})"),
+	}
+}
+
+fn forum_rows(state: &State, channel: Id, edit: &ForumChange, rows: &mut Rows) {
+	let known = state.forum_tags(channel);
+	let tag_name = |id: Id| {
+		known
+			.iter()
+			.find(|tag| tag.id == id)
+			.map_or_else(|| id.to_string(), |tag| tag.name.clone())
+	};
+	let tag_rows = |tag: &TagEdit, rows: &mut Rows| {
+		if let Some(name) = &tag.name {
+			rows.push(("forum-settings-tag-editor-tag-name", name.clone()));
+		}
+		emoji_row(state, "forum-settings-tag-editor-emoji", &tag.emoji, rows);
+		if let Some(moderated) = tag.moderated {
+			rows.push((
+				"forum-settings-tag-editor-only-allow-moderators-to-apply-this-tag",
+				yes_no(moderated),
+			));
+		}
+	};
+	for tag in &edit.add_tags {
+		rows.push((
+			"forum-settings-tag-editor-add-tag",
+			tag.name.clone().unwrap_or_default(),
+		));
+		let rest = TagEdit {
+			name: None,
+			..tag.clone()
+		};
+		tag_rows(&rest, rows);
+	}
+	for (id, tag) in &edit.edit_tags {
+		rows.push(("forum-settings-tag-editor-edit-tag", tag_name(*id)));
+		tag_rows(tag, rows);
+	}
+	if !edit.remove_tags.is_empty() {
+		let names: Vec<_> = edit.remove_tags.iter().map(|id| tag_name(*id)).collect();
+		rows.push(("forum-settings-tags-delete-tag", names.join(", ")));
+	}
+	if let Some(required) = edit.require_tag {
+		rows.push((
+			"forum-settings-show-require-people-to-select-tags-when-posting",
+			yes_no(required),
+		));
+	}
+	emoji_row(
+		state,
+		"forum-settings-show-default-reaction",
+		&edit.reaction,
+		rows,
+	);
+	if let Some(seconds) = edit.message_slowmode {
+		rows.push(("agent-access-message-slowmode", duration(seconds)));
+	}
+	if let Some(layout) = edit.layout {
+		rows.push((
+			"forum-settings-show-default-layout",
+			tr(match layout {
+				forum::Layout::List => "forum-settings-show-list-view",
+				forum::Layout::Gallery => "forum-settings-show-gallery-view",
+			}),
+		));
+	}
+	if let Some(sort) = edit.sort {
+		rows.push((
+			"forum-settings-show-sort-order",
+			tr(match sort {
+				forum::Sort::Activity => "forum-settings-show-recent-activity",
+				forum::Sort::Created => "forum-settings-show-creation-time",
+			}),
+		));
+	}
+	if let Some(all) = edit.match_all {
+		rows.push((
+			"forum-settings-show-tag-matching",
+			tr(if all {
+				"forum-settings-show-match-all"
+			} else {
+				"forum-settings-show-match-some"
+			}),
+		));
+	}
+	if let Some(minutes) = edit.hide_after {
+		rows.push((
+			"forum-settings-show-hide-after-inactivity",
+			duration(minutes.saturating_mul(60)),
+		));
+	}
+}
+
+fn emoji_row(state: &State, label: &'static str, emoji: &Patch<ReactionEmoji>, rows: &mut Rows) {
+	match emoji {
+		Patch::Value(ReactionEmoji { id: Some(id), .. }) => {
+			let name = state
+				.guilds
+				.iter()
+				.filter_map(|guild| guild.emojis.as_ref())
+				.flatten()
+				.find(|emoji| emoji.id == *id)
+				.map(|emoji| format!(":{}:", emoji.name));
+			rows.push((label, name.unwrap_or_else(|| id.to_string())));
+		}
+		Patch::Value(emoji) => rows.push((label, emoji.label())),
+		Patch::Null => rows.push((label, tr("server-settings-channel-picker-none"))),
+		Patch::Absent => {}
+	}
 }
 
 fn channel_rows(state: &State, edit: &ChannelEdit, rows: &mut Rows) {
@@ -446,6 +760,52 @@ fn role_rows(edit: &server_roles::Edit, rows: &mut Rows) {
 fn server_rows(state: &State, edit: &model::server_settings::Edit, rows: &mut Rows) {
 	if let Some(name) = &edit.name {
 		rows.push(("server-settings-profile-form-name", name.clone()));
+	}
+	// A new icon shows as the file and its picture.
+	if edit.icon == Patch::Null {
+		rows.push((
+			"server-settings-profile-form-icon",
+			tr("server-settings-channel-picker-none"),
+		));
+	}
+	if let Some(color) = edit.banner_color {
+		rows.push((
+			"server-settings-profile-form-banner",
+			format!("#{color:06x}"),
+		));
+	}
+	if let Some(traits) = &edit.traits {
+		let names: Vec<_> = traits
+			.iter()
+			.map(|row| match &row.emoji {
+				Some(emoji) => format!("{emoji} {}", row.label),
+				None => row.label.clone(),
+			})
+			.collect();
+		rows.push((
+			"server-settings-profile-form-traits",
+			text(&names.join(", ")),
+		));
+	}
+	if let Some(on) = edit.activity_feed {
+		rows.push((
+			"server-settings-engagement-display-activity-feed-in-this-server",
+			yes_no(on),
+		));
+	}
+	if let Some(off) = edit.system_channel_flags {
+		// Each has its own bit, set while the message is off.
+		for (bit, label) in [
+			"server-settings-engagement-system-welcome",
+			"server-settings-engagement-system-boost",
+			"server-settings-engagement-system-tips",
+			"server-settings-engagement-system-welcome-sticker",
+		]
+		.into_iter()
+		.enumerate()
+		{
+			rows.push((label, yes_no(off & (1 << bit) == 0)));
+		}
 	}
 	if let Some(description) = &edit.description {
 		rows.push((

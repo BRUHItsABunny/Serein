@@ -4,7 +4,7 @@ use crate::changes::{self, Args};
 use client_core::{State, agent_changes::Change};
 use model::{
 	Id,
-	agent_access::{Access, Agent, Area, Outcome},
+	agent_access::{Access, Agent, Area, Outcome, Permissions},
 	permission_names,
 };
 use serde_json::{Value, json};
@@ -27,6 +27,8 @@ pub enum Tool {
 	Change {
 		guild: Id,
 		change: Box<Change>,
+		/// A picture in the user's upload folder that has to be put into the change first.
+		file: Option<String>,
 	},
 	/// The state of a change this agent started earlier.
 	GetChange(u64),
@@ -42,6 +44,8 @@ pub enum Refusal {
 	Stopped,
 	/// The user's rules leave this area off.
 	Area,
+	/// The user has not picked a folder agents may upload from.
+	Folder,
 	Declined,
 	Unanswered,
 	TooMany,
@@ -64,6 +68,9 @@ impl Refusal {
 			Self::Area => {
 				"The user has not allowed you to do this. They can change it in Serein under Settings > Agent Access."
 			}
+			Self::Folder => {
+				"The user has not chosen an upload folder. They can in Serein under Settings > Agent Access."
+			}
 			Self::Declined => {
 				"The user declined this change. Do not repeat it without asking them."
 			}
@@ -75,9 +82,12 @@ impl Refusal {
 	}
 	pub fn outcome(self) -> Outcome {
 		match self {
-			Self::Server | Self::Channel | Self::Area | Self::Declined | Self::Unanswered => {
-				Outcome::Denied
-			}
+			Self::Server
+			| Self::Channel
+			| Self::Area
+			| Self::Folder
+			| Self::Declined
+			| Self::Unanswered => Outcome::Denied,
 			_ => Outcome::Failed,
 		}
 	}
@@ -95,7 +105,11 @@ impl Tool {
 				Self::GetChange(args.number("change_id")?.ok_or("change_id is required")?)
 			}
 			_ => {
-				let guild = args.id("server_id");
+				let guild = if name == "create_server" {
+					Ok(Id(0))
+				} else {
+					args.id("server_id")
+				};
 				match name {
 					"get_server" => Self::Read(Read::GetServer(guild?)),
 					"list_channels" => Self::Read(Read::ListChannels(guild?)),
@@ -105,10 +119,12 @@ impl Tool {
 						channel: args.id("channel_id")?,
 					}),
 					_ => {
-						let change = changes::parse(name, &mut args)?.ok_or("Unknown tool")?;
+						let (change, file) =
+							changes::parse(name, &mut args)?.ok_or("Unknown tool")?;
 						Self::Change {
 							guild: guild?,
 							change: Box::new(change),
+							file,
 						}
 					}
 				}
@@ -144,8 +160,9 @@ impl Read {
 			| Self::ListRoles(guild) => Some(guild),
 		}
 	}
-	/// Answers from `state` as far as `agent`'s rules allow.
-	pub fn run(self, state: &State, agent: &Agent) -> Reply {
+	/// Answers from `state` as far as `agent`'s rules allow. `folder` is where it may upload
+	/// pictures from.
+	pub fn run(self, state: &State, agent: &Agent, folder: Option<&str>) -> Reply {
 		if let Some(guild) = self.guild()
 			&& (!agent.guilds.contains(&guild) || state.guild(guild).is_none())
 		{
@@ -159,6 +176,11 @@ impl Read {
 					.filter(|guild| agent.guilds.contains(&guild.id))
 					.map(|guild| json!({"id": guild.id, "name": guild.name}))
 					.collect::<Vec<_>>(),
+				"upload_folder": folder.filter(|_| {
+					[Area::Settings, Area::Expressions, Area::Servers]
+						.iter()
+						.any(|area| agent.permissions.get(*area) != Access::Off)
+				}),
 			}),
 			Self::GetServer(guild) => {
 				let mut value = server(state, guild)?;
@@ -210,6 +232,11 @@ impl Read {
 							json!({
 								"id": tag.id,
 								"name": tag.name,
+								"emoji": tag
+									.emoji_id
+									.map(|id| id.to_string())
+									.or_else(|| tag.emoji_name.clone()),
+								"moderators_only": tag.moderated,
 								"user_can_apply": state.can_apply_tag(channel.id, tag),
 							})
 						})
@@ -262,6 +289,10 @@ fn access(agent: &Agent) -> Value {
 		"server_settings": label(Area::Settings),
 		"invites": label(Area::Invites),
 		"forum_posts": label(Area::Posts),
+		"members": label(Area::Members),
+		"emoji_and_stickers": label(Area::Expressions),
+		"webhooks_and_apps": label(Area::Integrations),
+		"create_servers": label(Area::Servers),
 	})
 }
 
@@ -322,7 +353,7 @@ fn describe(state: &State, channel: &model::Channel) -> Value {
 	value
 }
 
-pub(crate) fn definitions() -> Value {
+pub(crate) fn definitions(permissions: Permissions) -> Value {
 	let server = json!({"type": "string", "description": "Server ID from list_servers"});
 	let on_server = json!({
 		"type": "object",
@@ -343,7 +374,7 @@ pub(crate) fn definitions() -> Value {
 		tool(
 			"list_servers",
 			"List servers",
-			"Lists the Discord servers the user shared with you.",
+			"Lists the Discord servers the user shared with you, and the folder pictures are uploaded from.",
 			json!({"type": "object", "properties": {}, "additionalProperties": false}),
 		),
 		tool(
@@ -392,7 +423,7 @@ pub(crate) fn definitions() -> Value {
 			}),
 		),
 	];
-	tools.extend(changes::definitions());
+	tools.extend(changes::definitions(permissions));
 	tools.into()
 }
 
@@ -412,15 +443,15 @@ mod tests {
 			permissions: Default::default(),
 		};
 		assert_eq!(
-			Read::ListServers.run(&state, &agent).unwrap()["servers"],
+			Read::ListServers.run(&state, &agent, None).unwrap()["servers"],
 			json!([])
 		);
 		assert_eq!(
-			Read::ListRoles(shared).run(&state, &agent),
+			Read::ListRoles(shared).run(&state, &agent, None),
 			Err(Refusal::Server)
 		);
 		agent.guilds.push(shared);
-		let servers = Read::ListServers.run(&state, &agent).unwrap();
+		let servers = Read::ListServers.run(&state, &agent, None).unwrap();
 		assert_eq!(servers["servers"][0]["id"], shared.to_string());
 		assert_eq!(servers["servers"].as_array().unwrap().len(), 1);
 		// Sharing one server must not open a channel of another through its ID.
@@ -435,11 +466,11 @@ mod tests {
 				guild: shared,
 				channel: foreign
 			}
-			.run(&state, &agent),
+			.run(&state, &agent, None),
 			Err(Refusal::Channel)
 		);
 		let listed = |state: &State| {
-			Read::ListChannels(shared).run(state, &agent).unwrap()["channels"]
+			Read::ListChannels(shared).run(state, &agent, None).unwrap()["channels"]
 				.as_array()
 				.unwrap()
 				.len()
@@ -472,7 +503,8 @@ mod tests {
 				{"target_id": "10", "target_type": "role", "deny": ["SEND_MESSAGES"]},
 			],
 		});
-		let Ok(Tool::Change { guild, change }) = parse("create_channel", channel.clone()) else {
+		let Ok(Tool::Change { guild, change, .. }) = parse("create_channel", channel.clone())
+		else {
 			panic!("a complete channel parses");
 		};
 		let Change::CreateChannel {
@@ -534,15 +566,73 @@ mod tests {
 		assert!(post(json!(["70"])).is_ok());
 		assert!(post(json!([70])).is_err());
 		assert!(parse("send_message", json!({"server_id": "10"})).is_err());
+		// The system messages named are the ones that stay on; Discord stores those turned off.
+		let Ok(Tool::Change { change, file, .. }) = parse(
+			"edit_server",
+			json!({"server_id": "10", "system_messages": ["boosts"], "icon_file": "a.png"}),
+		) else {
+			panic!("server settings parse");
+		};
+		let Change::EditServer(edit) = *change else {
+			panic!("edit_server edits the server");
+		};
+		assert_eq!(edit.system_channel_flags, Some(0b1101));
+		assert_eq!(file.as_deref(), Some("a.png"));
+		let forum = |tags| {
+			parse(
+				"edit_forum",
+				json!({"server_id": "10", "channel_id": "20", "edit_tags": tags}),
+			)
+		};
+		assert!(forum(json!([{"tag_id": "7", "emoji": "🎮"}])).is_ok());
+		assert!(forum(json!([{"tag_id": "7", "emojis": "🎮"}])).is_err());
+		assert!(forum(json!([{"emoji": "🎮"}])).is_err());
 	}
 
 	#[test]
 	fn every_listed_tool_is_callable() {
-		for tool in definitions().as_array().unwrap() {
+		for tool in definitions(Permissions::ASK).as_array().unwrap() {
 			let name = tool["name"].as_str().unwrap();
-			let error = Tool::parse(Some(name), &json!({"server_id": "10"})).err();
-			assert_ne!(error.as_deref(), Some("Unknown tool"), "{name}");
+			// Every required argument by its schema alone, so a renamed one shows up here.
+			let schema = &tool["inputSchema"];
+			let mut arguments = serde_json::Map::new();
+			for key in schema["required"].as_array().into_iter().flatten() {
+				let key = key.as_str().unwrap();
+				let field = &schema["properties"][key];
+				let value = match field["type"].as_str() {
+					_ if field["enum"].is_array() => field["enum"][0].clone(),
+					Some("boolean") => json!(true),
+					Some("integer") => json!(1),
+					_ => json!("10"),
+				};
+				arguments.insert(key.into(), value);
+			}
+			let parsed = Tool::parse(Some(name), &arguments.into());
+			assert_eq!(parsed.map(|tool| tool.name()), Ok(name));
 			assert!(name.len() <= 32, "{name} would not fit the activity log");
 		}
+	}
+
+	#[test]
+	fn areas_the_user_left_off_are_not_offered() {
+		let names = |permissions| -> Vec<String> {
+			let tools = definitions(permissions);
+			let tools = tools.as_array().unwrap().iter();
+			tools
+				.map(|tool| tool["name"].as_str().unwrap().to_owned())
+				.collect()
+		};
+		let offered = |permissions: Permissions, name: &str| {
+			names(permissions).iter().any(|offered| offered == name)
+		};
+		let mut permissions = Permissions::default();
+		assert_eq!(names(permissions).len(), 6);
+		permissions.set(Area::Members, Access::Ask);
+		assert!(offered(permissions, "list_members"));
+		// Giving a role is about both, so either one being off hides it.
+		assert!(!offered(permissions, "give_role"));
+		permissions.set(Area::Roles, Access::Allow);
+		assert!(offered(permissions, "give_role"));
+		assert!(!offered(permissions, "create_server"));
 	}
 }

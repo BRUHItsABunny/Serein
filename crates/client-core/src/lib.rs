@@ -4752,6 +4752,7 @@ impl Event {
 				| Event::AgentChange(agent_changes::Event {
 					result: Ok(agent_changes::Outcome::Channel { .. }
 						| agent_changes::Outcome::ChannelDeleted(_)
+						| agent_changes::Outcome::Admin(_)
 						| agent_changes::Outcome::Roles { .. }),
 					..
 				})

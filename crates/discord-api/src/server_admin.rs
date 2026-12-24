@@ -64,7 +64,11 @@ impl DiscordApi {
 			.await?;
 		wire::member(&bytes, user).map_err(|_| Failure::Protocol)
 	}
-	async fn server_admin_action(&self, guild: Id, action: &Action) -> Result<Outcome, Failure> {
+	pub(super) async fn server_admin_action(
+		&self,
+		guild: Id,
+		action: &Action,
+	) -> Result<Outcome, Failure> {
 		if guild.0 == 0 || !action.valid() {
 			return Err(Failure::Protocol);
 		}

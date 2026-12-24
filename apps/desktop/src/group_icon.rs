@@ -111,7 +111,10 @@ impl Drop for GroupIcon {
 	}
 }
 
-fn read(path: &Path, output_edge: u32) -> Result<(String, egui::ColorImage), &'static str> {
+pub(crate) fn read(
+	path: &Path,
+	output_edge: u32,
+) -> Result<(String, egui::ColorImage), &'static str> {
 	let metadata =
 		std::fs::symlink_metadata(path).map_err(|_| "Could not open the chosen image")?;
 	if !metadata.is_file() || metadata.file_type().is_symlink() {
@@ -174,10 +177,14 @@ pub(crate) fn decode_png(
 	} else {
 		image.view(0, 0, image.width(), image.height())
 	};
+	// One scale for both sides, so a wide or tall emoji keeps its proportions.
+	let longest = crop.width().max(crop.height()).max(1);
+	let edge = longest.min(output_edge.clamp(1, 512));
+	let fit = |side: u32| (side * edge / longest).max(1);
 	let image = image::DynamicImage::ImageRgba8(image::imageops::thumbnail(
 		&*crop,
-		crop.width().min(output_edge.clamp(1, 512)),
-		crop.height().min(output_edge.clamp(1, 512)),
+		fit(crop.width()),
+		fit(crop.height()),
 	));
 	let mut png = Cursor::new(Vec::new());
 	image

@@ -114,7 +114,7 @@ impl Drop for EmojiUpload {
 	}
 }
 
-fn read(path: &Path, cancelled: &AtomicBool) -> Result<Prepared, &'static str> {
+pub(crate) fn read(path: &Path, cancelled: &AtomicBool) -> Result<Prepared, &'static str> {
 	const MAX_INPUT: u64 = 8 * 1024 * 1024;
 	if !path.is_absolute() || path.as_os_str().as_encoded_bytes().len() > 4096 {
 		return Err("Choose a local image with a supported path");

@@ -36,6 +36,10 @@ pub struct AgentAccessUi {
 	pub decision: Option<(u64, bool)>,
 	/// The question on screen and when it appeared.
 	pub(super) shown: Option<(u64, f64)>,
+	/// The picture of the question on screen.
+	pub(super) picture: Option<(u64, egui::TextureHandle)>,
+	/// Asks the desktop app to open its folder picker.
+	pub folder_requested: bool,
 	name: String,
 	port: Option<String>,
 	confirming: bool,
@@ -107,6 +111,8 @@ impl AgentAccessUi {
 			self.pair_row(ui, account);
 		});
 		ui.add_space(12.0);
+		design::card(ui, |ui| self.folder_row(ui, account));
+		ui.add_space(12.0);
 		self.activity(ui, state, account);
 	}
 
@@ -138,6 +144,45 @@ impl AgentAccessUi {
 				}
 			},
 		);
+	}
+
+	fn folder_row(&mut self, ui: &mut egui::Ui, account: Id) {
+		let folder = self
+			.config
+			.rules(account)
+			.and_then(|rules| rules.folder.clone());
+		design::row(
+			ui,
+			"agent-access-folder",
+			Some("agent-access-folder-description"),
+			|ui| {
+				if folder.is_some()
+					&& design::button(
+						ui,
+						"extensions-ui-files-remove",
+						design::ButtonKind::Neutral,
+					)
+					.clicked()
+				{
+					self.config.rules_mut(account).folder = None;
+				}
+				if design::button(
+					ui,
+					"agent-access-folder-choose",
+					design::ButtonKind::Outline,
+				)
+				.clicked()
+				{
+					self.folder_requested = true;
+				}
+			},
+		);
+		if let Some(folder) = folder {
+			let colors = design::palette(ui);
+			ui.add(
+				egui::Label::new(RichText::new(folder).size(13.0).color(colors.text)).truncate(),
+			);
+		}
 	}
 
 	fn token_notice(&mut self, ui: &mut egui::Ui) {
@@ -223,6 +268,10 @@ impl AgentAccessUi {
 							Area::Settings => "server-settings-nav-title",
 							Area::Invites => "server-settings-page-invites",
 							Area::Posts => "agent-access-area-posts",
+							Area::Members => "server-settings-page-members",
+							Area::Expressions => "agent-access-area-expressions",
+							Area::Integrations => "agent-access-area-integrations",
+							Area::Servers => "agent-access-area-servers",
 						};
 						design::row(ui, label, None, |ui| {
 							const MODES: [Access; 3] = [Access::Off, Access::Ask, Access::Allow];

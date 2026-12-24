@@ -12,6 +12,8 @@ pub const MAX_AGENTS: usize = 8;
 pub const MAX_GUILDS: usize = 200;
 pub const MAX_NAME_CHARS: usize = 40;
 pub const MAX_LOG: usize = 100;
+/// Longest stored path of the upload folder.
+pub const MAX_FOLDER_BYTES: usize = 4096;
 const MAX_TOOL_BYTES: usize = 32;
 
 /// What an agent may change, set separately for each area.
@@ -24,14 +26,26 @@ pub enum Area {
 	Invites,
 	/// New forum posts, written as the user.
 	Posts,
+	/// Who the members are, and which roles they hold.
+	Members,
+	/// Custom emoji and stickers.
+	Expressions,
+	/// Webhooks and connected apps.
+	Integrations,
+	/// Creating new servers, which belongs to the account rather than to one server.
+	Servers,
 }
 impl Area {
-	pub const ALL: [Self; 5] = [
+	pub const ALL: [Self; 9] = [
 		Self::Channels,
 		Self::Roles,
 		Self::Settings,
 		Self::Invites,
 		Self::Posts,
+		Self::Members,
+		Self::Expressions,
+		Self::Integrations,
+		Self::Servers,
 	];
 }
 
@@ -47,7 +61,7 @@ pub enum Access {
 	Allow,
 }
 
-/// Off unless stored, so an agent paired before changes existed stays read-only.
+/// Off unless stored, so an agent gains nothing from an area added after it was paired.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Permissions {
@@ -56,6 +70,10 @@ pub struct Permissions {
 	pub settings: Access,
 	pub invites: Access,
 	pub posts: Access,
+	pub members: Access,
+	pub expressions: Access,
+	pub integrations: Access,
+	pub servers: Access,
 }
 impl Permissions {
 	pub const ASK: Self = Self {
@@ -64,6 +82,10 @@ impl Permissions {
 		settings: Access::Ask,
 		invites: Access::Ask,
 		posts: Access::Ask,
+		members: Access::Ask,
+		expressions: Access::Ask,
+		integrations: Access::Ask,
+		servers: Access::Ask,
 	};
 	pub fn get(self, area: Area) -> Access {
 		match area {
@@ -72,6 +94,10 @@ impl Permissions {
 			Area::Settings => self.settings,
 			Area::Invites => self.invites,
 			Area::Posts => self.posts,
+			Area::Members => self.members,
+			Area::Expressions => self.expressions,
+			Area::Integrations => self.integrations,
+			Area::Servers => self.servers,
 		}
 	}
 	pub fn set(&mut self, area: Area, access: Access) {
@@ -81,6 +107,10 @@ impl Permissions {
 			Area::Settings => &mut self.settings,
 			Area::Invites => &mut self.invites,
 			Area::Posts => &mut self.posts,
+			Area::Members => &mut self.members,
+			Area::Expressions => &mut self.expressions,
+			Area::Integrations => &mut self.integrations,
+			Area::Servers => &mut self.servers,
 		} = access;
 	}
 }
@@ -127,6 +157,9 @@ pub struct Rules {
 	/// Oldest first.
 	#[serde(default)]
 	pub log: Vec<LogEntry>,
+	/// The only folder agents may upload pictures from. None until the user picks one.
+	#[serde(default)]
+	pub folder: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,6 +199,7 @@ impl Config {
 					account,
 					agents: Vec::new(),
 					log: Vec::new(),
+					folder: None,
 				});
 				self.accounts.len() - 1
 			});
@@ -185,6 +219,7 @@ impl Config {
 			.retain(|rules| rules.account.0 != 0 && accounts.insert(rules.account));
 		self.accounts.truncate(MAX_ACCOUNTS);
 		for rules in &mut self.accounts {
+			rules.folder.take_if(|folder| !valid_folder(folder));
 			let mut ids = std::collections::BTreeSet::new();
 			rules
 				.agents
@@ -214,6 +249,10 @@ impl Rules {
 		}
 		self.log.push(entry);
 	}
+}
+
+pub fn valid_folder(folder: &str) -> bool {
+	folder.len() <= MAX_FOLDER_BYTES && std::path::Path::new(folder).is_absolute()
 }
 
 pub fn valid_name(name: &str) -> bool {

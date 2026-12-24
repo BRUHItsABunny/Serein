@@ -4,13 +4,18 @@
 use crate::{
 	Command, State,
 	auth::{AuthState, Failure},
-	channel_actions::valid_name,
+	channel_actions::{ForumEdit, HIDE_AFTER, valid_name, valid_tag_name},
+	guild_creation,
 	server_actions::InviteOptions,
 };
 use model::{
-	Id, Patch,
+	Id, Patch, ReactionEmoji,
 	agent_access::Area,
+	forum,
 	permissions::{self as p, Overwrite},
+	server_admin::{self, Action as Admin},
+	server_integrations::{Action as Integrations, Webhook},
+	server_invites::Action as Invites,
 	server_roles, server_settings,
 };
 
@@ -34,6 +39,8 @@ pub const POWERFUL: u128 = p::ADMINISTRATOR
 	| p::VIEW_AUDIT_LOG;
 /// Overwrites one creation may set; a category's own are copied besides.
 pub const MAX_NEW_OVERWRITES: usize = 50;
+/// Members kept from an agent's searches, so it can act on them; the oldest give way.
+const MAX_LISTED_MEMBERS: usize = 300;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChannelKind {
@@ -106,6 +113,147 @@ impl ChannelEdit {
 	}
 }
 
+/// A tag to add, or the new values of an existing one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TagEdit {
+	pub name: Option<String>,
+	pub moderated: Option<bool>,
+	pub emoji: Patch<ReactionEmoji>,
+}
+impl TagEdit {
+	fn valid(&self) -> bool {
+		self.name
+			.as_ref()
+			.is_none_or(|name| valid_tag_name(name) && plain(name))
+			&& valid_emoji(&self.emoji)
+	}
+	fn apply(&self, tag: &mut forum::Tag) {
+		if let Some(name) = &self.name {
+			tag.name.clone_from(name);
+		}
+		if let Some(moderated) = self.moderated {
+			tag.moderated = moderated;
+		}
+		match &self.emoji {
+			Patch::Value(emoji) => {
+				tag.emoji_id = emoji.id;
+				tag.emoji_name.clone_from(&emoji.name);
+			}
+			Patch::Null => (tag.emoji_id, tag.emoji_name) = (None, None),
+			Patch::Absent => {}
+		}
+	}
+}
+fn valid_emoji(emoji: &Patch<ReactionEmoji>) -> bool {
+	!matches!(emoji, Patch::Value(emoji) if !emoji.valid()
+		|| !emoji.name.as_deref().is_none_or(plain))
+}
+
+/// Only the fields that are set change. Tags are named one by one, so a tag someone else adds
+/// meanwhile survives.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ForumChange {
+	pub add_tags: Vec<TagEdit>,
+	pub edit_tags: Vec<(Id, TagEdit)>,
+	pub remove_tags: Vec<Id>,
+	pub require_tag: Option<bool>,
+	pub reaction: Patch<ReactionEmoji>,
+	pub message_slowmode: Option<u32>,
+	pub layout: Option<forum::Layout>,
+	pub sort: Option<forum::Sort>,
+	pub match_all: Option<bool>,
+	pub hide_after: Option<u32>,
+}
+impl ForumChange {
+	/// Fails when a named tag is gone or the result would exceed Discord's limits.
+	pub fn apply(&self, forum: &mut ForumEdit) -> Result<(), &'static str> {
+		const GONE: &str = "No such tag in this forum. Call get_channel for its tags.";
+		for id in &self.remove_tags {
+			let known = forum.tags.len();
+			forum.tags.retain(|tag| tag.id != *id);
+			if forum.tags.len() == known {
+				return Err(GONE);
+			}
+		}
+		for (id, edit) in &self.edit_tags {
+			edit.apply(
+				forum
+					.tags
+					.iter_mut()
+					.find(|tag| tag.id == *id)
+					.ok_or(GONE)?,
+			);
+		}
+		for edit in &self.add_tags {
+			let mut tag = forum::Tag {
+				id: Id(0),
+				name: String::new(),
+				moderated: false,
+				emoji_id: None,
+				emoji_name: None,
+			};
+			edit.apply(&mut tag);
+			forum.tags.push(tag);
+		}
+		if forum.tags.len() > forum::MAX_TAGS {
+			return Err("A forum can have at most 20 tags.");
+		}
+		if let Some(require) = self.require_tag {
+			forum.require_tag = require;
+		}
+		match &self.reaction {
+			Patch::Value(emoji) => forum.reaction = Some(emoji.clone()),
+			Patch::Null => forum.reaction = None,
+			Patch::Absent => {}
+		}
+		if let Some(seconds) = self.message_slowmode {
+			forum.message_slowmode = seconds;
+		}
+		if let Some(layout) = self.layout {
+			forum.layout = layout;
+		}
+		if let Some(sort) = self.sort {
+			forum.sort = sort;
+		}
+		if let Some(all) = self.match_all {
+			forum.match_all = all;
+		}
+		if let Some(minutes) = self.hide_after {
+			forum.hide_after = minutes;
+		}
+		Ok(())
+	}
+	fn valid(&self) -> bool {
+		self.add_tags.len() <= forum::MAX_TAGS
+			&& self
+				.add_tags
+				.iter()
+				.all(|tag| tag.name.is_some() && tag.valid())
+			&& self
+				.edit_tags
+				.iter()
+				.all(|(_, tag)| *tag != TagEdit::default() && tag.valid())
+			&& valid_emoji(&self.reaction)
+			&& self.message_slowmode.is_none_or(|seconds| seconds <= 21600)
+			&& self
+				.hide_after
+				.is_none_or(|minutes| HIDE_AFTER.contains(&minutes))
+	}
+}
+
+/// What a picture read from the user's upload folder becomes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PictureKind {
+	Icon,
+	Emoji,
+	Sticker,
+}
+/// A prepared picture: re-encoded pixels, or a validated GIF for an animated emoji.
+pub enum Picture {
+	DataUri(String),
+	Png(Vec<u8>),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
 	CreateChannel {
@@ -150,6 +298,23 @@ pub enum Change {
 		content: String,
 		tags: Vec<Id>,
 	},
+	/// Forum settings that other channels lack.
+	EditForum {
+		channel: Id,
+		edit: Box<ForumChange>,
+	},
+	DuplicateChannel {
+		channel: Id,
+		name: String,
+	},
+	/// Emoji, stickers, a member's roles, webhooks, apps and pausing invites, with the same
+	/// requests as the settings screens.
+	Admin(Box<Admin>),
+	/// Not tied to a shared server; the new one is shared with the agent that asked.
+	CreateServer {
+		name: String,
+		icon: Option<String>,
+	},
 	/// Reads that need Discord; they follow the same access setting as changes.
 	LoadServer,
 	LoadInvites,
@@ -161,9 +326,11 @@ impl Change {
 			Self::CreateChannel { overwrites, .. } if !overwrites.is_empty() => {
 				&[Area::Channels, Area::Roles]
 			}
-			Self::CreateChannel { .. } | Self::EditChannel { .. } | Self::DeleteChannel(_) => {
-				&[Area::Channels]
-			}
+			Self::CreateChannel { .. }
+			| Self::EditChannel { .. }
+			| Self::DeleteChannel(_)
+			| Self::EditForum { .. }
+			| Self::DuplicateChannel { .. } => &[Area::Channels],
 			Self::SetOverwrite { .. }
 			| Self::ClearOverwrite { .. }
 			| Self::CreateRole(_)
@@ -175,10 +342,53 @@ impl Change {
 				&[Area::Invites]
 			}
 			Self::CreatePost { .. } => &[Area::Posts],
+			Self::CreateServer { .. } => &[Area::Servers],
+			Self::Admin(action) => match **action {
+				Admin::Invites(_) => &[Area::Invites],
+				Admin::Integrations(_) => &[Area::Integrations],
+				Admin::SetRole { .. } => &[Area::Members, Area::Roles],
+				Admin::LoadEmojis
+				| Admin::CreateEmoji { .. }
+				| Admin::RenameEmoji { .. }
+				| Admin::DeleteEmoji { .. }
+				| Admin::LoadStickers
+				| Admin::CreateSticker { .. }
+				| Admin::EditSticker { .. }
+				| Admin::DeleteSticker { .. } => &[Area::Expressions],
+				_ => &[Area::Members],
+			},
 		}
 	}
 	pub fn write(&self) -> bool {
-		!matches!(self, Self::LoadServer | Self::LoadInvites)
+		match self {
+			Self::LoadServer | Self::LoadInvites => false,
+			Self::Admin(action) => action.write(),
+			_ => true,
+		}
+	}
+	/// The picture slot this change has, whether or not it is filled.
+	pub fn picture_kind(&self) -> Option<PictureKind> {
+		match self {
+			Self::EditServer(_) | Self::CreateServer { .. } => Some(PictureKind::Icon),
+			Self::Admin(action) => match **action {
+				Admin::CreateEmoji { .. } => Some(PictureKind::Emoji),
+				Admin::CreateSticker { .. } => Some(PictureKind::Sticker),
+				_ => None,
+			},
+			_ => None,
+		}
+	}
+	pub fn set_picture(&mut self, picture: Picture) {
+		match (self, picture) {
+			(Self::EditServer(edit), Picture::DataUri(uri)) => edit.icon = Patch::Value(uri),
+			(Self::CreateServer { icon, .. }, Picture::DataUri(uri)) => *icon = Some(uri),
+			(Self::Admin(action), picture) => match (&mut **action, picture) {
+				(Admin::CreateEmoji { image, .. }, Picture::DataUri(uri)) => *image = uri,
+				(Admin::CreateSticker { file, .. }, Picture::Png(bytes)) => *file = bytes,
+				_ => {}
+			},
+			_ => {}
+		}
 	}
 }
 
@@ -203,6 +413,8 @@ pub enum Outcome {
 	InviteCreated(String),
 	Invites(model::server_invites::Snapshot),
 	Post(Box<model::Channel>),
+	Admin(Box<server_admin::Result>),
+	ServerCreated(Id),
 }
 impl Outcome {
 	pub fn bytes(&self) -> usize {
@@ -216,7 +428,8 @@ impl Outcome {
 						.as_ref()
 						.map_or(0, |rows| rows.capacity() * size_of::<Overwrite>())
 			}
-			Self::ChannelDeleted(_) => 0,
+			Self::ChannelDeleted(_) | Self::ServerCreated(_) => 0,
+			Self::Admin(result) => result.bytes(),
 			Self::Roles { catalog, .. } => catalog.bytes(),
 			Self::Server(settings) => {
 				size_of::<server_settings::Settings>() + settings.heap_bytes()
@@ -234,18 +447,86 @@ pub struct Event {
 	pub result: Result<Outcome, Failure>,
 }
 
+/// What agents last listed in one server. Changes to these need it: it proves the item exists
+/// there, gives the user its name to approve, and tells how a member ranks.
+#[derive(Default)]
+pub struct Listed {
+	guild: Option<Id>,
+	pub emojis: Option<server_admin::Emojis>,
+	pub stickers: Option<server_admin::Stickers>,
+	pub members: Vec<server_admin::Member>,
+	pub integrations: Option<Vec<model::server_integrations::Integration>>,
+	pub webhooks: Option<Vec<Webhook>>,
+}
+impl Listed {
+	fn remember(&mut self, guild: Id, result: &server_admin::Result) {
+		if self.guild != Some(guild) {
+			*self = Self {
+				guild: Some(guild),
+				..Self::default()
+			};
+		}
+		let mut member = |member: &server_admin::Member| {
+			self.members.retain(|known| known.user.id != member.user.id);
+			if self.members.len() >= MAX_LISTED_MEMBERS {
+				self.members.remove(0);
+			}
+			self.members.push(member.clone());
+		};
+		match result {
+			server_admin::Result::Members(page) => page.items.iter().for_each(member),
+			server_admin::Result::Member(one) => member(one),
+			server_admin::Result::Emojis(page) => self.emojis = Some(page.clone()),
+			server_admin::Result::Stickers(page) => self.stickers = Some(page.clone()),
+			server_admin::Result::Integrations(page) => {
+				if page.integrations.is_some() {
+					self.integrations.clone_from(&page.integrations);
+				}
+				if page.webhooks.is_some() {
+					self.webhooks.clone_from(&page.webhooks);
+				}
+			}
+			_ => {}
+		}
+	}
+	pub fn emoji(&self, id: Id) -> Option<&server_admin::Emoji> {
+		let page = self.emojis.as_ref()?;
+		page.items.iter().find(|row| row.emoji.id == id)
+	}
+	pub fn sticker(&self, id: Id) -> Option<&server_admin::Sticker> {
+		let page = self.stickers.as_ref()?;
+		page.items.iter().find(|row| row.sticker.id == id)
+	}
+	pub fn member(&self, user: Id) -> Option<&server_admin::Member> {
+		self.members.iter().find(|member| member.user.id == user)
+	}
+	pub fn webhook(&self, id: Id) -> Option<&Webhook> {
+		self.webhooks.as_ref()?.iter().find(|hook| hook.id == id)
+	}
+	pub fn integration(&self, id: Id) -> Option<&model::server_integrations::Integration> {
+		self.integrations.as_ref()?.iter().find(|app| app.id == id)
+	}
+}
+
 #[derive(Default)]
 pub struct Tracker {
 	sequence: u64,
 	pending: Option<(u64, Id)>,
 	finished: Option<(u64, Result<Outcome, Failure>)>,
+	listed: Listed,
 }
 
 const MISSING_CHANNEL: &str = "No such channel in this server, or the user cannot see it.";
 const NO_PERMISSION: &str = "The user's own Discord permissions do not allow this.";
+const NO_STICKER: &str = "No such sticker. Call list_stickers first.";
+const NOT_OFFERED: &str = "Agents cannot do this.";
 const INVALID: &str = "A value is out of range or does not apply to this kind of channel.";
 
 impl State {
+	/// What agents last listed in this server.
+	pub fn agent_listed(&self, guild: Id) -> Option<&Listed> {
+		Some(&self.agent_changes.listed).filter(|listed| listed.guild == Some(guild))
+	}
 	pub fn agent_change_pending(&self) -> bool {
 		self.agent_changes.pending.is_some()
 	}
@@ -417,6 +698,11 @@ impl State {
 				if !edit.valid()
 					|| !edit.name.as_deref().is_none_or(plain)
 					|| !edit.description.as_deref().is_none_or(plain)
+					|| !edit
+						.traits
+						.iter()
+						.flatten()
+						.all(|row| plain(&row.label) && row.emoji.as_deref().is_none_or(plain))
 				{
 					return Err("A value is out of range.");
 				}
@@ -472,7 +758,206 @@ impl State {
 				self.check_post_tags(*id, tags)?;
 				permitted(self.permission(*id, p::SEND_MESSAGES) == Some(true))
 			}
+			Change::EditForum { channel: id, edit } => {
+				if !matches!(channel(*id)?.kind, 15 | 16) {
+					return Err("This is not a forum channel.");
+				}
+				if **edit == ForumChange::default() {
+					return Err("Nothing to change.");
+				}
+				if !edit.valid() {
+					return Err("A value is out of range. Tag names have 1 to 20 characters.");
+				}
+				edit.apply(&mut ForumEdit {
+					tags: self.forum_tags(*id).to_vec(),
+					..Default::default()
+				})?;
+				permitted(self.can_manage_channel(*id))
+			}
+			Change::DuplicateChannel { channel: id, name } => {
+				channel(*id)?;
+				if !valid_name(name) || !plain(name) {
+					return Err(INVALID);
+				}
+				permitted(
+					self.can_manage_channel(*id)
+						&& self.guild_permission(guild, p::MANAGE_CHANNELS),
+				)
+			}
+			Change::Admin(action) => self.check_agent_admin(guild, action),
+			Change::CreateServer { name, icon } => {
+				if plain(name) && guild_creation::Request::new(name.clone(), icon.clone()).is_some()
+				{
+					Ok(())
+				} else {
+					Err("name must be 2 to 100 characters on one line.")
+				}
+			}
 			Change::LoadServer | Change::LoadInvites => permitted(self.can_manage_guild(guild)),
+		}
+	}
+	/// The settings screens' actions agents may use. Anything about an existing item or member
+	/// needs it listed first.
+	fn check_agent_admin(&self, guild: Id, action: &Admin) -> Result<(), &'static str> {
+		let permitted = |allowed: bool| allowed.then_some(()).ok_or(NO_PERMISSION);
+		let listed = self.agent_listed(guild);
+		if !action.valid() {
+			return Err("A value is out of range; see the tool's description.");
+		}
+		// Whoever uploaded an emoji or sticker may manage it without the wider permission.
+		let expression = |uploader: Option<&model::User>| {
+			permitted(
+				self.guild_permission(guild, p::MANAGE_GUILD_EXPRESSIONS)
+					|| self.can_create_guild_emoji(guild)
+						&& uploader.is_some_and(|uploader| {
+							self.user.as_ref().is_some_and(|own| own.id == uploader.id)
+						}),
+			)
+		};
+		match action {
+			Admin::Invites(Invites::SetPaused { .. }) => permitted(self.can_manage_guild(guild)),
+			Admin::LoadEmojis => permitted(self.can_open_emoji_settings(guild)),
+			Admin::LoadStickers => permitted(self.can_open_sticker_settings(guild)),
+			Admin::CreateEmoji { .. } => permitted(self.can_create_guild_emoji(guild)),
+			Admin::RenameEmoji { id, .. } | Admin::DeleteEmoji { id } => {
+				let row = listed
+					.and_then(|listed| listed.emoji(*id))
+					.ok_or("No such emoji. Call list_emojis first.")?;
+				if row.emoji.managed {
+					return Err("An integration manages this emoji.");
+				}
+				expression(row.uploader.as_ref())
+			}
+			Admin::CreateSticker {
+				name,
+				description,
+				tags,
+				..
+			} => {
+				if ![name, description, tags]
+					.into_iter()
+					.all(|text| plain(text))
+				{
+					return Err("A value has hidden characters.");
+				}
+				permitted(self.can_create_guild_sticker(guild))
+			}
+			Admin::EditSticker {
+				id,
+				name,
+				description,
+				tags,
+			} => {
+				if ![name, description, tags]
+					.into_iter()
+					.all(|text| plain(text))
+				{
+					return Err("A value has hidden characters.");
+				}
+				expression(
+					listed
+						.and_then(|listed| listed.sticker(*id))
+						.ok_or(NO_STICKER)?
+						.uploader
+						.as_ref(),
+				)
+			}
+			Admin::DeleteSticker { id } => expression(
+				listed
+					.and_then(|listed| listed.sticker(*id))
+					.ok_or(NO_STICKER)?
+					.uploader
+					.as_ref(),
+			),
+			Admin::LoadMembers(_) => permitted(self.can_open_member_settings(guild)),
+			Admin::SetRole { user, role, .. } => {
+				let member = listed
+					.and_then(|listed| listed.member(*user))
+					.ok_or("Find this member with list_members first.")?;
+				let target = self
+					.current_role(guild, *role)
+					.ok_or("No such role in this server.")?;
+				if target.managed || *role == guild {
+					return Err("This role cannot be given or taken by hand.");
+				}
+				let own = self.user.as_ref().is_some_and(|own| own.id == *user);
+				permitted(
+					self.guild_permission(guild, p::MANAGE_ROLES)
+						&& self.role_below_own(guild, *role)
+						&& (own || self.outranks_member(guild, *user, &member.roles)),
+				)
+			}
+			Admin::Integrations(action) => {
+				let hook = |id: Id| {
+					let hook = listed
+						.and_then(|listed| listed.webhook(id))
+						.ok_or("No such webhook. Call list_webhooks first.")?;
+					permitted(
+						hook.channel
+							.is_some_and(|channel| self.can_manage_webhook_channel(guild, channel)),
+					)?;
+					Ok::<_, &'static str>(hook)
+				};
+				let named = |name: &str| {
+					plain(name)
+						.then_some(())
+						.ok_or("A value has hidden characters.")
+				};
+				match action {
+					Integrations::Load {
+						integrations: true,
+						webhooks: false,
+						channel: None,
+					} => permitted(self.can_manage_guild(guild)),
+					Integrations::Load {
+						integrations: false,
+						webhooks: true,
+						channel: None,
+					} => permitted(self.can_manage_guild_webhooks(guild)),
+					Integrations::CreateWebhook {
+						scope: None,
+						channel,
+						name,
+					} => {
+						named(name)?;
+						permitted(
+							self.can_manage_guild_webhooks(guild)
+								&& self.can_manage_webhook_channel(guild, *channel),
+						)
+					}
+					Integrations::EditWebhook {
+						scope: None,
+						webhook,
+						channel,
+						name,
+					} => {
+						named(name)?;
+						if hook(*webhook)?.kind != 1 {
+							return Err("Only ordinary webhooks can be edited.");
+						}
+						permitted(
+							self.can_manage_guild_webhooks(guild)
+								&& self.can_manage_webhook_channel(guild, *channel),
+						)
+					}
+					Integrations::DeleteWebhook {
+						scope: None,
+						webhook,
+					} => {
+						hook(*webhook)?;
+						permitted(self.can_manage_guild_webhooks(guild))
+					}
+					Integrations::DeleteIntegration { integration } => {
+						listed
+							.and_then(|listed| listed.integration(*integration))
+							.ok_or("No such app. Call list_integrations first.")?;
+						permitted(self.can_manage_guild(guild))
+					}
+					// A webhook's address lets anyone post, so agents never get one.
+					_ => Err(NOT_OFFERED),
+				}
+			}
+			_ => Err(NOT_OFFERED),
 		}
 	}
 	/// Whether the user must approve this even where the agent may otherwise act alone:
@@ -508,11 +993,45 @@ impl State {
 			Change::CreatePost { content, .. } => ["@everyone", "@here", "<@"]
 				.iter()
 				.any(|mention| content.contains(mention)),
+			Change::CreateServer { .. } => true,
+			Change::EditForum { edit, .. } => !edit.remove_tags.is_empty(),
+			Change::Admin(action) => match &**action {
+				Admin::DeleteEmoji { .. } | Admin::DeleteSticker { .. } => true,
+				Admin::SetRole {
+					role,
+					assigned: true,
+					..
+				} => self.role_is_powerful(guild, *role),
+				Admin::Invites(Invites::SetPaused { paused }) => !paused,
+				// Renaming alone changes nothing about who can post where.
+				Admin::Integrations(Integrations::EditWebhook {
+					webhook, channel, ..
+				}) => self
+					.agent_listed(guild)
+					.and_then(|listed| listed.webhook(*webhook))
+					.is_none_or(|hook| hook.channel != Some(*channel)),
+				Admin::Integrations(action) => action.write(),
+				_ => false,
+			},
 			Change::EditChannel { .. }
+			| Change::DuplicateChannel { .. }
 			| Change::CreateInvite { .. }
 			| Change::LoadServer
 			| Change::LoadInvites => false,
 		}
+	}
+	/// Whether holding the role gives something sensitive, in the server or in any channel.
+	fn role_is_powerful(&self, guild: Id, role: Id) -> bool {
+		self.current_role(guild, role)
+			.is_none_or(|role| role.bits & POWERFUL != 0)
+			|| self
+				.permissions
+				.channels
+				.values()
+				.filter(|channel| channel.guild == guild)
+				.filter_map(|channel| channel.overwrites.as_ref())
+				.flatten()
+				.any(|row| row.id == role && row.allow & POWERFUL != 0)
 	}
 	/// Whether the entry grants something sensitive or drops a denial the channel has now.
 	fn opens_access(&self, guild: Id, channel: Id, row: &Overwrite) -> bool {
@@ -578,6 +1097,8 @@ impl State {
 		if let Some((request, _)) = self.agent_changes.pending.take() {
 			self.agent_changes.finished = Some((request, Err(Failure::Ambiguous)));
 		}
+		// Updates may be missed from here on, so agents list again.
+		self.agent_changes.listed = Listed::default();
 	}
 	/// Shows the confirmed change at once, so the agent can build on it before the Gateway
 	/// repeats it.
@@ -585,8 +1106,11 @@ impl State {
 		let Event {
 			guild,
 			request,
-			result,
+			mut result,
 		} = event;
+		if matches!(&result, Ok(Outcome::Admin(result)) if !result.valid()) {
+			result = Err(Failure::ProtocolAt("Discord's answer was too large."));
+		}
 		if self
 			.agent_changes
 			.pending
@@ -651,7 +1175,8 @@ impl State {
 					let _ = self.insert_post(parent, post);
 				}
 			}
-			Ok(Outcome::InviteCreated(_) | Outcome::Invites(_)) => {}
+			Ok(Outcome::Admin(result)) => self.agent_changes.listed.remember(guild, result),
+			Ok(Outcome::InviteCreated(_) | Outcome::Invites(_) | Outcome::ServerCreated(_)) => {}
 			Err(failure) if failure.ends_session() => self.fail(*failure),
 			Err(_) => {}
 		}
@@ -890,6 +1415,96 @@ mod tests {
 				"{change:?}"
 			);
 		}
+	}
+
+	#[test]
+	fn members_and_apps_have_to_be_listed_and_sensitive_roles_ask() {
+		let mut state = state();
+		let admin = |action| Change::Admin(Box::new(action));
+		let give = |user, role| {
+			admin(Admin::SetRole {
+				user: Id(user),
+				role: Id(role),
+				assigned: true,
+			})
+		};
+		let list = |state: &mut State, user, roles: Vec<Id>| {
+			let (request, _) = state
+				.request_agent_change(GUILD, admin(Admin::LoadMembers(Default::default())))
+				.unwrap();
+			let mut known = state.user.clone().unwrap();
+			known.id = Id(user);
+			let member = server_admin::Member {
+				user: known,
+				nick: None,
+				roles,
+				joined_at: None,
+				join_source: None,
+				invite_code: None,
+				flags: None,
+				unusual_dm_until: None,
+				timeout_until: None,
+			};
+			let page = server_admin::Members {
+				items: vec![member],
+				..Default::default()
+			};
+			state.apply(Envelope {
+				generation: state.generation,
+				event: StateEvent::AgentChange(Event {
+					guild: GUILD,
+					request,
+					result: Ok(Outcome::Admin(Box::new(server_admin::Result::Members(
+						page,
+					)))),
+				}),
+			});
+		};
+		// Rank is unknown until the member is listed, here or in another server.
+		assert!(state.check_agent_change(GUILD, &give(50, 4)).is_err());
+		list(&mut state, 50, vec![Id(4)]);
+		list(&mut state, 60, vec![Id(6)]);
+		assert_eq!(state.check_agent_change(GUILD, &give(50, 4)), Ok(()));
+		assert!(state.agent_listed(Id(7)).is_none());
+		// Neither a member who ranks above the user, nor a role that does.
+		for refused in [give(60, 4), give(50, 6), give(50, 3), give(50, GUILD.0)] {
+			assert!(state.check_agent_change(GUILD, &refused).is_err());
+		}
+		// A role with nothing of its own may still hold power in one channel.
+		assert!(!state.agent_change_needs_approval(GUILD, &give(50, 4)));
+		state.apply(Envelope {
+			generation: state.generation,
+			event: StateEvent::Permissions(crate::permissions::Event::Channel {
+				channel: CHANNEL,
+				guild: Some(GUILD),
+				overwrites: Patch::Value(vec![Overwrite {
+					id: Id(4),
+					kind: 0,
+					allow: p::MANAGE_MESSAGES,
+					deny: 0,
+				}]),
+			}),
+		});
+		assert!(state.agent_change_needs_approval(GUILD, &give(50, 4)));
+		// Moderation and webhook addresses are not offered, even to the owner.
+		state.permissions.guilds.get_mut(&GUILD).unwrap().owner = Some(Id(1));
+		state.permissions.clear_cache();
+		for action in [
+			Admin::Kick { user: Id(50) },
+			Admin::Integrations(Integrations::CopyWebhookUrl {
+				scope: None,
+				webhook: Id(9),
+				channel: CHANNEL,
+			}),
+		] {
+			assert_eq!(
+				state.check_agent_change(GUILD, &admin(action)),
+				Err(NOT_OFFERED)
+			);
+		}
+		// Updates may be missed while disconnected, so the list does not outlive it.
+		state.cancel_agent_change();
+		assert!(state.check_agent_change(GUILD, &give(50, 4)).is_err());
 	}
 
 	#[test]

@@ -5,6 +5,7 @@ mod agent_access;
 mod agent_changes;
 #[cfg(feature = "demo")]
 mod agent_demo;
+mod agent_uploads;
 mod app_settings;
 mod audio;
 mod avatars;
@@ -4383,7 +4384,7 @@ impl Desktop {
 					request,
 					change,
 				} => agent_demo::execute(
-					&self.state,
+					&mut self.state,
 					guild,
 					request,
 					*change,
@@ -7017,6 +7018,7 @@ impl eframe::App for Desktop {
 			&mut self.messaging,
 			ctx,
 			&self.runtime,
+			&self.window,
 			offline,
 		) {
 			self.command(command);

@@ -5,7 +5,7 @@ mod account_menu;
 mod agent_access;
 mod agent_question;
 pub use agent_access::AgentAccessUi;
-pub use agent_question::AgentQuestion;
+pub use agent_question::{AgentQuestion, AgentUpload};
 mod archives;
 mod audio;
 mod badges;

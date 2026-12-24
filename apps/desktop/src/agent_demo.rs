@@ -3,15 +3,73 @@ use client_core::{
 	Event, State,
 	agent_changes::{self, Change, ChannelEdit, Outcome},
 	auth::Failure,
+	channel_actions::ForumEdit,
 };
 use model::{Channel, Id, Patch, permissions::Overwrite, server_roles};
 
-pub fn execute(state: &State, guild: Id, request: u64, change: Change, next_id: &mut u64) -> Event {
+pub fn execute(
+	state: &mut State,
+	guild: Id,
+	request: u64,
+	change: Change,
+	next_id: &mut u64,
+) -> Event {
+	if let Change::CreateServer { name, .. } = change {
+		*next_id += 1;
+		let id = Id(*next_id);
+		join(state, id, name);
+		return Event::AgentChange(agent_changes::Event {
+			guild,
+			request,
+			result: Ok(Outcome::ServerCreated(id)),
+		});
+	}
 	Event::AgentChange(agent_changes::Event {
 		guild,
 		request,
 		result: outcome(state, guild, change, next_id).ok_or(Failure::Forbidden),
 	})
+}
+
+/// What the Gateway would say about the new server, with the user as its owner.
+fn join(state: &mut State, id: Id, name: String) {
+	let everyone = model::permissions::Role {
+		id,
+		bits: model::permissions::VIEW_CHANNEL | model::permissions::SEND_MESSAGES,
+		name: "@everyone".into(),
+		color: 0,
+		secondary_color: None,
+		tertiary_color: None,
+		position: 0,
+		hoist: false,
+		managed: false,
+	};
+	let owner = state.user.as_ref().map(|user| user.id);
+	for event in [
+		Event::GuildJoined(model::Guild {
+			banner: None,
+			default_message_notifications: None,
+			stickers: None,
+			id,
+			name,
+			icon: None,
+			emojis: None,
+		}),
+		Event::Permissions(client_core::permissions::Event::Guild(
+			model::permissions::Guild {
+				id,
+				owner,
+				roles: Some(vec![everyone]),
+				member: Some(model::permissions::Member {
+					roles: Vec::new(),
+					timeout_until: None,
+				}),
+			},
+		)),
+	] {
+		let generation = state.generation;
+		state.apply(client_core::Envelope { generation, event });
+	}
 }
 
 fn outcome(state: &State, guild: Id, change: Change, next_id: &mut u64) -> Option<Outcome> {
@@ -176,6 +234,53 @@ fn outcome(state: &State, guild: Id, change: Change, next_id: &mut u64) -> Optio
 			});
 			Outcome::Post(Box::new(post))
 		}
+		Change::EditForum { channel, edit } => {
+			let mut channel = state.channel(channel)?.clone();
+			let mut tags = channel.tags.take().unwrap_or_default();
+			let mut forum = ForumEdit {
+				tags: tags.available,
+				require_tag: tags.required,
+				reaction: tags.reaction,
+				layout: tags.layout,
+				sort: tags.sort,
+				match_all: tags.match_all,
+				..Default::default()
+			};
+			edit.apply(&mut forum).ok()?;
+			for tag in forum.tags.iter_mut().filter(|tag| tag.id.0 == 0) {
+				tag.id = id();
+			}
+			tags.available = forum.tags;
+			tags.required = forum.require_tag;
+			tags.reaction = forum.reaction;
+			tags.layout = forum.layout;
+			tags.sort = forum.sort;
+			tags.match_all = forum.match_all;
+			channel.tags = Some(tags);
+			Outcome::Channel {
+				overwrites: Some(rows(channel.id)),
+				channel: Box::new(channel),
+			}
+		}
+		Change::DuplicateChannel { channel, name } => {
+			let rows = rows(channel);
+			let mut copy = state.channel(channel)?.clone();
+			copy.id = id();
+			copy.name = name;
+			copy.last_message = None;
+			Outcome::Channel {
+				channel: Box::new(copy),
+				overwrites: Some(rows),
+			}
+		}
+		Change::Admin(action) => {
+			match super::server_settings_demo::execute_admin(state, guild, 0, *action) {
+				Event::ServerAdmin(event) => Outcome::Admin(Box::new(event.result.ok()?)),
+				_ => return None,
+			}
+		}
+		// Answered before this, since it changes the state.
+		Change::CreateServer { .. } => return None,
 		Change::LoadInvites => Outcome::Invites(super::server_settings_demo::invites(
 			state,
 			guild,

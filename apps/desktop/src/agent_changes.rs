@@ -7,7 +7,7 @@ use agent_host::{
 use client_core::{Command, State, agent_changes::Change, auth::Failure};
 use model::{
 	Id,
-	agent_access::{Access, Agent, LogEntry, Outcome, Rules},
+	agent_access::{Access, Agent, Area, LogEntry, MAX_GUILDS, Outcome, Rules},
 };
 use serde_json::json;
 use std::{
@@ -20,6 +20,8 @@ use tokio::sync::oneshot;
 const MAX_UNFINISHED: usize = 8;
 /// Results kept for an agent to read later.
 const MAX_FINISHED: usize = 32;
+/// Unfinished changes of all agents that hold a picture of up to about 700 KB.
+const MAX_PICTURES: usize = 8;
 /// An older question no longer describes what the user sees.
 const APPROVAL_LIFETIME: Duration = Duration::from_secs(600);
 /// Space between requests to Discord, reads included, shared by all agents.
@@ -27,6 +29,16 @@ const PACE: Duration = Duration::from_secs(5);
 /// Changes an agent makes unasked within [`QUOTA_WINDOW`]; past them the user is asked again.
 const QUOTA: usize = 60;
 const QUOTA_WINDOW: Duration = Duration::from_secs(3600);
+
+/// The part of [`QUOTA`] one area may use. Anything that reaches people is kept well below what
+/// Discord could take for spam.
+fn area_quota(area: Area) -> usize {
+	match area {
+		Area::Posts | Area::Integrations | Area::Servers => 10,
+		Area::Members | Area::Expressions => 30,
+		Area::Channels | Area::Roles | Area::Settings | Area::Invites => QUOTA,
+	}
+}
 
 #[derive(Clone, PartialEq)]
 enum Stage {
@@ -41,6 +53,7 @@ struct Job {
 	agent: u64,
 	guild: Id,
 	change: Change,
+	upload: Option<ui::AgentUpload>,
 	stage: Stage,
 	/// The user approved exactly this change.
 	approved: bool,
@@ -49,12 +62,33 @@ struct Job {
 	caller: Option<(oneshot::Sender<Reply>, Instant)>,
 }
 
+/// A change as an agent sent it, with its picture already in place.
+pub struct Submission {
+	pub guild: Id,
+	pub change: Change,
+	pub upload: Option<ui::AgentUpload>,
+	pub reply: oneshot::Sender<Reply>,
+}
+
+/// What the user is asked to approve.
+pub struct Asked<'a> {
+	pub id: u64,
+	pub agent: u64,
+	pub guild: Id,
+	pub change: &'a Change,
+	pub upload: Option<&'a ui::AgentUpload>,
+	/// Further changes waiting behind this one.
+	pub more: usize,
+}
+
+type Unasked = HashMap<u64, Vec<(Instant, Area)>>;
+
 #[derive(Default)]
 pub struct Changes {
 	jobs: Vec<Job>,
 	sequence: u64,
 	next_send: Option<Instant>,
-	unasked: HashMap<u64, Vec<Instant>>,
+	unasked: Unasked,
 }
 
 impl Changes {
@@ -63,11 +97,15 @@ impl Changes {
 		&mut self,
 		state: &State,
 		agent: &Agent,
-		guild: Id,
-		change: Change,
-		reply: oneshot::Sender<Reply>,
+		submission: Submission,
 		now: Instant,
 	) -> Option<Outcome> {
+		let Submission {
+			guild,
+			change,
+			upload,
+			reply,
+		} = submission;
 		let caller = Some((reply, now + MAX_WAIT));
 		// An agent that lost its answer may ask again; that must not repeat the change.
 		if let Some(job) = self.jobs.iter_mut().find(|job| {
@@ -81,9 +119,15 @@ impl Changes {
 			.iter()
 			.filter(|job| job.agent == agent.id && job.unfinished())
 			.count();
+		// A finished change has dropped its picture.
+		let pictures = self.jobs.iter().filter(|job| job.upload.is_some()).count();
 		let refusal = match admitted(state, agent, guild, &change) {
 			Err(refusal) => Some(refusal),
-			Ok(_) if unfinished >= MAX_UNFINISHED => Some(Refusal::TooMany),
+			Ok(_)
+				if unfinished >= MAX_UNFINISHED || upload.is_some() && pictures >= MAX_PICTURES =>
+			{
+				Some(Refusal::TooMany)
+			}
 			Ok(_) => state
 				.check_agent_change(guild, &change)
 				.err()
@@ -101,6 +145,7 @@ impl Changes {
 			agent: agent.id,
 			guild,
 			change,
+			upload,
 			stage: Stage::Queued,
 			approved: false,
 			created: now,
@@ -136,6 +181,14 @@ impl Changes {
 				Stage::Finished(_) => continue,
 				Stage::Running(request) => match state.take_agent_change(request) {
 					Some(Ok(outcome)) => {
+						if let client_core::agent_changes::Outcome::ServerCreated(guild) = outcome
+							&& let Some(agent) =
+								rules.agents.iter_mut().find(|agent| agent.id == job.agent)
+							&& agent.guilds.len() < MAX_GUILDS
+							&& !agent.guilds.contains(&guild)
+						{
+							agent.guilds.push(guild);
+						}
 						Some(Ok(agent_host::changes::result(&job.change, &outcome)))
 					}
 					Some(Err(failure)) => Some(Err(Refusal::Failed(explain(failure)))),
@@ -167,7 +220,7 @@ impl Changes {
 								&& !job.approved
 								&& (access == Access::Ask
 									|| state.agent_change_needs_approval(job.guild, &job.change)
-									|| quota_spent(&mut self.unasked, job.agent, now));
+									|| quota_spent(&mut self.unasked, job.agent, &job.change, now));
 							job.stage = if ask { Stage::Waiting } else { Stage::Queued };
 							(ask && now >= job.created + APPROVAL_LIFETIME)
 								.then_some(Err(Refusal::Unanswered))
@@ -221,7 +274,8 @@ impl Changes {
 					job.stage = Stage::Running(request);
 					self.next_send = Some(now + PACE);
 					if job.change.write() && !job.approved {
-						self.unasked.entry(job.agent).or_default().push(now);
+						let times = self.unasked.entry(job.agent).or_default();
+						times.extend(job.change.areas().iter().take(1).map(|area| (now, *area)));
 					}
 					return Some(command);
 				}
@@ -231,11 +285,18 @@ impl Changes {
 		None
 	}
 
-	/// The change the user is asked about, oldest first, and how many more wait behind it.
-	pub fn question(&self) -> Option<(u64, u64, Id, &Change, usize)> {
+	/// The change the user is asked about, oldest first.
+	pub fn question(&self) -> Option<Asked<'_>> {
 		let mut waiting = self.jobs.iter().filter(|job| job.stage == Stage::Waiting);
 		let job = waiting.next()?;
-		Some((job.id, job.agent, job.guild, &job.change, waiting.count()))
+		Some(Asked {
+			id: job.id,
+			agent: job.agent,
+			guild: job.guild,
+			change: &job.change,
+			upload: job.upload.as_ref(),
+			more: waiting.count(),
+		})
 	}
 
 	/// When [`Self::advance`] next has something to do without being woken.
@@ -278,13 +339,21 @@ impl Job {
 				at: super::agent_access::now_ms(),
 				agent,
 				tool: agent_host::changes::name(&self.change).to_owned(),
-				guild: Some(self.guild),
+				guild: Some(self.guild).filter(|guild| guild.0 != 0),
 				outcome: reply
 					.as_ref()
 					.map_or_else(|refusal| refusal.outcome(), |_| Outcome::Allowed),
 			});
 		}
 		self.stage = Stage::Finished(reply);
+		// Results are kept for a while; pictures need not be.
+		self.upload = None;
+		match &self.change {
+			Change::CreateServer { .. } | Change::EditServer(_) | Change::Admin(_) => {
+				self.change = Change::LoadServer;
+			}
+			_ => {}
+		}
 	}
 	fn answer(&mut self, now: Instant) {
 		let reply = match &self.stage {
@@ -309,8 +378,16 @@ impl Job {
 }
 
 /// The least access among the areas a change touches, unless one of them is off.
-fn admitted(state: &State, agent: &Agent, guild: Id, change: &Change) -> Result<Access, Refusal> {
-	if !agent.guilds.contains(&guild) || state.guild(guild).is_none() {
+pub fn admitted(
+	state: &State,
+	agent: &Agent,
+	guild: Id,
+	change: &Change,
+) -> Result<Access, Refusal> {
+	// A new server cannot be shared before it exists; its own area decides.
+	if !matches!(change, Change::CreateServer { .. })
+		&& (!agent.guilds.contains(&guild) || state.guild(guild).is_none())
+	{
 		return Err(Refusal::Server);
 	}
 	change
@@ -322,10 +399,13 @@ fn admitted(state: &State, agent: &Agent, guild: Id, change: &Change) -> Result<
 		.ok_or(Refusal::Area)
 }
 
-fn quota_spent(unasked: &mut HashMap<u64, Vec<Instant>>, agent: u64, now: Instant) -> bool {
+fn quota_spent(unasked: &mut Unasked, agent: u64, change: &Change, now: Instant) -> bool {
 	unasked.get_mut(&agent).is_some_and(|times| {
-		times.retain(|at| now.duration_since(*at) < QUOTA_WINDOW);
+		times.retain(|(at, _)| now.duration_since(*at) < QUOTA_WINDOW);
 		times.len() >= QUOTA
+			|| change.areas().first().is_some_and(|area| {
+				times.iter().filter(|(_, used)| used == area).count() >= area_quota(*area)
+			})
 	})
 }
 
@@ -342,7 +422,7 @@ fn explain(failure: Failure) -> &'static str {
 mod tests {
 	use super::*;
 	use client_core::agent_changes::ChannelEdit;
-	use model::agent_access::{Area, Permissions};
+	use model::agent_access::Permissions;
 
 	struct Desk {
 		state: State,
@@ -380,6 +460,7 @@ mod tests {
 					permissions,
 				}],
 				log: Vec::new(),
+				folder: None,
 			},
 			changes: Changes::default(),
 			guild,
@@ -400,8 +481,14 @@ mod tests {
 		fn submit(&mut self, change: Change) -> oneshot::Receiver<Reply> {
 			let (reply, answer) = oneshot::channel();
 			let agent = &self.rules.agents[0];
+			let submission = Submission {
+				guild: self.guild,
+				change,
+				upload: None,
+				reply,
+			};
 			self.changes
-				.submit(&self.state, agent, self.guild, change, reply, self.now);
+				.submit(&self.state, agent, submission, self.now);
 			answer
 		}
 		fn advance(&mut self, decision: Option<(u64, bool)>) -> Option<Command> {
@@ -419,7 +506,7 @@ mod tests {
 				panic!("agents send only agent changes");
 			};
 			let event =
-				crate::agent_demo::execute(&self.state, guild, request, *change, &mut 900_000);
+				crate::agent_demo::execute(&mut self.state, guild, request, *change, &mut 900_000);
 			let generation = self.state.generation;
 			self.state
 				.apply(client_core::Envelope { generation, event });
@@ -432,8 +519,8 @@ mod tests {
 		let mut desk = desk(Access::Ask);
 		let mut declined = desk.submit(desk.rename("one"));
 		assert!(desk.advance(None).is_none());
-		let (id, .., more) = desk.changes.question().unwrap();
-		assert_eq!(more, 0);
+		let id = desk.changes.question().unwrap().id;
+		assert_eq!(desk.changes.question().unwrap().more, 0);
 		// An answer to another question decides nothing.
 		assert!(desk.advance(Some((id + 1, true))).is_none());
 		assert!(desk.advance(Some((id, false))).is_none());
@@ -441,7 +528,7 @@ mod tests {
 
 		let mut approved = desk.submit(desk.rename("two"));
 		desk.advance(None);
-		let id = desk.changes.question().unwrap().0;
+		let id = desk.changes.question().unwrap().id;
 		let command = desk.advance(Some((id, true))).unwrap();
 		desk.complete(command);
 		assert_eq!(approved.try_recv().unwrap().unwrap()["status"], "done");
@@ -491,6 +578,67 @@ mod tests {
 	}
 
 	#[test]
+	fn a_new_server_always_asks_and_is_shared_only_with_the_agent_that_made_it() {
+		let mut desk = desk(Access::Allow);
+		let mut other = desk.rules.agents[0].clone();
+		other.id = 8;
+		desk.rules.agents.push(other);
+		let create = || Change::CreateServer {
+			name: "New home".into(),
+			icon: None,
+		};
+		// Its own area has to be on, whatever else the agent may do.
+		assert_eq!(
+			desk.submit(create()).try_recv().unwrap(),
+			Err(Refusal::Area)
+		);
+		desk.rules.agents[0]
+			.permissions
+			.set(Area::Servers, Access::Allow);
+		let mut answer = desk.submit(create());
+		assert!(desk.advance(None).is_none());
+		let id = desk.changes.question().unwrap().id;
+		let command = desk.advance(Some((id, true))).unwrap();
+		desk.complete(command);
+		let reply = answer.try_recv().unwrap().unwrap();
+		let created = Id(reply["result"]["server_id"]
+			.as_str()
+			.unwrap()
+			.parse()
+			.unwrap());
+		assert!(desk.rules.agents[0].guilds.contains(&created));
+		assert!(!desk.rules.agents[1].guilds.contains(&created));
+		assert!(desk.state.guild(created).is_some());
+	}
+
+	#[test]
+	fn posting_is_asked_about_long_before_other_changes() {
+		let mut desk = desk(Access::Allow);
+		let agent = desk.rules.agents[0].id;
+		let used = (0..area_quota(Area::Posts)).map(|_| (desk.now, Area::Posts));
+		desk.changes.unasked.insert(agent, used.collect());
+		let post = Change::CreatePost {
+			channel: desk.channel,
+			title: "t".into(),
+			content: "c".into(),
+			tags: Vec::new(),
+		};
+		let rename = desk.rename("name");
+		assert!(quota_spent(
+			&mut desk.changes.unasked,
+			agent,
+			&post,
+			desk.now
+		));
+		assert!(!quota_spent(
+			&mut desk.changes.unasked,
+			agent,
+			&rename,
+			desk.now
+		));
+	}
+
+	#[test]
 	fn withdrawn_access_applies_to_changes_already_waiting() {
 		for withdraw in [
 			(|rules: &mut Rules| rules.agents.clear()) as fn(&mut Rules),
@@ -500,7 +648,7 @@ mod tests {
 			let mut desk = desk(Access::Ask);
 			let mut answer = desk.submit(desk.rename("late"));
 			desk.advance(None);
-			let id = desk.changes.question().unwrap().0;
+			let id = desk.changes.question().unwrap().id;
 			withdraw(&mut desk.rules);
 			assert!(desk.advance(Some((id, true))).is_none());
 			assert!(answer.try_recv().unwrap().is_err());
@@ -513,7 +661,7 @@ mod tests {
 		let _lost = desk.submit(desk.rename("same"));
 		let mut again = desk.submit(desk.rename("same"));
 		desk.advance(None);
-		assert_eq!(desk.changes.question().unwrap().4, 0);
+		assert_eq!(desk.changes.question().unwrap().more, 0);
 		desk.now += MAX_WAIT;
 		desk.advance(None);
 		let status = again.try_recv().unwrap().unwrap();

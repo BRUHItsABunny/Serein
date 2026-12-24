@@ -3,7 +3,8 @@
 use crate::{DiscordApi, Failure, channel_actions::channel_result};
 use client_core::{
 	agent_changes::{Change, ChannelEdit, Event, Outcome},
-	channel_actions::Outcome as ChannelOutcome,
+	channel_actions::{Action as ChannelAction, Outcome as ChannelOutcome},
+	guild_creation,
 	server_actions::Action as ServerAction,
 };
 use model::{
@@ -33,7 +34,7 @@ impl DiscordApi {
 		}
 	}
 	async fn run_agent_change(&self, guild: Id, change: &Change) -> Result<Outcome, Failure> {
-		if guild.0 == 0 {
+		if (guild.0 == 0) != matches!(change, Change::CreateServer { .. }) {
 			return Err(Failure::Protocol);
 		}
 		match change {
@@ -162,6 +163,37 @@ impl DiscordApi {
 				)
 				.await
 				.map(|post| Outcome::Post(Box::new(post))),
+			Change::EditForum { channel, edit } => {
+				let ChannelOutcome::Details(before) = self
+					.channel_action(guild, *channel, &ChannelAction::Load)
+					.await?
+				else {
+					return Err(Failure::Protocol);
+				};
+				let mut after = before.clone();
+				let forum = after.forum.as_mut().ok_or(Failure::Protocol)?;
+				edit.apply(forum).map_err(Failure::ProtocolAt)?;
+				self.channel_action(guild, *channel, &ChannelAction::Edit { before, after })
+					.await
+					.and_then(channel_outcome)
+			}
+			Change::DuplicateChannel { channel, name } => {
+				let name = name.trim().to_owned();
+				self.channel_action(guild, *channel, &ChannelAction::Duplicate { name })
+					.await
+					.and_then(channel_outcome)
+			}
+			Change::Admin(action) => self
+				.server_admin_action(guild, action)
+				.await
+				.map(|result| Outcome::Admin(Box::new(result))),
+			Change::CreateServer { name, icon } => {
+				let request = guild_creation::Request::new(name.clone(), icon.clone())
+					.ok_or(Failure::Protocol)?;
+				self.create_guild(&request)
+					.await
+					.map(Outcome::ServerCreated)
+			}
 			Change::LoadInvites => self
 				.server_invite_action(guild, &InviteAction::Load)
 				.await
@@ -245,16 +277,29 @@ fn outcome((channel, overwrites): (Box<model::Channel>, Option<Vec<Overwrite>>))
 	}
 }
 
+fn channel_outcome(outcome: ChannelOutcome) -> Result<Outcome, Failure> {
+	match outcome {
+		ChannelOutcome::Channel {
+			channel,
+			permissions,
+		} => Ok(Outcome::Channel {
+			channel,
+			overwrites: permissions.and_then(|known| known.overwrites),
+		}),
+		_ => Err(Failure::Ambiguous),
+	}
+}
+
 fn confirmed(
 	bytes: &[u8],
 	guild: Id,
 	channel: Option<Id>,
 ) -> Option<(Box<model::Channel>, Option<Vec<Overwrite>>)> {
-	match channel_result(bytes, guild, channel).ok()? {
-		ChannelOutcome::Channel {
+	match channel_outcome(channel_result(bytes, guild, channel).ok()?).ok()? {
+		Outcome::Channel {
 			channel,
-			permissions,
-		} => Some((channel, permissions.and_then(|known| known.overwrites))),
+			overwrites,
+		} => Some((channel, overwrites)),
 		_ => None,
 	}
 }
@@ -300,7 +345,7 @@ fn channel_body(edit: &ChannelEdit) -> Value {
 mod tests {
 	use super::*;
 	use crate::SessionSecret;
-	use client_core::agent_changes::ChannelKind;
+	use client_core::agent_changes::{ChannelKind, ForumChange, TagEdit};
 	use model::permissions::{SEND_MESSAGES, VIEW_CHANNEL};
 	use std::sync::Arc;
 	use tokio::{
@@ -414,6 +459,57 @@ mod tests {
 		// Without the category's permissions nothing is created: the channel might be public.
 		let bare = json!({"id": "20", "guild_id": "2", "type": 4, "name": "staff", "position": 1});
 		let (result, sent) = run(change, vec![(200, bare.to_string())]).await;
+		assert!(result.is_err());
+		assert_eq!(sent.len(), 1);
+	}
+
+	#[tokio::test]
+	async fn a_forum_edit_keeps_tags_the_agent_did_not_name() {
+		let forum = |tags: Value| {
+			let mut value: Value = serde_json::from_str(&channel(20, 15, &[])).unwrap();
+			value["available_tags"] = tags;
+			value.to_string()
+		};
+		let tag = |id: &str, name: &str| json!({"id": id, "name": name, "moderated": false, "emoji_id": null, "emoji_name": null});
+		// Someone else added tag 8 after the agent looked.
+		let current = forum(json!([
+			tag("7", "Old"),
+			tag("8", "Theirs"),
+			tag("9", "Gone")
+		]));
+		let named = |name: &str| TagEdit {
+			name: Some(name.into()),
+			..Default::default()
+		};
+		let change = |remove| Change::EditForum {
+			channel: Id(20),
+			edit: Box::new(ForumChange {
+				add_tags: vec![named("New")],
+				edit_tags: vec![(Id(7), named("Renamed"))],
+				remove_tags: vec![remove],
+				..Default::default()
+			}),
+		};
+		let answers = vec![
+			(200, current.clone()),
+			(200, current.clone()),
+			(200, current.clone()),
+		];
+		let (result, sent) = run(change(Id(9)), answers).await;
+		assert!(matches!(result, Ok(Outcome::Channel { .. })));
+		assert_eq!(sent[2].0, "PATCH /channels/20");
+		let tags: Vec<_> = sent[2].1["available_tags"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.map(|tag| (tag["id"].as_str(), tag["name"].as_str().unwrap()))
+			.collect();
+		assert_eq!(
+			tags,
+			[(Some("7"), "Renamed"), (Some("8"), "Theirs"), (None, "New")]
+		);
+		// A tag that is already gone stops the edit before anything is written.
+		let (result, sent) = run(change(Id(5)), vec![(200, current)]).await;
 		assert!(result.is_err());
 		assert_eq!(sent.len(), 1);
 	}
