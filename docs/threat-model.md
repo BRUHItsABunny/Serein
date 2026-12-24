@@ -60,12 +60,60 @@ random 256-bit bearer token, of which only a SHA-256 digest is stored. Requests 
 directly or through DNS rebinding. Heads, bodies, connections, read time, queued calls,
 replies and requests per agent are bounded. Tool calls run on the thread that owns the client
 state, which looks the agent and its server list up again, so a revocation applies to calls
-already in flight. Tools are read-only, send no Discord request, and see only servers the
-user chose and channels the account can view; messages, members and DMs are not exposed.
+already in flight. Tools see only servers the user chose and channels the account can view;
+private threads are not exposed, and private conversations only as described below. Messages are read only from channels the user turned on
+for that agent one by one, with their public threads; none are on at first, and reading there
+does not ask. An agent can change channels, roles and channel
+permissions, server settings and invites, publish forum posts as the user, send, edit, react to,
+pin and delete messages, send polls, manage threads, list members and
+give or take their roles, manage emoji and stickers, manage webhooks and connected apps,
+create servers, and with the Moderation area set nicknames, time out, kick, ban and prune members and
+read the audit log. A prune needs a count for the same period first, which the question shows. Each of these areas is set per agent to Off, Ask or Allow, and tools of an area
+that is off are not offered. An
+existing message can be edited, deleted, pinned or reacted to only after an agent received it, so
+the window can show its author and the start of its text as last seen. The profile area covers
+the whole account: it reads and changes the user's profile and per-server profiles, sets their
+status, changes notifications and reorders their server list, which tells the agent the names of every server the
+user is in, shared or not. Four more areas reach beyond the
+chosen servers. Friends gives the agent the user's friends, requests, notes and blocked and ignored people, and
+lets it change them. Direct Messages covers only the people and groups the user picked for that
+agent, none at first: it reads and writes there, and starts or changes group conversations. A
+group the agent created is picked for it. Bots lists and runs slash commands and presses buttons
+on messages the agent received, in chosen servers. Memberships looks invites up, joins, leaves
+and deletes servers; a joined server is not shared with the agent. A challenge Discord raises
+is never answered: the change fails and the user can do it themselves. An area added after an agent was paired stays Off for it; new
+agents start at Ask, except for areas that reach beyond the chosen servers, which start Off. Ask shows every
+value of the change in a window whose Approve button becomes active only after a short delay;
+closing it declines, and an unanswered question expires after 10 minutes. Allow still asks
+before deleting a channel or role, revoking an invite, clearing channel permissions, granting
+moderation or admin permissions, removing a denial, opening a channel to or changing
+`@everyone`, moving a role that holds such permissions, or changing verification or the
+content filter, posting or editing text that mentions anyone, replying
+with a ping, deleting any message or thread, a kick, ban or prune, sending or accepting a friend request, removing a friend,
+blocking or unblocking, the first message of a private conversation, creating or leaving a group or changing who is in it, running a bot
+command, pressing a button, joining, leaving, deleting or creating a server, creating, moving or
+deleting a webhook, removing an app, resuming paused invites, deleting an emoji, sticker or
+forum tag, or giving a role that holds moderation or admin permissions in the server or any
+channel. It also asks after 60 unasked changes by one agent in an hour, and sooner for posts
+webhooks, friends, bots and memberships (10), messages (20) and for members, moderation, the profile, emoji and stickers (30). The user's own
+permissions and role rank bound every change, and access, rank and approval are checked again
+immediately before sending. One request is sent to Discord at a time, reads included, at least
+5 seconds apart across all agents, and changes are never retried automatically; an unconfirmed result is reported as unknown. There is no tool for
+raw API requests, credentials, lifting a ban, server ownership, message requests from strangers or bot commands in private conversations, and a webhook's
+address, which lets anyone post, is never returned to an agent. Under Allow, text
+that misleads an agent can still cause any change that does not ask.
+Pictures come only from one folder the user picks, named by plain file name: paths, links and
+other streams are refused, files are bounded, and still pictures are decoded and encoded again
+(an animated emoji is sent as its validated GIF), so other files cannot leave the folder this
+way. The approval window shows the picture that is sent; it is read before the question, so
+replacing the file afterwards changes nothing. The agent is told the folder's path. A created
+server is shared with the agent that asked for it. Listing members gives an agent other
+people's names, IDs and roles.
 Agents get no tool that changes their own access. Not addressed: software running as the
 same user can read a token from the agent's own configuration or edit Serein's local files;
-loopback HTTP is unencrypted; what an agent reads can leave the device through that agent;
-and channel, role and server names are other people's text that may try to instruct it.
+loopback HTTP is unencrypted; what an agent reads, private conversations included, can leave the device through that agent;
+an app's command or button can do anything the app allows, which the question cannot show;
+and messages, and channel, role, member, app and server names, are other people's text that may try to instruct it.
 Discord prohibits automating user accounts, and no control here removes that account risk.
 
 Protect session credentials, private messages, draft integrity, account isolation and platform permissions. Trust Discord as the service endpoint, but validate transport origins, lengths and response shapes. Server authorization is authoritative.

@@ -1,12 +1,18 @@
 //! Serein's MCP server for local agents. It listens on loopback only, speaks MCP's Streamable
 //! HTTP transport and knows nothing about Discord transports or credentials: every tool call
-//! goes to the thread that owns [`client_core::State`], which checks the user's rules again.
+//! goes to the thread that owns [`client_core::State`], which checks the user's rules again and
+//! has the user approve changes where those rules say so.
+mod account;
+mod audit;
+pub mod changes;
 mod http;
+mod messages;
+mod people;
 mod rpc;
 mod server;
 pub mod tools;
 
-pub use server::{Call, Credential, bind, serve};
+pub use server::{Call, Credential, MAX_WAIT, bind, serve};
 
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;

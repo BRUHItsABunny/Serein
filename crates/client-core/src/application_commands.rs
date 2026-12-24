@@ -65,7 +65,11 @@ impl Catalog {
 impl State {
 	/// Shared by command discovery and submission; Discord remains authoritative.
 	pub fn can_use_application_command(&self, channel: Id, command: &schema::Command) -> bool {
-		if command.kind != 1 || !self.can_request_application_commands(channel) {
+		self.can_request_application_commands(channel) && self.command_permitted(channel, command)
+	}
+	/// Whether the app's owner and the server's settings let this account use it here.
+	pub(crate) fn command_permitted(&self, channel: Id, command: &schema::Command) -> bool {
+		if command.kind != 1 {
 			return false;
 		}
 		let Some(channel) = self.channel(channel) else {
@@ -120,7 +124,11 @@ impl State {
 			&& self.gateway_connected
 			&& self.freshness != Freshness::Unavailable
 			&& self.selected == Some(channel)
-			&& self.can_compose(channel)
+			&& self.commands_reachable(channel)
+	}
+	/// Whether app commands work in this conversation at all.
+	pub(crate) fn commands_reachable(&self, channel: Id) -> bool {
+		self.can_compose(channel)
 			&& self.channel(channel).is_some_and(|c| {
 				c.supports_text()
 					&& if c.guild.is_some() {

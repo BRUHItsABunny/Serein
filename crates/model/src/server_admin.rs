@@ -96,7 +96,7 @@ pub enum VoiceChange {
 	Move(Option<Id>),
 	Mute(bool),
 }
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
 	Voice {
 		user: Id,

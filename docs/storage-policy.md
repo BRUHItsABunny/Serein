@@ -2330,11 +2330,20 @@ and logged-out accounts is not capped; the user deletes them from that list. Not
 ## Agent access (preview, fork only, December 23, 2026)
 
 - Data: `agent_access.json` in the application-data root holds the on/off switch, the port and,
-  per account, paired agents (name, random ID, SHA-256 digest of the token, chosen server IDs)
-  and a log of their requests (time, agent name, tool, server ID, outcome). No token, server
-  content or tool answer is stored.
-- Limits: 8 accounts, 8 agents and 200 servers per agent, 100 log entries per account, 1 MiB
-  in total; the oldest log entries go first. An unreadable or oversized file leaves agent
+  per account, paired agents (name, random ID, SHA-256 digest of the token, chosen server IDs,
+  IDs of channels it may read, IDs of people and groups it may write to, Off/Ask/Allow for each area), the path of the folder agents may upload pictures from, and a
+  log of their requests (time, agent name, tool, server ID, outcome). No token, server
+  content, picture or tool answer is stored.
+- Limits: 8 accounts, 8 agents, 200 servers, 200 readable channels and 100 people or groups per agent, 100 log entries per account, 1 MiB
+  in total; the oldest log entries go first. Pending changes (including the text of a post), approvals and results are kept
+  in RAM only, at most 8 unfinished per agent and 32 finished. At most 8 unfinished changes hold
+  a picture, up to about 700 KB each or 4 MiB for a message, dropped when the change finishes. What agents last listed
+  in one server (emoji, stickers, webhooks, apps and up to 300 members) stays in RAM until
+  another server is listed or the connection drops. So do the last 300 messages (IDs, author and
+  the first 300 characters, and an app's buttons) and 300 threads (IDs and name) an agent came across, the
+  names of the last 32 invites it looked up and the commands of the last server it listed them
+  for, until the connection drops. Results of finished reads, up to about 128 KB of messages each, are among the
+  32 kept. An unreadable or oversized file leaves agent
   access off with no agents.
 - Lifetime: kept across restarts and account switches; each account sees only its own rules.
   Logging out of or forgetting an account removes its agents and log. Clear removes the log.

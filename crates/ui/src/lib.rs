@@ -3,7 +3,9 @@
 mod account_badge;
 mod account_menu;
 mod agent_access;
+mod agent_question;
 pub use agent_access::AgentAccessUi;
+pub use agent_question::{AgentQuestion, AgentUpload};
 mod archives;
 mod audio;
 mod badges;
@@ -7428,6 +7430,7 @@ impl MessagingUi {
 			commands.push(command);
 		}
 		self.verification.show(&ctx, state);
+		self.agent_access.ask(&ctx, state);
 		// Discord's notice for a rate-limited send; the messages stay queued and go out on their own.
 		if state.send_throttled {
 			let result = dialog::Dialog::new(

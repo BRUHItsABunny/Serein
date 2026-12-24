@@ -252,7 +252,7 @@ impl State {
 			.is_some_and(|member| self.outranks_member(guild, user, &member.roles))
 	}
 	/// You own the server, or your highest role outranks the member's (`roles` are theirs).
-	fn outranks_member(&self, guild: Id, user: Id, roles: &[Id]) -> bool {
+	pub(crate) fn outranks_member(&self, guild: Id, user: Id, roles: &[Id]) -> bool {
 		let Some(actor) = self.user.as_ref().map(|user| user.id) else {
 			return false;
 		};
@@ -290,7 +290,7 @@ impl State {
 			.is_some_and(|(own, target)| own.cmp_hierarchy(target).is_gt())
 	}
 	/// You own the server, or one of your roles sits above `role`.
-	fn role_below_own(&self, guild: Id, role: Id) -> bool {
+	pub(crate) fn role_below_own(&self, guild: Id, role: Id) -> bool {
 		let Some(metadata) = self.permissions.guilds.get(&guild) else {
 			return false;
 		};

@@ -621,19 +621,8 @@ impl State {
 			self.posting.error = Some("Attachment filename is invalid or too long");
 			return None;
 		}
-		let offered = self.forum_tags(parent);
-		if tags.len() > model::forum::MAX_APPLIED_TAGS
-			|| tags.iter().enumerate().any(|(i, id)| {
-				tags[..i].contains(id)
-					|| !offered
-						.iter()
-						.any(|tag| tag.id == *id && self.can_apply_tag(parent, tag))
-			}) {
-			self.posting.error = Some("Choose up to 5 tags this forum offers");
-			return None;
-		}
-		if tags.is_empty() && self.forum_requires_tag(parent) {
-			self.posting.error = Some("This forum requires at least one tag");
+		if let Err(error) = self.check_post_tags(parent, tags) {
+			self.posting.error = Some(error);
 			return None;
 		}
 		let guild = self.channel(parent)?.guild?;
@@ -651,16 +640,28 @@ impl State {
 		})
 	}
 
+	pub(crate) fn check_post_tags(&self, parent: Id, tags: &[Id]) -> Result<(), &'static str> {
+		let offered = self.forum_tags(parent);
+		if tags.len() > model::forum::MAX_APPLIED_TAGS
+			|| tags.iter().enumerate().any(|(i, id)| {
+				tags[..i].contains(id)
+					|| !offered
+						.iter()
+						.any(|tag| tag.id == *id && self.can_apply_tag(parent, tag))
+			}) {
+			return Err("Choose up to 5 tags this forum offers");
+		}
+		if tags.is_empty() && self.forum_requires_tag(parent) {
+			return Err("This forum requires at least one tag");
+		}
+		Ok(())
+	}
+
 	pub fn apply_post(&mut self, parent: Id, request: u64, result: Result<Channel, Failure>) {
 		if self.posting.pending != Some((parent, request)) {
 			return;
 		}
 		self.posting.pending = None;
-		let guild = self
-			.channels
-			.iter()
-			.find(|c| c.id == parent)
-			.and_then(|c| c.guild);
 		let post = match result {
 			Err(failure) if failure.ends_session() && failure != Failure::Capacity => {
 				self.fail(failure);
@@ -672,6 +673,15 @@ impl State {
 			}
 			Ok(post) => post,
 		};
+		match self.insert_post(parent, &post) {
+			Ok(()) => self.posting.created = Some(post.id),
+			Err(error) => self.posting.error = Some(error),
+		}
+	}
+
+	/// Adds a post Discord confirmed, so it shows before the Gateway repeats it.
+	pub(crate) fn insert_post(&mut self, parent: Id, post: &Channel) -> Result<(), &'static str> {
+		let guild = self.channel(parent).and_then(|c| c.guild);
 		if guild.is_none()
 			|| post.id.0 == 0
 			|| post.kind != 11
@@ -679,13 +689,11 @@ impl State {
 			|| post.guild != guild
 			|| post.name.len() > 512
 		{
-			self.posting.error = Some("The service returned an unexpected post");
-			return;
+			return Err("The service returned an unexpected post");
 		}
 		if let Some(existing) = self.channels.iter_mut().find(|c| c.id == post.id) {
 			if existing.parent_id != post.parent_id || existing.guild != post.guild {
-				self.posting.error = Some("Post conflicts with current navigation");
-				return;
+				return Err("Post conflicts with current navigation");
 			}
 			existing.message_count = post.message_count.or(existing.message_count);
 			existing.tags = post.tags.clone();
@@ -695,13 +703,12 @@ impl State {
 				|| bytes + post.bytes() + self.permissions.bytes() > model::account::MAX_BYTES
 				|| self.channels.try_reserve_exact(1).is_err()
 			{
-				self.posting.error = Some("Post exceeds the navigation budget");
-				return;
+				return Err("Post exceeds the navigation budget");
 			}
 			self.channels.push(post.clone());
 			self.invalidate_navigation();
 		}
-		self.posting.created = Some(post.id);
+		Ok(())
 	}
 }
 

@@ -2,7 +2,7 @@
 use crate::{
 	http::{self, Refusal},
 	rpc::{self, Step},
-	tools::{self, Tool},
+	tools::{self, Granted, Tool},
 };
 use std::{
 	collections::HashMap,
@@ -20,8 +20,12 @@ use tokio::{
 const MAX_CONNECTIONS: usize = 16;
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
-/// The state owner answers within a frame; past this it is stuck or shutting down.
+/// The state owner answers reads within a frame; past this it is stuck or shutting down.
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
+/// Changes wait for Discord or the user. The state owner answers at [`MAX_WAIT`] regardless.
+const CHANGE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long a change may keep its caller waiting before it answers that it is unfinished.
+pub const MAX_WAIT: Duration = Duration::from_secs(45);
 const RATE_WINDOW: Duration = Duration::from_secs(60);
 const RATE_LIMIT: u32 = 120;
 
@@ -29,6 +33,8 @@ const RATE_LIMIT: u32 = 120;
 pub struct Credential {
 	pub agent: u64,
 	pub hash: [u8; 32],
+	/// Decides only which tools are listed; the state owner checks every call itself.
+	pub granted: Granted,
 }
 
 /// One authenticated tool call. The receiver looks the agent up again: it may have been
@@ -129,12 +135,12 @@ async fn connection(mut stream: TcpStream, shared: &Shared) {
 }
 
 impl Shared {
-	fn agent(&self, hash: &[u8; 32]) -> Option<u64> {
+	fn agent(&self, hash: &[u8; 32]) -> Option<(u64, Granted)> {
 		self.credentials
 			.borrow()
 			.iter()
 			.find(|credential| credential.hash == *hash)
-			.map(|credential| credential.agent)
+			.map(|credential| (credential.agent, credential.granted))
 	}
 	fn admit(&self, agent: u64) -> bool {
 		let Ok(mut rates) = self.rates.lock() else {
@@ -147,22 +153,27 @@ impl Shared {
 		*count <= RATE_LIMIT
 	}
 	async fn answer(&self, request: http::Request) -> (u16, Vec<u8>) {
-		let Some(agent) = self.agent(&request.token) else {
+		let Some((agent, granted)) = self.agent(&request.token) else {
 			return (401, Vec::new());
 		};
 		if !self.admit(agent) {
 			return (429, Vec::new());
 		}
-		let value = match rpc::handle(&request.body) {
+		let value = match rpc::handle(&request.body, granted) {
 			Step::Accepted => return (202, Vec::new()),
 			Step::Reply(value) => value,
 			Step::Call { id, tool } => {
+				let limit = if tool.waits() {
+					CHANGE_TIMEOUT
+				} else {
+					CALL_TIMEOUT
+				};
 				let (reply, answer) = oneshot::channel();
 				if self.calls.try_send(Call { agent, tool, reply }).is_err() {
 					return (503, Vec::new());
 				}
 				(self.wake)();
-				let reply = match tokio::time::timeout(CALL_TIMEOUT, answer).await {
+				let reply = match tokio::time::timeout(limit, answer).await {
 					Ok(Ok(reply)) => reply,
 					Ok(Err(_)) => Err(tools::Refusal::Stopped),
 					Err(_) => Err(tools::Refusal::Unavailable),
@@ -188,7 +199,11 @@ mod tests {
 	}
 	async fn host() -> Host {
 		let (token, hash) = crate::new_token().unwrap();
-		let (credentials, receive) = watch::channel(vec![Credential { agent: 7, hash }]);
+		let (credentials, receive) = watch::channel(vec![Credential {
+			agent: 7,
+			hash,
+			granted: Granted::default(),
+		}]);
 		let (send, calls) = mpsc::channel(4);
 		let listener = bind(0).await.unwrap();
 		let port = listener.local_addr().unwrap().port();
@@ -283,7 +298,10 @@ mod tests {
 		let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_servers"}});
 		let request = tokio::spawn(exchange(host.port, post(&host, "", &call)));
 		let received = host.calls.recv().await.unwrap();
-		assert_eq!((received.agent, received.tool), (7, Tool::ListServers));
+		assert_eq!(
+			(received.agent, received.tool),
+			(7, Tool::Read(tools::Read::ListServers))
+		);
 		received.reply.send(Ok(json!({"servers": []}))).unwrap();
 		let (_, value) = request.await.unwrap();
 		assert_eq!(value["result"]["content"][0]["text"], r#"{"servers":[]}"#);

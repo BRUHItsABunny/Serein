@@ -83,6 +83,8 @@ pub fn execute_admin(
 		"synthetic admin action must satisfy wire bounds"
 	);
 	let owner = state.user.as_ref().expect("fixture user");
+	// Agents keep their own lists, apart from what the settings screens loaded.
+	let listed = state.agent_listed(guild);
 	let result = match action {
 		Action::AuditLog(query) => execute_audit_log(state, guild, query),
 		Action::Invites(action) => execute_invites(state, guild, action),
@@ -92,21 +94,27 @@ pub fn execute_admin(
 		| Action::CreateEmoji { .. }
 		| Action::RenameEmoji { .. }
 		| Action::DeleteEmoji { .. } => {
-			let mut page = state.server_admin.emojis.clone().unwrap_or_else(|| Emojis {
-				items: vec![Emoji {
-					emoji: model::CustomEmoji {
-						id: Id(9001),
-						name: "serein".into(),
-						animated: false,
-						available: true,
-						managed: false,
-						roles: Some(Vec::new()),
-					},
-					uploader: Some(owner.clone()),
-				}],
-				static_limit: Some(50),
-				animated_limit: Some(50),
-			});
+			let listed = listed.and_then(|listed| listed.emojis.clone());
+			let mut page = state
+				.server_admin
+				.emojis
+				.clone()
+				.or(listed)
+				.unwrap_or_else(|| Emojis {
+					items: vec![Emoji {
+						emoji: model::CustomEmoji {
+							id: Id(9001),
+							name: "serein".into(),
+							animated: false,
+							available: true,
+							managed: false,
+							roles: Some(Vec::new()),
+						},
+						uploader: Some(owner.clone()),
+					}],
+					static_limit: Some(50),
+					animated_limit: Some(50),
+				});
 			match action {
 				Action::CreateEmoji { name, image } => {
 					let id = Id(page
@@ -142,10 +150,12 @@ pub fn execute_admin(
 		| Action::CreateSticker { .. }
 		| Action::EditSticker { .. }
 		| Action::DeleteSticker { .. } => {
+			let listed = listed.and_then(|listed| listed.stickers.clone());
 			let mut page = state
 				.server_admin
 				.stickers
 				.clone()
+				.or(listed)
 				.unwrap_or_else(|| Stickers {
 					items: [
 						(9101, "Wave", "hello,wave"),
@@ -318,6 +328,7 @@ pub fn execute_admin(
 				.members
 				.as_ref()
 				.and_then(|page| page.items.iter().find(|row| row.user.id == user))
+				.or_else(|| listed.and_then(|listed| listed.member(user)))
 				.cloned()
 				.or_else(|| {
 					state
@@ -362,7 +373,8 @@ pub fn execute_admin(
 		}
 		Action::Voice { user, .. } => Outcome::VoiceUpdated(user),
 		Action::Kick { user } | Action::Ban { user, .. } => Outcome::Kicked(user),
-		Action::Prune { .. } => Outcome::Pruned(Some(0)),
+		Action::Prune { execute: false, .. } => Outcome::Pruned(Some(4)),
+		Action::Prune { .. } => Outcome::Pruned(None),
 		Action::ShowMembers { enabled } => Outcome::ChannelList(enabled),
 	};
 	assert!(
@@ -578,6 +590,14 @@ fn execute_invites(
 	guild: Id,
 	action: model::server_invites::Action,
 ) -> model::server_admin::Result {
+	model::server_admin::Result::Invites(invites(state, guild, action))
+}
+
+pub fn invites(
+	state: &State,
+	guild: Id,
+	action: model::server_invites::Action,
+) -> model::server_invites::Snapshot {
 	use model::server_invites::Action;
 	let mut snapshot = invite_snapshot(state, guild);
 	match action {
@@ -592,7 +612,7 @@ fn execute_invites(
 			}
 		}
 	}
-	model::server_admin::Result::Invites(snapshot)
+	snapshot
 }
 
 /// Same offline invite creation for the desktop demo and framebuffer harness.
@@ -742,11 +762,12 @@ fn execute_integrations(
 		.find(|channel| channel.guild == Some(guild) && channel.kind == 0)
 		.unwrap()
 		.id;
+	let listed = state.agent_listed(guild);
 	let mut page = state.server_admin.integrations.clone().unwrap_or(Snapshot {
 		guild,
 		channel: None,
-		integrations: None,
-		webhooks: None,
+		integrations: listed.and_then(|listed| listed.integrations.clone()),
+		webhooks: listed.and_then(|listed| listed.webhooks.clone()),
 	});
 	if page.integrations.is_none() {
 		page.integrations = Some(

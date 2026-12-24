@@ -111,7 +111,40 @@ impl Drop for GroupIcon {
 	}
 }
 
-fn read(path: &Path, output_edge: u32) -> Result<(String, egui::ColorImage), &'static str> {
+pub(crate) fn read(
+	path: &Path,
+	output_edge: u32,
+) -> Result<(String, egui::ColorImage), &'static str> {
+	decode(&load(path)?, output_edge)
+}
+
+/// A picture for a message: re-encoded without its metadata, and scaled down until it fits.
+pub(crate) fn read_message(
+	path: &Path,
+	max_output: usize,
+) -> Result<(Vec<u8>, egui::ColorImage), &'static str> {
+	let image = open(&load(path)?)?;
+	for edge in [2048, 1280, 800] {
+		let scaled = if image.width().max(image.height()) > edge {
+			image.thumbnail(edge, edge)
+		} else {
+			image.clone()
+		};
+		let mut png = Cursor::new(Vec::new());
+		image::DynamicImage::ImageRgba8(scaled.to_rgba8())
+			.write_to(&mut png, image::ImageFormat::Png)
+			.map_err(|_| "Could not prepare the picture")?;
+		if png.get_ref().len() <= max_output {
+			let preview = scaled.thumbnail(512, 512).into_rgba8();
+			let size = [preview.width() as usize, preview.height() as usize];
+			let preview = egui::ColorImage::from_rgba_unmultiplied(size, preview.as_raw());
+			return Ok((png.into_inner(), preview));
+		}
+	}
+	Err("Prepared image is too large; choose a simpler image")
+}
+
+fn load(path: &Path) -> Result<Vec<u8>, &'static str> {
 	let metadata =
 		std::fs::symlink_metadata(path).map_err(|_| "Could not open the chosen image")?;
 	if !metadata.is_file() || metadata.file_type().is_symlink() {
@@ -125,7 +158,7 @@ fn read(path: &Path, output_edge: u32) -> Result<(String, egui::ColorImage), &'s
 	file.take(MAX_INPUT as u64 + 1)
 		.read_to_end(&mut bytes)
 		.map_err(|_| "Could not read the chosen image")?;
-	decode(&bytes, output_edge)
+	Ok(bytes)
 }
 
 fn decode(bytes: &[u8], output_edge: u32) -> Result<(String, egui::ColorImage), &'static str> {
@@ -149,20 +182,7 @@ pub(crate) fn decode_png(
 	square: bool,
 	max_output: usize,
 ) -> Result<(Vec<u8>, egui::ColorImage), &'static str> {
-	if bytes.len() > MAX_INPUT {
-		return Err("Choose an image up to 8 MB");
-	}
-	let mut reader = image::ImageReader::new(Cursor::new(bytes))
-		.with_guessed_format()
-		.map_err(|_| "Choose a PNG, JPEG, GIF or WebP image")?;
-	let mut limits = image::Limits::default();
-	limits.max_image_width = Some(4096);
-	limits.max_image_height = Some(4096);
-	limits.max_alloc = Some(64 * 1024 * 1024);
-	reader.limits(limits);
-	let image = reader
-		.decode()
-		.map_err(|_| "Image is unsupported or too large; use at most 4096 × 4096 pixels")?;
+	let image = open(bytes)?;
 	let edge = image.width().min(image.height());
 	let crop = if square {
 		image.view(
@@ -174,10 +194,14 @@ pub(crate) fn decode_png(
 	} else {
 		image.view(0, 0, image.width(), image.height())
 	};
+	// One scale for both sides, so a wide or tall emoji keeps its proportions.
+	let longest = crop.width().max(crop.height()).max(1);
+	let edge = longest.min(output_edge.clamp(1, 512));
+	let fit = |side: u32| (side * edge / longest).max(1);
 	let image = image::DynamicImage::ImageRgba8(image::imageops::thumbnail(
 		&*crop,
-		crop.width().min(output_edge.clamp(1, 512)),
-		crop.height().min(output_edge.clamp(1, 512)),
+		fit(crop.width()),
+		fit(crop.height()),
 	));
 	let mut png = Cursor::new(Vec::new());
 	image
@@ -192,6 +216,23 @@ pub(crate) fn decode_png(
 		pixels.as_raw(),
 	);
 	Ok((png.into_inner(), preview))
+}
+
+fn open(bytes: &[u8]) -> Result<image::DynamicImage, &'static str> {
+	if bytes.len() > MAX_INPUT {
+		return Err("Choose an image up to 8 MB");
+	}
+	let mut reader = image::ImageReader::new(Cursor::new(bytes))
+		.with_guessed_format()
+		.map_err(|_| "Choose a PNG, JPEG, GIF or WebP image")?;
+	let mut limits = image::Limits::default();
+	limits.max_image_width = Some(4096);
+	limits.max_image_height = Some(4096);
+	limits.max_alloc = Some(64 * 1024 * 1024);
+	reader.limits(limits);
+	reader
+		.decode()
+		.map_err(|_| "Image is unsupported or too large; use at most 4096 × 4096 pixels")
 }
 
 #[cfg(test)]

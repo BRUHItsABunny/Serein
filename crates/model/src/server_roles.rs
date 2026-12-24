@@ -240,7 +240,7 @@ impl Edit {
 		}
 	}
 }
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
 	Load,
 	Create(Edit),

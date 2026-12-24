@@ -63,7 +63,7 @@ impl DiscordApi {
 			refreshed,
 		}
 	}
-	async fn update_server_settings(
+	pub(super) async fn update_server_settings(
 		&self,
 		guild: Id,
 		edit: Option<&Edit>,

@@ -1,4 +1,7 @@
 //! Single UI-thread state owner. Adapters deliver generation-tagged typed events.
+pub mod agent_account;
+pub mod agent_changes;
+pub mod agent_messages;
 pub mod application_commands;
 pub mod archives;
 pub mod auth;
@@ -122,6 +125,11 @@ pub enum Command {
 		guild: Id,
 		request: u64,
 		edit: Option<Box<model::server_settings::Edit>>,
+	},
+	AgentChange {
+		guild: Id,
+		request: u64,
+		change: Box<agent_changes::Change>,
 	},
 	Onboarding {
 		guild: Id,
@@ -547,6 +555,7 @@ pub enum Event {
 	ChannelAction(channel_actions::Event),
 	ServerAdmin(server_admin::Event),
 	ServerSettings(server_settings::Event),
+	AgentChange(agent_changes::Event),
 	Onboarding(onboarding::Event),
 	JoinInvite {
 		request: u64,
@@ -840,6 +849,7 @@ pub struct State {
 	pub channel_list: channel_list::ChannelList,
 	pub channel_actions: channel_actions::Actions,
 	pub server_settings: server_settings::Editor,
+	pub agent_changes: agent_changes::Tracker,
 	pub onboarding: onboarding::Onboarding,
 	pub server_admin: server_admin::View,
 	pub server_members_shortcuts: BTreeMap<Id, bool>,
@@ -1108,6 +1118,7 @@ impl Default for State {
 			channel_list: channel_list::ChannelList::default(),
 			channel_actions: channel_actions::Actions::default(),
 			server_settings: server_settings::Editor::default(),
+			agent_changes: agent_changes::Tracker::default(),
 			onboarding: onboarding::Onboarding::default(),
 			server_admin: server_admin::View::default(),
 			server_members_shortcuts: BTreeMap::new(),
@@ -2392,6 +2403,14 @@ impl State {
 			});
 			return;
 		}
+		if let Command::AgentChange { guild, request, .. } = command {
+			let _ = self.apply_agent_change(agent_changes::Event {
+				guild,
+				request,
+				result: Err(auth::Failure::ProtocolAt("Not sent; try again")),
+			});
+			return;
+		}
 		if let Command::ServerSettings { guild, request, .. } = command {
 			let _ = self.apply_server_settings(server_settings::Event {
 				guild,
@@ -3348,6 +3367,7 @@ impl State {
 			Event::ChannelList(event) => self.apply_channel_list(event),
 			Event::ChannelAction(event) => self.apply_channel_action(event),
 			Event::ServerSettings(event) => self.apply_server_settings(event),
+			Event::AgentChange(event) => self.apply_agent_change(event),
 			Event::Onboarding(event) => self.apply_onboarding(event),
 			Event::ServerAdmin(event) => self.apply_server_admin(event),
 			Event::GroupAction(event) => self.apply_group_action(event),
@@ -3900,6 +3920,7 @@ impl State {
 				self.cancel_server_settings();
 				self.cancel_onboarding();
 				self.cancel_server_admin();
+				self.cancel_agent_change();
 				self.cancel_group_action();
 				self.cancel_invite_join();
 				self.cancel_guild_creation();
@@ -4371,6 +4392,7 @@ impl State {
 				self.cancel_server_settings();
 				self.cancel_onboarding();
 				self.cancel_server_admin();
+				self.cancel_agent_change();
 				self.cancel_group_action();
 				self.cancel_invite_join();
 				self.cancel_guild_creation();
@@ -4404,6 +4426,7 @@ impl State {
 				self.cancel_server_settings();
 				self.cancel_onboarding();
 				self.cancel_server_admin();
+				self.cancel_agent_change();
 				self.cancel_group_action();
 				self.cancel_invite_join();
 				self.cancel_guild_creation();
@@ -4653,6 +4676,7 @@ impl State {
 			self.cancel_server_settings();
 			self.cancel_onboarding();
 			self.cancel_server_admin();
+			self.cancel_agent_change();
 			self.cancel_group_action();
 			self.cancel_invite_join();
 			self.cancel_guild_creation();
@@ -4727,6 +4751,13 @@ impl Event {
 					) | model::server_admin::Result::Member(_)),
 					..
 				})
+				| Event::AgentChange(agent_changes::Event {
+					result: Ok(agent_changes::Outcome::Channel { .. }
+						| agent_changes::Outcome::ChannelDeleted(_)
+						| agent_changes::Outcome::Admin(_)
+						| agent_changes::Outcome::Roles { .. }),
+					..
+				})
 				| Event::ChannelAction(channel_actions::Event::Finished {
 					result: Ok(channel_actions::Outcome::Channel { .. }
 						| channel_actions::Outcome::Deleted),
@@ -4787,6 +4818,10 @@ impl Event {
 						size_of::<model::server_settings::Settings>() + value.heap_bytes()
 					})
 				}
+				Self::AgentChange(event) => event
+					.result
+					.as_ref()
+					.map_or(0, agent_changes::Outcome::bytes),
 				Self::Onboarding(event) => event.bytes(),
 				Self::ServerAdmin(event) => event
 					.result

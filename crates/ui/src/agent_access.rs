@@ -10,7 +10,10 @@ use client_core::State;
 use egui::RichText;
 use model::{
 	Id,
-	agent_access::{Config, MAX_AGENTS, MAX_NAME_CHARS, MIN_PORT, Outcome, Status, valid_name},
+	agent_access::{
+		Access, Area, Config, MAX_AGENTS, MAX_NAME_CHARS, MAX_PEOPLE, MAX_READABLE, MIN_PORT,
+		Outcome, Status, valid_name,
+	},
 };
 use zeroize::Zeroizing;
 
@@ -29,10 +32,22 @@ pub struct AgentAccessUi {
 	pub new_token: Option<(String, Zeroizing<String>)>,
 	/// The agent that made a request within the last minute.
 	pub active: Option<String>,
+	/// The change to ask the user about; answered in `decision` with its ID.
+	pub question: Option<crate::AgentQuestion>,
+	pub decision: Option<(u64, bool)>,
+	/// The question on screen and when it appeared.
+	pub(super) shown: Option<(u64, f64)>,
+	/// The picture of the question on screen.
+	pub(super) picture: Option<(u64, egui::TextureHandle)>,
+	/// Asks the desktop app to open its folder picker.
+	pub folder_requested: bool,
 	name: String,
 	port: Option<String>,
 	confirming: bool,
 	expanded: Option<u64>,
+	/// The agent and server whose readable channels are being picked, or `Id(0)` for people.
+	reading: Option<(u64, Id)>,
+	people_filter: String,
 }
 
 impl AgentAccessUi {
@@ -100,6 +115,8 @@ impl AgentAccessUi {
 			self.pair_row(ui, account);
 		});
 		ui.add_space(12.0);
+		design::card(ui, |ui| self.folder_row(ui, account));
+		ui.add_space(12.0);
 		self.activity(ui, state, account);
 	}
 
@@ -131,6 +148,45 @@ impl AgentAccessUi {
 				}
 			},
 		);
+	}
+
+	fn folder_row(&mut self, ui: &mut egui::Ui, account: Id) {
+		let folder = self
+			.config
+			.rules(account)
+			.and_then(|rules| rules.folder.clone());
+		design::row(
+			ui,
+			"agent-access-folder",
+			Some("agent-access-folder-description"),
+			|ui| {
+				if folder.is_some()
+					&& design::button(
+						ui,
+						"extensions-ui-files-remove",
+						design::ButtonKind::Neutral,
+					)
+					.clicked()
+				{
+					self.config.rules_mut(account).folder = None;
+				}
+				if design::button(
+					ui,
+					"agent-access-folder-choose",
+					design::ButtonKind::Outline,
+				)
+				.clicked()
+				{
+					self.folder_requested = true;
+				}
+			},
+		);
+		if let Some(folder) = folder {
+			let colors = design::palette(ui);
+			ui.add(
+				egui::Label::new(RichText::new(folder).size(13.0).color(colors.text)).truncate(),
+			);
+		}
 	}
 
 	fn token_notice(&mut self, ui: &mut egui::Ui) {
@@ -208,6 +264,56 @@ impl AgentAccessUi {
 					}
 				});
 				if open {
+					design::hint(ui, "agent-access-mode-hint");
+					for area in Area::ALL {
+						if area == Area::Profile {
+							design::card_divider(ui);
+							design::hint(ui, "agent-access-account-hint");
+						}
+						let label = match area {
+							Area::Channels => "agent-access-area-channels",
+							Area::Roles => "agent-access-area-roles",
+							Area::Settings => "server-settings-nav-title",
+							Area::Invites => "server-settings-page-invites",
+							Area::Posts => "agent-access-area-posts",
+							Area::Messages => "extensions-ui-tag-messages",
+							Area::Members => "server-settings-page-members",
+							Area::Moderation => "agent-access-area-moderation",
+							Area::Expressions => "agent-access-area-expressions",
+							Area::Integrations => "agent-access-area-integrations",
+							Area::Servers => "agent-access-area-servers",
+							Area::Profile => "agent-access-area-profile",
+							Area::Friends => "friends",
+							Area::Direct => "direct-messages",
+							Area::Bots => "agent-access-area-bots",
+							Area::Memberships => "agent-access-area-memberships",
+						};
+						design::row(ui, label, None, |ui| {
+							const MODES: [Access; 3] = [Access::Off, Access::Ask, Access::Allow];
+							let current = agent.permissions.get(area);
+							let picked = design::segmented(
+								ui,
+								&[
+									"forum-settings-module-off",
+									"agent-access-mode-ask",
+									"agent-access-mode-allow",
+								],
+								MODES.iter().position(|mode| *mode == current).unwrap_or(0),
+							);
+							if let Some(mode) = picked.and_then(|index| MODES.get(index)) {
+								agent.permissions.set(area, *mode);
+							}
+						});
+						if area == Area::Direct && agent.permissions.get(area) != Access::Off {
+							let here = (agent.id, Id(0));
+							let open = self.reading == Some(here);
+							if people(ui, state, &mut agent.people, open, &mut self.people_filter) {
+								self.reading = (!open).then_some(here);
+								self.people_filter.clear();
+							}
+						}
+					}
+					design::card_divider(ui);
 					for guild in &state.guilds {
 						let mut allowed = agent.guilds.contains(&guild.id);
 						let changed = ui
@@ -219,6 +325,23 @@ impl AgentAccessUi {
 							agent.guilds.push(guild.id);
 						} else if changed {
 							agent.guilds.retain(|id| *id != guild.id);
+							agent.readable.retain(|id| {
+								state
+									.channel(*id)
+									.is_some_and(|channel| channel.guild != Some(guild.id))
+							});
+						}
+						if allowed {
+							let here = (agent.id, guild.id);
+							let open = self.reading == Some(here);
+							let toggled = ui
+								.push_id((guild.id, "read"), |ui| {
+									readable(ui, state, guild.id, &mut agent.readable, open)
+								})
+								.inner;
+							if toggled {
+								self.reading = (!open).then_some(here);
+							}
 						}
 					}
 				}
@@ -319,6 +442,153 @@ impl AgentAccessUi {
 			self.config.rules_mut(account).log.clear();
 		}
 	}
+}
+
+/// The server's channels an agent may read. Returns whether the list was opened or closed.
+fn readable(
+	ui: &mut egui::Ui,
+	state: &State,
+	guild: Id,
+	readable: &mut Vec<Id>,
+	open: bool,
+) -> bool {
+	let mut channels: Vec<_> = state
+		.channels
+		.iter()
+		.filter(|channel| {
+			channel.guild == Some(guild)
+				&& matches!(channel.kind, 0 | 2 | 5 | 13 | 15 | 16)
+				&& state.can_view(channel.id)
+		})
+		.collect();
+	channels.sort_by_key(|channel| (channel.position, channel.id));
+	let picked = channels
+		.iter()
+		.filter(|channel| readable.contains(&channel.id))
+		.count();
+	let count = format!("{picked}/{}", channels.len());
+	let toggled = design::row(ui, "agent-access-readable", Some(&count), |ui| {
+		let label = if open {
+			"forwarding-show-done"
+		} else {
+			"agent-access-choose"
+		};
+		design::button(ui, label, design::ButtonKind::Outline).clicked()
+	});
+	if !open {
+		return toggled;
+	}
+	design::hint(ui, "agent-access-readable-hint");
+	egui::ScrollArea::vertical()
+		.max_height(260.0)
+		.auto_shrink([false, true])
+		.show(ui, |ui| {
+			for channel in channels {
+				let mut on = readable.contains(&channel.id);
+				let full = !on && readable.len() >= MAX_READABLE;
+				let changed = ui
+					.push_id(channel.id, |ui| {
+						ui.add_enabled_ui(!full, |ui| {
+							design::switch(ui, &channel.name, None, &mut on).changed()
+						})
+						.inner
+					})
+					.inner;
+				if changed && on {
+					readable.push(channel.id);
+				} else if changed {
+					readable.retain(|id| *id != channel.id);
+				}
+			}
+		});
+	design::card_divider(ui);
+	toggled
+}
+
+/// The people and groups an agent may write to. Returns whether the list was opened or closed.
+fn people(
+	ui: &mut egui::Ui,
+	state: &State,
+	picked: &mut Vec<Id>,
+	open: bool,
+	filter: &mut String,
+) -> bool {
+	/// Rows on screen; the filter finds the rest.
+	const SHOWN: usize = 50;
+	let count = picked.len().to_string();
+	let toggled = design::row(ui, "agent-access-people", Some(&count), |ui| {
+		let label = if open {
+			"forwarding-show-done"
+		} else {
+			"agent-access-choose"
+		};
+		design::button(ui, label, design::ButtonKind::Outline).clicked()
+	});
+	if !open {
+		return toggled;
+	}
+	design::hint(ui, "agent-access-people-hint");
+	design::input(
+		ui,
+		egui::TextEdit::singleline(filter)
+			.hint_text(tr("extensions-ui-picker-user"))
+			.char_limit(MAX_NAME_CHARS),
+	);
+	let mut known = std::collections::BTreeMap::new();
+	for channel in state.channels.iter().filter(|c| c.guild.is_none()) {
+		if let Some(id) = state.agent_correspondent(channel.id) {
+			let name = if channel.kind == 3 {
+				crate::agent_question::conversation_name(state, channel)
+			} else {
+				state.agent_person(id).unwrap_or_else(|| id.to_string())
+			};
+			known.insert(id, name);
+		}
+	}
+	for friend in state.friends() {
+		known.entry(friend.id).or_insert_with(|| {
+			state
+				.agent_person(friend.id)
+				.unwrap_or_else(|| friend.name.clone())
+		});
+	}
+	// Someone picked who is no longer in any list can still be taken off.
+	for id in picked.iter() {
+		known.entry(*id).or_insert_with(|| id.to_string());
+	}
+	let wanted = filter.trim().to_lowercase();
+	let mut rows: Vec<_> = known
+		.into_iter()
+		.filter(|(_, name)| name.to_lowercase().contains(&wanted))
+		.collect();
+	rows.sort_by_cached_key(|(id, name)| (!picked.contains(id), name.to_lowercase()));
+	egui::ScrollArea::vertical()
+		.id_salt("agent-people")
+		// Inside the scrolling page it would otherwise shrink to one row.
+		.min_scrolled_height(260.0)
+		.max_height(260.0)
+		.auto_shrink([false, true])
+		.show(ui, |ui| {
+			for (id, name) in rows.iter().take(SHOWN) {
+				let mut on = picked.contains(id);
+				let full = !on && picked.len() >= MAX_PEOPLE;
+				let changed = ui
+					.push_id(id, |ui| {
+						ui.add_enabled_ui(!full, |ui| {
+							design::switch(ui, name, None, &mut on).changed()
+						})
+						.inner
+					})
+					.inner;
+				if changed && on {
+					picked.push(*id);
+				} else if changed {
+					picked.retain(|known| known != id);
+				}
+			}
+		});
+	design::card_divider(ui);
+	toggled
 }
 
 impl MessagingUi {
