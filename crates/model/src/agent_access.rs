@@ -10,6 +10,8 @@ pub const MAX_ACCOUNTS: usize = 8;
 pub const MAX_AGENTS: usize = 8;
 /// Discord's own limit on joined servers.
 pub const MAX_GUILDS: usize = 200;
+/// Channels one agent may read.
+pub const MAX_READABLE: usize = 200;
 pub const MAX_NAME_CHARS: usize = 40;
 pub const MAX_LOG: usize = 100;
 /// Longest stored path of the upload folder.
@@ -34,14 +36,17 @@ pub enum Area {
 	Integrations,
 	/// Creating new servers, which belongs to the account rather than to one server.
 	Servers,
+	/// Messages, reactions, pins and threads, written as the user. Reading is set per channel.
+	Messages,
 }
 impl Area {
-	pub const ALL: [Self; 9] = [
+	pub const ALL: [Self; 10] = [
 		Self::Channels,
 		Self::Roles,
 		Self::Settings,
 		Self::Invites,
 		Self::Posts,
+		Self::Messages,
 		Self::Members,
 		Self::Expressions,
 		Self::Integrations,
@@ -74,6 +79,7 @@ pub struct Permissions {
 	pub expressions: Access,
 	pub integrations: Access,
 	pub servers: Access,
+	pub messages: Access,
 }
 impl Permissions {
 	pub const ASK: Self = Self {
@@ -86,6 +92,7 @@ impl Permissions {
 		expressions: Access::Ask,
 		integrations: Access::Ask,
 		servers: Access::Ask,
+		messages: Access::Ask,
 	};
 	pub fn get(self, area: Area) -> Access {
 		match area {
@@ -98,6 +105,7 @@ impl Permissions {
 			Area::Expressions => self.expressions,
 			Area::Integrations => self.integrations,
 			Area::Servers => self.servers,
+			Area::Messages => self.messages,
 		}
 	}
 	pub fn set(&mut self, area: Area, access: Access) {
@@ -111,6 +119,7 @@ impl Permissions {
 			Area::Expressions => &mut self.expressions,
 			Area::Integrations => &mut self.integrations,
 			Area::Servers => &mut self.servers,
+			Area::Messages => &mut self.messages,
 		} = access;
 	}
 }
@@ -126,6 +135,10 @@ pub struct Agent {
 	pub guilds: Vec<Id>,
 	#[serde(default)]
 	pub permissions: Permissions,
+	/// Channels whose messages, threads included, this agent may read. None until the user
+	/// picks some, whatever `permissions` says.
+	#[serde(default)]
+	pub readable: Vec<Id>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,6 +242,9 @@ impl Config {
 				agent.guilds.sort_unstable();
 				agent.guilds.dedup();
 				agent.guilds.truncate(MAX_GUILDS);
+				agent.readable.sort_unstable();
+				agent.readable.dedup();
+				agent.readable.truncate(MAX_READABLE);
 			}
 			rules
 				.log

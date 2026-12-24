@@ -61,22 +61,28 @@ directly or through DNS rebinding. Heads, bodies, connections, read time, queued
 replies and requests per agent are bounded. Tool calls run on the thread that owns the client
 state, which looks the agent and its server list up again, so a revocation applies to calls
 already in flight. Tools see only servers the user chose and channels the account can view;
-messages and DMs are not exposed. An agent can change channels, roles and channel
-permissions, server settings and invites, publish forum posts as the user, list members and
+DMs and private threads are not exposed. Messages are read only from channels the user turned on
+for that agent one by one, with their public threads; none are on at first, and reading there
+does not ask. An agent can change channels, roles and channel
+permissions, server settings and invites, publish forum posts as the user, send, edit, react to,
+pin and delete messages, send polls, manage threads, list members and
 give or take their roles, manage emoji and stickers, manage webhooks and connected apps, and
 create servers. Each of these areas is set per agent to Off, Ask or Allow, and tools of an area
-that is off are not offered. An area added after an agent was paired stays Off for it; new
+that is off are not offered. An
+existing message can be edited, deleted, pinned or reacted to only after an agent received it, so
+the window can show its author and the start of its text as last seen. An area added after an agent was paired stays Off for it; new
 agents start at Ask. Ask shows every
 value of the change in a window whose Approve button becomes active only after a short delay;
 closing it declines, and an unanswered question expires after 10 minutes. Allow still asks
 before deleting a channel or role, revoking an invite, clearing channel permissions, granting
 moderation or admin permissions, removing a denial, opening a channel to or changing
 `@everyone`, moving a role that holds such permissions, or changing verification or the
-content filter, posting text that mentions anyone, creating a server, creating, moving or
+content filter, posting or editing text that mentions anyone, replying
+with a ping, deleting any message or thread, creating a server, creating, moving or
 deleting a webhook, removing an app, resuming paused invites, deleting an emoji, sticker or
 forum tag, or giving a role that holds moderation or admin permissions in the server or any
 channel. It also asks after 60 unasked changes by one agent in an hour, and sooner for posts
-and webhooks (10) and for members, emoji and stickers (30). The user's own
+and webhooks (10), messages (20) and for members, emoji and stickers (30). The user's own
 permissions and role rank bound every change, and access, rank and approval are checked again
 immediately before sending. One request is sent to Discord at a time, reads included, at least
 5 seconds apart across all agents, and changes are never retried automatically; an unconfirmed result is reported as unknown. There is no tool for
@@ -93,7 +99,7 @@ people's names, IDs and roles.
 Agents get no tool that changes their own access. Not addressed: software running as the
 same user can read a token from the agent's own configuration or edit Serein's local files;
 loopback HTTP is unencrypted; what an agent reads can leave the device through that agent;
-and channel, role, member, app and server names are other people's text that may try to instruct it.
+and messages, and channel, role, member, app and server names, are other people's text that may try to instruct it.
 Discord prohibits automating user accounts, and no control here removes that account risk.
 
 Protect session credentials, private messages, draft integrity, account isolation and platform permissions. Trust Discord as the service endpoint, but validate transport origins, lengths and response shapes. Server authorization is authoritative.

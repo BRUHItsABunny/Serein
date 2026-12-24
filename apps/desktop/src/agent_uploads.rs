@@ -2,7 +2,10 @@
 //! and are prepared exactly like a picture chosen in the settings screens: pixels are encoded
 //! again, so nothing but a picture can leave the folder.
 use agent_host::tools::Refusal;
-use client_core::agent_changes::{Picture, PictureKind};
+use client_core::{
+	agent_changes::{Picture, PictureKind},
+	agent_messages::MAX_IMAGE_BYTES,
+};
 use eframe::egui;
 use std::{
 	path::{Component, Path, PathBuf},
@@ -61,6 +64,10 @@ fn read(path: &Path, kind: PictureKind) -> Result<Prepared, &'static str> {
 		}
 		PictureKind::Sticker => {
 			let (_, _, png, preview) = crate::sticker_upload::read(path.to_owned(), &never)?;
+			(Picture::Png(png), preview)
+		}
+		PictureKind::Message => {
+			let (png, preview) = crate::group_icon::read_message(path, MAX_IMAGE_BYTES)?;
 			(Picture::Png(png), preview)
 		}
 	};

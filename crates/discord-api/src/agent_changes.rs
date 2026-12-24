@@ -20,7 +20,7 @@ const REJECTED: Failure = Failure::ProtocolAt(
 
 impl DiscordApi {
 	pub(super) async fn agent_change(&self, guild: Id, request: u64, change: &Change) -> Event {
-		let result = self.run_agent_change(guild, change).await;
+		let result = self.run_agent_change(guild, request, change).await;
 		Event {
 			guild,
 			request,
@@ -33,7 +33,12 @@ impl DiscordApi {
 			}),
 		}
 	}
-	async fn run_agent_change(&self, guild: Id, change: &Change) -> Result<Outcome, Failure> {
+	async fn run_agent_change(
+		&self,
+		guild: Id,
+		request: u64,
+		change: &Change,
+	) -> Result<Outcome, Failure> {
 		if (guild.0 == 0) != matches!(change, Change::CreateServer { .. }) {
 			return Err(Failure::Protocol);
 		}
@@ -187,6 +192,14 @@ impl DiscordApi {
 				.server_admin_action(guild, action)
 				.await
 				.map(|result| Outcome::Admin(Box::new(result))),
+			Change::Messages(action) => {
+				self.agent_message(guild, request, action)
+					.await
+					.map(|answer| Outcome::Messages {
+						action: action.clone(),
+						answer,
+					})
+			}
 			Change::CreateServer { name, icon } => {
 				let request = guild_creation::Request::new(name.clone(), icon.clone())
 					.ok_or(Failure::Protocol)?;
@@ -539,5 +552,56 @@ mod tests {
 		assert!(matches!(result, Err(failure) if failure == REJECTED));
 		let (result, _) = run(change, vec![(500, "{}".into())]).await;
 		assert!(matches!(result, Err(Failure::Ambiguous)));
+	}
+
+	#[tokio::test]
+	async fn messages_ping_only_when_asked_and_searches_stay_in_their_channel() {
+		use client_core::agent_messages::{Action, Answer};
+		let act = |action| Change::Messages(Box::new(action));
+		let sent = |id: &str, channel: &str| {
+			json!({
+				"id": id, "channel_id": channel, "content": "hello",
+				"author": {"id": "1", "username": "synthetic"},
+			})
+			.to_string()
+		};
+		let send = |ping| {
+			act(Action::Send {
+				channel: Id(20),
+				content: "hello".into(),
+				reply: Some(Id(30)),
+				ping,
+				image: None,
+			})
+		};
+		for ping in [false, true] {
+			let (result, requests) = run(send(ping), vec![(200, sent("31", "20"))]).await;
+			assert!(matches!(
+				result,
+				Ok(Outcome::Messages {
+					answer: Answer::Message(_),
+					..
+				})
+			));
+			let (line, body) = &requests[0];
+			assert_eq!(line, "POST /channels/20/messages");
+			assert_eq!(body["message_reference"]["message_id"], "30");
+			assert_eq!(body["allowed_mentions"]["replied_user"], ping);
+		}
+		let search = act(Action::Search {
+			channel: Id(20),
+			query: "hello".into(),
+			before: None,
+		});
+		let found = |channel| {
+			let hit: Value = serde_json::from_str(&sent("31", channel)).unwrap();
+			json!({"messages": [[hit]], "total_results": 1}).to_string()
+		};
+		let (result, requests) = run(search.clone(), vec![(200, found("20"))]).await;
+		assert!(result.is_ok());
+		assert!(requests[0].0.contains("&channel_id=%32%30"));
+		// A hit from a channel the user did not open to the agent is not passed on.
+		let (result, _) = run(search, vec![(200, found("21"))]).await;
+		assert!(result.is_err());
 	}
 }

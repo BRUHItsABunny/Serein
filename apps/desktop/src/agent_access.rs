@@ -96,6 +96,7 @@ impl AgentAccess {
 			token_hash: sha2::Sha256::digest(b"demo").into(),
 			guilds: vec![Id(10)],
 			permissions: Permissions::ASK,
+			readable: vec![Id(20)],
 		});
 		config.rules_mut(account).folder = std::env::args().find_map(|arg| {
 			arg.strip_prefix("--demo-agent-folder=")
@@ -297,7 +298,7 @@ impl AgentAccess {
 			.map(|agent| Credential {
 				agent: agent.id,
 				hash: agent.token_hash,
-				permissions: agent.permissions,
+				granted: agent.into(),
 			})
 			.collect();
 		running.credentials.send_if_modified(|current| {
@@ -533,6 +534,7 @@ fn pair(view: &mut ui::AgentAccessUi, account: Id, name: String) {
 		token_hash,
 		guilds: Vec::new(),
 		permissions: Permissions::ASK,
+		readable: Vec::new(),
 	});
 	view.new_token = Some((name, token));
 }

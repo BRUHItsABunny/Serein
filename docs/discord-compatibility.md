@@ -3685,6 +3685,10 @@ account was used: the evidence is synthetic loopback tests and the offline demo.
 | Create a forum post | `POST /channels/{forum}/threads`, as the app's own New Post does | Documented for bots; live-unverified here |
 | Edit a forum's tags and defaults | `GET /channels/{forum}` twice, then one `PATCH` with the changed fields | Documented for bots; live-unverified here |
 | Duplicate a channel | `GET /channels/{channel}`, then `POST /guilds/{guild}/channels` | Documented for bots; live-unverified here |
+| Read messages and pins | `GET /channels/{channel}/messages`, `GET /channels/{channel}/messages/pins` | Documented for bots; live-unverified here |
+| Search one channel | `GET /guilds/{guild}/messages/search` with `channel_id` | Unofficial; live-unverified here |
+| List threads and posts | `GET /channels/{channel}/threads/search`, `GET /channels/{channel}/threads/archived/public` | Unofficial / documented for bots; live-unverified here |
+| Send, edit, delete, react, pin, polls, threads | The routes the app's own message menus use | Documented for bots; live-unverified here |
 | Create a server | `POST /guilds`, as the app's own dialog does | Unofficial; live-unverified here |
 | List members | `POST /guilds/{guild}/members-search`, then `GET /guilds/{guild}` | Unofficial; live-unverified here |
 | Member roles, emoji, stickers, webhooks, apps | The routes the app's own screens use, described above | As described there |
@@ -3695,6 +3699,7 @@ account was used: the evidence is synthetic loopback tests and the offline demo.
   nothing is created, because the channel could be public by mistake.
 - Discord replaces a forum's whole tag list. Tags the agent did not name are read just before
   and sent back unchanged.
+- Search results from any other channel than the one asked for are refused.
 - The permission routes answer without content, so a read confirms the saved entry.
 - Changes are never retried automatically. A lost, malformed or 5xx answer is reported to the
   agent as an unknown outcome.

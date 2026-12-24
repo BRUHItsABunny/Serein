@@ -2,6 +2,7 @@
 use client_core::{
 	Event, State,
 	agent_changes::{self, Change, ChannelEdit, Outcome},
+	agent_messages::{Action as Messages, Answer, ThreadEdit},
 	auth::Failure,
 	channel_actions::ForumEdit,
 };
@@ -279,6 +280,10 @@ fn outcome(state: &State, guild: Id, change: Change, next_id: &mut u64) -> Optio
 				_ => return None,
 			}
 		}
+		Change::Messages(action) => {
+			let answer = message(state, guild, &action, id())?;
+			Outcome::Messages { action, answer }
+		}
 		// Answered before this, since it changes the state.
 		Change::CreateServer { .. } => return None,
 		Change::LoadInvites => Outcome::Invites(super::server_settings_demo::invites(
@@ -286,6 +291,100 @@ fn outcome(state: &State, guild: Id, change: Change, next_id: &mut u64) -> Optio
 			guild,
 			model::server_invites::Action::Load,
 		)),
+	})
+}
+
+/// Conversations are read from the demo's own timeline, newest first.
+fn message(state: &State, guild: Id, action: &Messages, id: Id) -> Option<Answer> {
+	let channel = action.channel();
+	let written = |content: &str| {
+		let mut message = state.timeline.iter().next()?.clone();
+		message.id = id;
+		message.channel = channel;
+		message.author = state.user.clone()?;
+		message.content = content.to_owned();
+		message.kind = 0;
+		message.reply_to = None;
+		message.attachments = Vec::new();
+		message.embeds = Vec::new();
+		message.reactions = None;
+		message.poll = None;
+		Some(message)
+	};
+	let thread = |parent, name: &str, id| {
+		let mut thread = state.channel(parent)?.clone();
+		thread.id = id;
+		thread.kind = 11;
+		thread.parent_id = Some(parent);
+		thread.name = name.to_owned();
+		thread.message_count = Some(1);
+		thread.tags = None;
+		Some(thread)
+	};
+	Some(match action {
+		Messages::Read { .. } => Answer::Messages {
+			messages: state
+				.timeline
+				.iter()
+				.filter(|message| message.channel == channel)
+				.cloned()
+				.collect::<Vec<_>>()
+				.into_iter()
+				.rev()
+				.take(50)
+				.collect(),
+			more: false,
+		},
+		Messages::Search { .. } | Messages::Pins { .. } => {
+			let page = model::SearchPage {
+				hits: Vec::new(),
+				total: 0,
+				partial: false,
+				pin_cursor: None,
+			};
+			if matches!(action, Messages::Pins { .. }) {
+				Answer::Pins(page)
+			} else {
+				Answer::Found(page)
+			}
+		}
+		Messages::Threads { archived, .. } => Answer::Threads {
+			threads: state
+				.channels
+				.iter()
+				.filter(|thread| {
+					!archived && thread.guild == Some(guild) && thread.parent_id == Some(channel)
+				})
+				.filter(|thread| matches!(thread.kind, 10 | 11))
+				.cloned()
+				.collect(),
+			next: None,
+		},
+		Messages::Send { content, .. } => Answer::Message(Box::new(written(content)?)),
+		Messages::Poll { poll, .. } => Answer::Message(Box::new(written(&poll.question)?)),
+		Messages::Edit {
+			message, content, ..
+		} => {
+			let mut edited = written(content)?;
+			edited.id = *message;
+			Answer::Message(Box::new(edited))
+		}
+		Messages::StartThread { name, .. } => Answer::Thread(Box::new(thread(channel, name, id)?)),
+		Messages::EditThread { thread: id, edit } => {
+			let known = state.agent_known_thread(*id);
+			let parent = known
+				.map(|known| known.parent)
+				.or_else(|| state.channel(*id)?.parent_id)?;
+			let name = match edit {
+				ThreadEdit::Rename(name) => name.clone(),
+				_ => known.map_or_else(String::new, |known| known.name.clone()),
+			};
+			Answer::Thread(Box::new(thread(parent, &name, *id)?))
+		}
+		Messages::Delete { .. }
+		| Messages::React { .. }
+		| Messages::Pin { .. }
+		| Messages::DeleteThread(_) => Answer::Done,
 	})
 }
 

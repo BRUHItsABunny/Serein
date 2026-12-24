@@ -35,6 +35,7 @@ const QUOTA_WINDOW: Duration = Duration::from_secs(3600);
 fn area_quota(area: Area) -> usize {
 	match area {
 		Area::Posts | Area::Integrations | Area::Servers => 10,
+		Area::Messages => 20,
 		Area::Members | Area::Expressions => 30,
 		Area::Channels | Area::Roles | Area::Settings | Area::Invites => QUOTA,
 	}
@@ -349,7 +350,10 @@ impl Job {
 		// Results are kept for a while; pictures need not be.
 		self.upload = None;
 		match &self.change {
-			Change::CreateServer { .. } | Change::EditServer(_) | Change::Admin(_) => {
+			Change::CreateServer { .. }
+			| Change::EditServer(_)
+			| Change::Admin(_)
+			| Change::Messages(_) => {
 				self.change = Change::LoadServer;
 			}
 			_ => {}
@@ -389,6 +393,13 @@ pub fn admitted(
 		&& (!agent.guilds.contains(&guild) || state.guild(guild).is_none())
 	{
 		return Err(Refusal::Server);
+	}
+	// Reading is granted channel by channel; an unknown one is refused by the check that follows.
+	if let Some(channel) = change.reads() {
+		return match state.agent_home(guild, channel) {
+			Some(home) if !agent.readable.contains(&home) => Err(Refusal::Reading),
+			_ => Ok(Access::Allow),
+		};
 	}
 	change
 		.areas()
@@ -458,6 +469,7 @@ mod tests {
 					token_hash: [0; 32],
 					guilds: vec![guild],
 					permissions,
+					readable: Vec::new(),
 				}],
 				log: Vec::new(),
 				folder: None,
@@ -676,5 +688,26 @@ mod tests {
 		desk.changes.watch(7, id, reply, desk.now);
 		desk.advance(None);
 		assert_eq!(answer.try_recv().unwrap(), Err(Refusal::Unanswered));
+	}
+
+	#[test]
+	fn only_the_channels_the_user_picked_can_be_read() {
+		let mut desk = desk(Access::Allow);
+		desk.rules.agents[0]
+			.permissions
+			.set(Area::Messages, Access::Allow);
+		let read = Change::Messages(Box::new(client_core::agent_messages::Action::Read {
+			channel: desk.channel,
+			before: None,
+		}));
+		// Being allowed to write does not open a channel for reading.
+		let mut refused = desk.submit(read.clone());
+		assert_eq!(refused.try_recv(), Ok(Err(Refusal::Reading)));
+		desk.rules.agents[0].readable.push(desk.channel);
+		let mut pending = desk.submit(read.clone());
+		// Taking it back also stops a request that is still waiting.
+		desk.rules.agents[0].readable.clear();
+		assert!(desk.advance(None).is_none());
+		assert_eq!(pending.try_recv(), Ok(Err(Refusal::Reading)));
 	}
 }

@@ -4,6 +4,7 @@
 //! has the user approve changes where those rules say so.
 pub mod changes;
 mod http;
+mod messages;
 mod rpc;
 mod server;
 pub mod tools;

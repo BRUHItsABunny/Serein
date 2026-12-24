@@ -1,5 +1,6 @@
 //! Tools that change a server: argument parsing, schemas and results. The state owner checks
 //! the user's rules, asks for approval and runs them.
+use crate::messages;
 use client_core::{
 	agent_changes::{Change, ChannelEdit, ChannelKind, ForumChange, Outcome, TagEdit},
 	server_actions::InviteOptions,
@@ -36,7 +37,7 @@ const MATCHES: [&str; 2] = ["any_tag", "all_tags"];
 /// Arguments are taken out one by one, so a misspelled or unsupported one is reported instead
 /// of silently ignored.
 pub(crate) struct Args(Map<String, Value>);
-type Parsed<T> = Result<T, String>;
+pub(crate) type Parsed<T> = Result<T, String>;
 
 impl Args {
 	pub(crate) fn new(arguments: &Value) -> Parsed<Self> {
@@ -53,7 +54,7 @@ impl Args {
 			Err("Unknown argument; see the tool's input schema".into())
 		}
 	}
-	fn take<T>(
+	pub(crate) fn take<T>(
 		&mut self,
 		key: &str,
 		expected: &str,
@@ -64,17 +65,20 @@ impl Args {
 			.map(|value| read(&value).ok_or_else(|| format!("{key} must be {expected}")))
 			.transpose()
 	}
-	fn required<T>(key: &str, value: Option<T>) -> Parsed<T> {
+	pub(crate) fn required<T>(key: &str, value: Option<T>) -> Parsed<T> {
 		value.ok_or_else(|| format!("{key} is required"))
 	}
 	pub(crate) fn id(&mut self, key: &str) -> Parsed<Id> {
 		let id = self.take(key, "an ID as a decimal string", id)?;
 		Self::required(key, id)
 	}
-	fn text(&mut self, key: &str) -> Parsed<Option<String>> {
+	pub(crate) fn maybe_id(&mut self, key: &str) -> Parsed<Option<Id>> {
+		self.take(key, "an ID as a decimal string", id)
+	}
+	pub(crate) fn text(&mut self, key: &str) -> Parsed<Option<String>> {
 		self.take(key, "a string", |value| value.as_str().map(str::to_owned))
 	}
-	fn flag(&mut self, key: &str) -> Parsed<Option<bool>> {
+	pub(crate) fn flag(&mut self, key: &str) -> Parsed<Option<bool>> {
 		self.take(key, "true or false", Value::as_bool)
 	}
 	pub(crate) fn number<T: TryFrom<u64>>(&mut self, key: &str) -> Parsed<Option<T>> {
@@ -117,7 +121,7 @@ impl Args {
 		})
 	}
 	/// A Unicode emoji, the ID of a custom one, or null for none.
-	fn emoji(&mut self, key: &str) -> Parsed<Patch<ReactionEmoji>> {
+	pub(crate) fn emoji(&mut self, key: &str) -> Parsed<Patch<ReactionEmoji>> {
 		Ok(self
 			.take(key, "an emoji, a custom emoji's ID, or null", |value| {
 				if value.is_null() {
@@ -133,7 +137,7 @@ impl Args {
 			.unwrap_or(Patch::Absent))
 	}
 	/// Objects in a list, each read with the same strictness as the arguments themselves.
-	fn list<T>(
+	pub(crate) fn list<T>(
 		&mut self,
 		key: &str,
 		read: impl Fn(&mut Self) -> Parsed<T>,
@@ -384,10 +388,13 @@ pub(crate) fn parse(name: &str, args: &mut Args) -> Parsed<Option<Request>> {
 		"get_server_settings" => Change::LoadServer,
 		"list_invites" => Change::LoadInvites,
 		_ => {
-			let Some(action) = admin(name, args, &mut file)? else {
+			if let Some(action) = messages::parse(name, args, &mut file)? {
+				Change::Messages(Box::new(action))
+			} else if let Some(action) = admin(name, args, &mut file)? {
+				Change::Admin(Box::new(action))
+			} else {
 				return Ok(None);
-			};
-			Change::Admin(Box::new(action))
+			}
 		}
 	};
 	Ok(Some((change, file)))
@@ -499,6 +506,7 @@ pub fn name(change: &Change) -> &'static str {
 		Change::CreateServer { .. } => "create_server",
 		Change::LoadServer => "get_server_settings",
 		Change::LoadInvites => "list_invites",
+		Change::Messages(action) => messages::name(action),
 		Change::Admin(action) => match &**action {
 			Admin::Invites(_) => "pause_invites",
 			Admin::LoadMembers(_) => "list_members",
@@ -551,6 +559,7 @@ pub fn result(change: &Change, outcome: &Outcome) -> Value {
 			"note": "Shared with you. It appears in list_servers once Discord has loaded it.",
 		}),
 		Outcome::Admin(result) => admin_result(change, result),
+		Outcome::Messages { action, answer } => messages::result(action, answer),
 		Outcome::ChannelDeleted(id) => json!({"deleted_channel_id": id}),
 		Outcome::Roles { catalog, selected } => match (change, selected) {
 			(Change::DeleteRole(id), _) => json!({"deleted_role_id": id}),
@@ -747,21 +756,62 @@ fn admin_result(change: &Change, result: &server_admin::Result) -> Value {
 	}
 }
 
+pub(crate) fn text(description: &str) -> Value {
+	json!({"type": "string", "description": description})
+}
+pub(crate) fn flag(description: &str) -> Value {
+	json!({"type": "boolean", "description": description})
+}
+pub(crate) fn number(minimum: u32, maximum: u32, description: &str) -> Value {
+	json!({
+		"type": "integer",
+		"minimum": minimum,
+		"maximum": maximum,
+		"description": description,
+	})
+}
+pub(crate) fn choice(choices: &[&str]) -> Value {
+	json!({"type": "string", "enum": choices})
+}
+pub(crate) fn nullable(description: &str) -> Value {
+	json!({"type": ["string", "null"], "description": description})
+}
+/// One tool as `tools/list` describes it.
+pub(crate) fn definition(
+	name: &str,
+	title: &str,
+	description: &str,
+	mut fields: Value,
+	required: &[&str],
+	on_server: bool,
+) -> Value {
+	let starts = |prefixes: &[&str]| prefixes.iter().any(|prefix| name.starts_with(prefix));
+	let mut required = required.to_vec();
+	if on_server {
+		fields["server_id"] = text("Server ID from list_servers");
+		required.push("server_id");
+	}
+	json!({
+		"name": name,
+		"title": title,
+		"description": description,
+		"inputSchema": {
+			"type": "object",
+			"properties": fields,
+			"required": required,
+			"additionalProperties": false,
+		},
+		"annotations": {
+			"readOnlyHint": starts(&["list_", "get_", "search_"]),
+			"destructiveHint": starts(&["delete_", "remove_", "revoke_", "clear_"]),
+			"idempotentHint": false,
+			"openWorldHint": true,
+		},
+	})
+}
+
 /// Only what the user's rules leave on, so an agent is not tempted by, or billed for, the rest.
 pub(crate) fn definitions(granted: Permissions) -> Vec<Value> {
-	let text = |description: &str| json!({"type": "string", "description": description});
-	let flag = |description: &str| json!({"type": "boolean", "description": description});
-	let number = |minimum: u32, maximum: u32, description: &str| {
-		json!({
-			"type": "integer",
-			"minimum": minimum,
-			"maximum": maximum,
-			"description": description,
-		})
-	};
-	let choice = |choices: &[&str]| json!({"type": "string", "enum": choices});
-	let nullable =
-		|description: &str| json!({"type": ["string", "null"], "description": description});
 	let permissions = |description: &str| {
 		json!({
 			"type": "array",
@@ -806,37 +856,15 @@ pub(crate) fn definitions(granted: Permissions) -> Vec<Value> {
 	            name: &str,
 	            title: &str,
 	            description: &str,
-	            mut fields: Value,
+	            fields: Value,
 	            required: &[&str]| {
-		let on = areas.iter().all(|area| granted.get(*area) != Access::Off);
-		let read = name.starts_with("list_") || name.starts_with("get_");
-		let destructive = ["delete_", "remove_", "revoke_", "clear_"]
+		areas
 			.iter()
-			.any(|prefix| name.starts_with(prefix));
-		let mut required = required.to_vec();
-		if areas != [Area::Servers] {
-			fields["server_id"] = text("Server ID from list_servers");
-			required.push("server_id");
-		}
-		on.then(|| {
-			json!({
-				"name": name,
-				"title": title,
-				"description": description,
-				"inputSchema": {
-					"type": "object",
-					"properties": fields,
-					"required": required,
-					"additionalProperties": false,
-				},
-				"annotations": {
-					"readOnlyHint": read,
-					"destructiveHint": destructive,
-					"idempotentHint": false,
-					"openWorldHint": true,
-				},
+			.all(|area| granted.get(*area) != Access::Off)
+			.then(|| {
+				let on_server = areas != [Area::Servers];
+				definition(name, title, description, fields, required, on_server)
 			})
-		})
 	};
 	let file = text(
 		"Name of a PNG, JPEG, GIF or WebP file, at most 8 MB, in the upload_folder from list_servers. No path.",

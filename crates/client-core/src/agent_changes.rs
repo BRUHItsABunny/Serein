@@ -3,6 +3,7 @@
 //! screens' own requests, and none is ever repeated automatically.
 use crate::{
 	Command, State,
+	agent_messages::{self, Action as Messages, Answer},
 	auth::{AuthState, Failure},
 	channel_actions::{ForumEdit, HIDE_AFTER, valid_name, valid_tag_name},
 	guild_creation,
@@ -247,6 +248,7 @@ pub enum PictureKind {
 	Icon,
 	Emoji,
 	Sticker,
+	Message,
 }
 /// A prepared picture: re-encoded pixels, or a validated GIF for an animated emoji.
 pub enum Picture {
@@ -310,6 +312,8 @@ pub enum Change {
 	/// Emoji, stickers, a member's roles, webhooks, apps and pausing invites, with the same
 	/// requests as the settings screens.
 	Admin(Box<Admin>),
+	/// Messages and threads. Reading them is allowed per channel, not by an area.
+	Messages(Box<Messages>),
 	/// Not tied to a shared server; the new one is shared with the agent that asked.
 	CreateServer {
 		name: String,
@@ -343,6 +347,8 @@ impl Change {
 			}
 			Self::CreatePost { .. } => &[Area::Posts],
 			Self::CreateServer { .. } => &[Area::Servers],
+			Self::Messages(action) if action.write() => &[Area::Messages],
+			Self::Messages(_) => &[],
 			Self::Admin(action) => match **action {
 				Admin::Invites(_) => &[Area::Invites],
 				Admin::Integrations(_) => &[Area::Integrations],
@@ -363,6 +369,7 @@ impl Change {
 		match self {
 			Self::LoadServer | Self::LoadInvites => false,
 			Self::Admin(action) => action.write(),
+			Self::Messages(action) => action.write(),
 			_ => true,
 		}
 	}
@@ -375,6 +382,16 @@ impl Change {
 				Admin::CreateSticker { .. } => Some(PictureKind::Sticker),
 				_ => None,
 			},
+			Self::Messages(action) if matches!(**action, Messages::Send { .. }) => {
+				Some(PictureKind::Message)
+			}
+			_ => None,
+		}
+	}
+	/// The channel or thread this reads messages from.
+	pub fn reads(&self) -> Option<Id> {
+		match self {
+			Self::Messages(action) if !action.write() => Some(action.channel()),
 			_ => None,
 		}
 	}
@@ -387,13 +404,18 @@ impl Change {
 				(Admin::CreateSticker { file, .. }, Picture::Png(bytes)) => *file = bytes,
 				_ => {}
 			},
+			(Self::Messages(action), Picture::Png(bytes)) => {
+				if let Messages::Send { image, .. } = &mut **action {
+					*image = Some(bytes);
+				}
+			}
 			_ => {}
 		}
 	}
 }
 
 /// Text the user may be asked to approve must look like what is sent.
-fn plain(text: &str) -> bool {
+pub(crate) fn plain(text: &str) -> bool {
 	!text.chars().any(
 		|c| matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'),
 	)
@@ -415,6 +437,10 @@ pub enum Outcome {
 	Post(Box<model::Channel>),
 	Admin(Box<server_admin::Result>),
 	ServerCreated(Id),
+	Messages {
+		action: Box<Messages>,
+		answer: Answer,
+	},
 }
 impl Outcome {
 	pub fn bytes(&self) -> usize {
@@ -430,6 +456,7 @@ impl Outcome {
 			}
 			Self::ChannelDeleted(_) | Self::ServerCreated(_) => 0,
 			Self::Admin(result) => result.bytes(),
+			Self::Messages { answer, .. } => answer.bytes(),
 			Self::Roles { catalog, .. } => catalog.bytes(),
 			Self::Server(settings) => {
 				size_of::<server_settings::Settings>() + settings.heap_bytes()
@@ -514,6 +541,7 @@ pub struct Tracker {
 	pending: Option<(u64, Id)>,
 	finished: Option<(u64, Result<Outcome, Failure>)>,
 	listed: Listed,
+	known: agent_messages::Known,
 }
 
 const MISSING_CHANNEL: &str = "No such channel in this server, or the user cannot see it.";
@@ -526,6 +554,9 @@ impl State {
 	/// What agents last listed in this server.
 	pub fn agent_listed(&self, guild: Id) -> Option<&Listed> {
 		Some(&self.agent_changes.listed).filter(|listed| listed.guild == Some(guild))
+	}
+	pub(crate) fn agent_known(&self) -> &agent_messages::Known {
+		&self.agent_changes.known
 	}
 	pub fn agent_change_pending(&self) -> bool {
 		self.agent_changes.pending.is_some()
@@ -785,6 +816,7 @@ impl State {
 				)
 			}
 			Change::Admin(action) => self.check_agent_admin(guild, action),
+			Change::Messages(action) => self.check_agent_message(guild, action),
 			Change::CreateServer { name, icon } => {
 				if plain(name) && guild_creation::Request::new(name.clone(), icon.clone()).is_some()
 				{
@@ -990,9 +1022,8 @@ impl State {
 				edit.verification_level.is_some() || edit.explicit_content_filter.is_some()
 			}
 			// Anything that could notify people.
-			Change::CreatePost { content, .. } => ["@everyone", "@here", "<@"]
-				.iter()
-				.any(|mention| content.contains(mention)),
+			Change::CreatePost { content, .. } => agent_messages::mentions(content),
+			Change::Messages(action) => Self::agent_message_needs_approval(action),
 			Change::CreateServer { .. } => true,
 			Change::EditForum { edit, .. } => !edit.remove_tags.is_empty(),
 			Change::Admin(action) => match &**action {
@@ -1064,7 +1095,7 @@ impl State {
 	pub fn request_agent_change(
 		&mut self,
 		guild: Id,
-		change: Change,
+		mut change: Change,
 	) -> Result<(u64, Command), &'static str> {
 		if !self.demo && (self.auth != AuthState::Authenticated || !self.gateway_connected) {
 			return Err("Serein is not connected to Discord. Try again shortly.");
@@ -1073,6 +1104,9 @@ impl State {
 			return Err("Another change is running.");
 		}
 		self.check_agent_change(guild, &change)?;
+		if let Change::Messages(action) = &mut change {
+			self.complete_agent_message(action);
+		}
 		self.agent_changes.sequence += 1;
 		let request = self.agent_changes.sequence;
 		self.agent_changes.pending = Some((request, guild));
@@ -1099,6 +1133,7 @@ impl State {
 		}
 		// Updates may be missed from here on, so agents list again.
 		self.agent_changes.listed = Listed::default();
+		self.agent_changes.known = agent_messages::Known::default();
 	}
 	/// Shows the confirmed change at once, so the agent can build on it before the Gateway
 	/// repeats it.
@@ -1170,12 +1205,17 @@ impl State {
 				self.invalidate_navigation();
 			}
 			Ok(Outcome::Post(post)) => {
+				self.agent_changes.known.thread(post, true);
 				// Without room for it here the post still exists; the forum's list loads it.
 				if let Some(parent) = post.parent_id {
 					let _ = self.insert_post(parent, post);
 				}
 			}
 			Ok(Outcome::Admin(result)) => self.agent_changes.listed.remember(guild, result),
+			// The Gateway repeats new messages and threads to every window.
+			Ok(Outcome::Messages { action, answer }) => {
+				self.agent_changes.known.remember(action, answer);
+			}
 			Ok(Outcome::InviteCreated(_) | Outcome::Invites(_) | Outcome::ServerCreated(_)) => {}
 			Err(failure) if failure.ends_session() => self.fail(*failure),
 			Err(_) => {}
@@ -1588,5 +1628,101 @@ mod tests {
 			state.take_agent_change(request),
 			Some(Err(Failure::Ambiguous))
 		));
+	}
+
+	#[test]
+	fn messages_are_read_before_they_are_touched_and_mentions_ask() {
+		let mut state = state();
+		let act = |action| Change::Messages(Box::new(action));
+		let message = |id, author| {
+			let mut message = crate::tests::message(id);
+			message.channel = CHANNEL;
+			message.author.id = Id(author);
+			message
+		};
+		let page = vec![message(31, 50), message(30, 1)];
+		let delete = |id| {
+			act(Messages::Delete {
+				channel: CHANNEL,
+				message: Id(id),
+			})
+		};
+		let edit = |id| {
+			act(Messages::Edit {
+				channel: CHANNEL,
+				message: Id(id),
+				content: "new".into(),
+			})
+		};
+		assert!(state.check_agent_change(GUILD, &delete(30)).is_err());
+		let read = act(Messages::Read {
+			channel: CHANNEL,
+			before: None,
+		});
+		let Change::Messages(action) = read.clone() else {
+			unreachable!()
+		};
+		// Reading needs the permission to; the manager role lacks it at first.
+		assert!(state.check_agent_change(GUILD, &read).is_err());
+		let guild = state.permissions.guilds.get_mut(&GUILD).unwrap();
+		for role in guild.roles.iter_mut().flatten() {
+			if role.id == Id(3) {
+				role.bits |= p::READ_MESSAGE_HISTORY;
+			}
+		}
+		state.permissions.clear_cache();
+		let (request, _) = state.request_agent_change(GUILD, read).unwrap();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: StateEvent::AgentChange(Event {
+				guild: GUILD,
+				request,
+				result: Ok(Outcome::Messages {
+					action,
+					answer: Answer::Messages {
+						messages: page,
+						more: false,
+					},
+				}),
+			}),
+		});
+		let check = |change| state.check_agent_change(GUILD, &change);
+		assert_eq!(check(edit(30)), Ok(()));
+		assert_eq!(check(delete(30)), Ok(()));
+		// Someone else's message cannot be edited, nor deleted without the permission.
+		assert!(check(edit(31)).is_err());
+		assert!(check(delete(31)).is_err());
+		// The same ID in another server reveals nothing.
+		assert!(state.check_agent_change(Id(7), &delete(30)).is_err());
+		// A filter could reach a channel the user did not open to the agent.
+		let search = |query: &str| {
+			act(Messages::Search {
+				channel: CHANNEL,
+				query: query.into(),
+				before: None,
+			})
+		};
+		assert_eq!(check(search("hello")), Ok(()));
+		assert!(check(search("hello in:21")).is_err());
+		let send = |content: &str, ping| {
+			act(Messages::Send {
+				channel: CHANNEL,
+				content: content.into(),
+				reply: Some(Id(31)),
+				ping,
+				image: None,
+			})
+		};
+		for (change, asks) in [
+			(send("hello", false), false),
+			(send("hello", true), true),
+			(send("hello <@50>", false), true),
+			(send("hello <@&4>", false), true),
+			(send("@everyone", false), true),
+			(delete(30), true),
+			(act(Messages::DeleteThread(Id(40))), true),
+		] {
+			assert_eq!(state.agent_change_needs_approval(GUILD, &change), asks);
+		}
 	}
 }

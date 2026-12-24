@@ -1,6 +1,9 @@
 //! Every tool an agent can call, and the reading ones: those answer from the state Serein
 //! already holds and send no Discord request.
-use crate::changes::{self, Args};
+use crate::{
+	changes::{self, Args},
+	messages,
+};
 use client_core::{State, agent_changes::Change};
 use model::{
 	Id,
@@ -44,6 +47,8 @@ pub enum Refusal {
 	Stopped,
 	/// The user's rules leave this area off.
 	Area,
+	/// The user has not picked this channel for reading.
+	Reading,
 	/// The user has not picked a folder agents may upload from.
 	Folder,
 	Declined,
@@ -68,6 +73,9 @@ impl Refusal {
 			Self::Area => {
 				"The user has not allowed you to do this. They can change it in Serein under Settings > Agent Access."
 			}
+			Self::Reading => {
+				"The user has not allowed you to read this channel. They can pick channels in Serein under Settings > Agent Access."
+			}
 			Self::Folder => {
 				"The user has not chosen an upload folder. They can in Serein under Settings > Agent Access."
 			}
@@ -85,6 +93,7 @@ impl Refusal {
 			Self::Server
 			| Self::Channel
 			| Self::Area
+			| Self::Reading
 			| Self::Folder
 			| Self::Declined
 			| Self::Unanswered => Outcome::Denied,
@@ -177,7 +186,12 @@ impl Read {
 					.map(|guild| json!({"id": guild.id, "name": guild.name}))
 					.collect::<Vec<_>>(),
 				"upload_folder": folder.filter(|_| {
-					[Area::Settings, Area::Expressions, Area::Servers]
+					[
+						Area::Settings,
+						Area::Expressions,
+						Area::Servers,
+						Area::Messages,
+					]
 						.iter()
 						.any(|area| agent.permissions.get(*area) != Access::Off)
 				}),
@@ -197,7 +211,11 @@ impl Read {
 				json!({
 					"channels": channels
 						.into_iter()
-						.map(|channel| describe(state, channel))
+						.map(|channel| {
+							let mut value = describe(state, channel);
+							value["you_can_read"] = agent.readable.contains(&channel.id).into();
+							value
+						})
 						.collect::<Vec<_>>(),
 				})
 			}
@@ -293,6 +311,8 @@ fn access(agent: &Agent) -> Value {
 		"emoji_and_stickers": label(Area::Expressions),
 		"webhooks_and_apps": label(Area::Integrations),
 		"create_servers": label(Area::Servers),
+		"messages": label(Area::Messages),
+		"readable_channels": agent.readable.len(),
 	})
 }
 
@@ -353,7 +373,23 @@ fn describe(state: &State, channel: &model::Channel) -> Value {
 	value
 }
 
-pub(crate) fn definitions(permissions: Permissions) -> Value {
+/// What decides the tools an agent is offered. The state owner checks every call itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Granted {
+	pub permissions: Permissions,
+	/// The user lets it read at least one channel.
+	pub reads: bool,
+}
+impl From<&Agent> for Granted {
+	fn from(agent: &Agent) -> Self {
+		Self {
+			permissions: agent.permissions,
+			reads: !agent.readable.is_empty(),
+		}
+	}
+}
+
+pub(crate) fn definitions(granted: Granted) -> Value {
 	let server = json!({"type": "string", "description": "Server ID from list_servers"});
 	let on_server = json!({
 		"type": "object",
@@ -386,7 +422,7 @@ pub(crate) fn definitions(permissions: Permissions) -> Value {
 		tool(
 			"list_channels",
 			"List channels",
-			"Lists the categories and channels of a shared server that the user can see. Threads and topics are not included.",
+			"Lists the categories and channels of a shared server that the user can see. Threads, listed by list_threads, and topics are not included.",
 			on_server.clone(),
 		),
 		tool(
@@ -423,7 +459,11 @@ pub(crate) fn definitions(permissions: Permissions) -> Value {
 			}),
 		),
 	];
-	tools.extend(changes::definitions(permissions));
+	tools.extend(changes::definitions(granted.permissions));
+	tools.extend(messages::definitions(
+		granted.reads,
+		granted.permissions.get(Area::Messages) != Access::Off,
+	));
 	tools.into()
 }
 
@@ -441,6 +481,7 @@ mod tests {
 			token_hash: [0; 32],
 			guilds: Vec::new(),
 			permissions: Default::default(),
+			readable: Vec::new(),
 		};
 		assert_eq!(
 			Read::ListServers.run(&state, &agent, None).unwrap()["servers"],
@@ -565,7 +606,18 @@ mod tests {
 		};
 		assert!(post(json!(["70"])).is_ok());
 		assert!(post(json!([70])).is_err());
-		assert!(parse("send_message", json!({"server_id": "10"})).is_err());
+		assert!(parse("join_voice", json!({"server_id": "10"})).is_err());
+		// Two edits at once would show the user only one of them.
+		let thread = |fields: Value| {
+			let mut arguments = json!({"server_id": "10", "thread_id": "30"});
+			for (key, value) in fields.as_object().unwrap() {
+				arguments[key] = value.clone();
+			}
+			parse("edit_thread", arguments)
+		};
+		assert!(thread(json!({"locked": true})).is_ok());
+		assert!(thread(json!({"locked": true, "closed": true})).is_err());
+		assert!(thread(json!({})).is_err());
 		// The system messages named are the ones that stay on; Discord stores those turned off.
 		let Ok(Tool::Change { change, file, .. }) = parse(
 			"edit_server",
@@ -591,7 +643,13 @@ mod tests {
 
 	#[test]
 	fn every_listed_tool_is_callable() {
-		for tool in definitions(Permissions::ASK).as_array().unwrap() {
+		for tool in definitions(Granted {
+			permissions: Permissions::ASK,
+			reads: true,
+		})
+		.as_array()
+		.unwrap()
+		{
 			let name = tool["name"].as_str().unwrap();
 			// Every required argument by its schema alone, so a renamed one shows up here.
 			let schema = &tool["inputSchema"];
@@ -603,9 +661,13 @@ mod tests {
 					_ if field["enum"].is_array() => field["enum"][0].clone(),
 					Some("boolean") => json!(true),
 					Some("integer") => json!(1),
+					Some("array") => json!([]),
 					_ => json!("10"),
 				};
 				arguments.insert(key.into(), value);
+			}
+			if name == "edit_thread" {
+				arguments.insert("locked".into(), json!(true));
 			}
 			let parsed = Tool::parse(Some(name), &arguments.into());
 			assert_eq!(parsed.map(|tool| tool.name()), Ok(name));
@@ -615,12 +677,18 @@ mod tests {
 
 	#[test]
 	fn areas_the_user_left_off_are_not_offered() {
-		let names = |permissions| -> Vec<String> {
-			let tools = definitions(permissions);
+		let named = |granted| -> Vec<String> {
+			let tools = definitions(granted);
 			let tools = tools.as_array().unwrap().iter();
 			tools
 				.map(|tool| tool["name"].as_str().unwrap().to_owned())
 				.collect()
+		};
+		let names = |permissions| {
+			named(Granted {
+				permissions,
+				reads: false,
+			})
 		};
 		let offered = |permissions: Permissions, name: &str| {
 			names(permissions).iter().any(|offered| offered == name)
@@ -634,5 +702,15 @@ mod tests {
 		permissions.set(Area::Roles, Access::Allow);
 		assert!(offered(permissions, "give_role"));
 		assert!(!offered(permissions, "create_server"));
+		// Writing messages does not let an agent read them, nor the other way round.
+		permissions.set(Area::Messages, Access::Allow);
+		assert!(offered(permissions, "send_message"));
+		assert!(!offered(permissions, "list_messages"));
+		let reader = named(Granted {
+			reads: true,
+			..Default::default()
+		});
+		assert!(reader.iter().any(|name| name == "list_messages"));
+		assert!(reader.iter().all(|name| name != "send_message"));
 	}
 }

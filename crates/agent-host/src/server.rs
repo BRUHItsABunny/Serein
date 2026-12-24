@@ -2,9 +2,8 @@
 use crate::{
 	http::{self, Refusal},
 	rpc::{self, Step},
-	tools::{self, Tool},
+	tools::{self, Granted, Tool},
 };
-use model::agent_access::Permissions;
 use std::{
 	collections::HashMap,
 	net::Ipv4Addr,
@@ -35,7 +34,7 @@ pub struct Credential {
 	pub agent: u64,
 	pub hash: [u8; 32],
 	/// Decides only which tools are listed; the state owner checks every call itself.
-	pub permissions: Permissions,
+	pub granted: Granted,
 }
 
 /// One authenticated tool call. The receiver looks the agent up again: it may have been
@@ -136,12 +135,12 @@ async fn connection(mut stream: TcpStream, shared: &Shared) {
 }
 
 impl Shared {
-	fn agent(&self, hash: &[u8; 32]) -> Option<(u64, Permissions)> {
+	fn agent(&self, hash: &[u8; 32]) -> Option<(u64, Granted)> {
 		self.credentials
 			.borrow()
 			.iter()
 			.find(|credential| credential.hash == *hash)
-			.map(|credential| (credential.agent, credential.permissions))
+			.map(|credential| (credential.agent, credential.granted))
 	}
 	fn admit(&self, agent: u64) -> bool {
 		let Ok(mut rates) = self.rates.lock() else {
@@ -154,13 +153,13 @@ impl Shared {
 		*count <= RATE_LIMIT
 	}
 	async fn answer(&self, request: http::Request) -> (u16, Vec<u8>) {
-		let Some((agent, permissions)) = self.agent(&request.token) else {
+		let Some((agent, granted)) = self.agent(&request.token) else {
 			return (401, Vec::new());
 		};
 		if !self.admit(agent) {
 			return (429, Vec::new());
 		}
-		let value = match rpc::handle(&request.body, permissions) {
+		let value = match rpc::handle(&request.body, granted) {
 			Step::Accepted => return (202, Vec::new()),
 			Step::Reply(value) => value,
 			Step::Call { id, tool } => {
@@ -203,7 +202,7 @@ mod tests {
 		let (credentials, receive) = watch::channel(vec![Credential {
 			agent: 7,
 			hash,
-			permissions: Permissions::ASK,
+			granted: Granted::default(),
 		}]);
 		let (send, calls) = mpsc::channel(4);
 		let listener = bind(0).await.unwrap();

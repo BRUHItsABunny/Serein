@@ -11,7 +11,8 @@ use egui::RichText;
 use model::{
 	Id,
 	agent_access::{
-		Access, Area, Config, MAX_AGENTS, MAX_NAME_CHARS, MIN_PORT, Outcome, Status, valid_name,
+		Access, Area, Config, MAX_AGENTS, MAX_NAME_CHARS, MAX_READABLE, MIN_PORT, Outcome, Status,
+		valid_name,
 	},
 };
 use zeroize::Zeroizing;
@@ -44,6 +45,8 @@ pub struct AgentAccessUi {
 	port: Option<String>,
 	confirming: bool,
 	expanded: Option<u64>,
+	/// The agent and server whose readable channels are being picked.
+	reading: Option<(u64, Id)>,
 }
 
 impl AgentAccessUi {
@@ -268,6 +271,7 @@ impl AgentAccessUi {
 							Area::Settings => "server-settings-nav-title",
 							Area::Invites => "server-settings-page-invites",
 							Area::Posts => "agent-access-area-posts",
+							Area::Messages => "extensions-ui-tag-messages",
 							Area::Members => "server-settings-page-members",
 							Area::Expressions => "agent-access-area-expressions",
 							Area::Integrations => "agent-access-area-integrations",
@@ -302,6 +306,23 @@ impl AgentAccessUi {
 							agent.guilds.push(guild.id);
 						} else if changed {
 							agent.guilds.retain(|id| *id != guild.id);
+							agent.readable.retain(|id| {
+								state
+									.channel(*id)
+									.is_some_and(|channel| channel.guild != Some(guild.id))
+							});
+						}
+						if allowed {
+							let here = (agent.id, guild.id);
+							let open = self.reading == Some(here);
+							let toggled = ui
+								.push_id((guild.id, "read"), |ui| {
+									readable(ui, state, guild.id, &mut agent.readable, open)
+								})
+								.inner;
+							if toggled {
+								self.reading = (!open).then_some(here);
+							}
 						}
 					}
 				}
@@ -402,6 +423,67 @@ impl AgentAccessUi {
 			self.config.rules_mut(account).log.clear();
 		}
 	}
+}
+
+/// The server's channels an agent may read. Returns whether the list was opened or closed.
+fn readable(
+	ui: &mut egui::Ui,
+	state: &State,
+	guild: Id,
+	readable: &mut Vec<Id>,
+	open: bool,
+) -> bool {
+	let mut channels: Vec<_> = state
+		.channels
+		.iter()
+		.filter(|channel| {
+			channel.guild == Some(guild)
+				&& matches!(channel.kind, 0 | 2 | 5 | 13 | 15 | 16)
+				&& state.can_view(channel.id)
+		})
+		.collect();
+	channels.sort_by_key(|channel| (channel.position, channel.id));
+	let picked = channels
+		.iter()
+		.filter(|channel| readable.contains(&channel.id))
+		.count();
+	let count = format!("{picked}/{}", channels.len());
+	let toggled = design::row(ui, "agent-access-readable", Some(&count), |ui| {
+		let label = if open {
+			"forwarding-show-done"
+		} else {
+			"agent-access-choose"
+		};
+		design::button(ui, label, design::ButtonKind::Outline).clicked()
+	});
+	if !open {
+		return toggled;
+	}
+	design::hint(ui, "agent-access-readable-hint");
+	egui::ScrollArea::vertical()
+		.max_height(260.0)
+		.auto_shrink([false, true])
+		.show(ui, |ui| {
+			for channel in channels {
+				let mut on = readable.contains(&channel.id);
+				let full = !on && readable.len() >= MAX_READABLE;
+				let changed = ui
+					.push_id(channel.id, |ui| {
+						ui.add_enabled_ui(!full, |ui| {
+							design::switch(ui, &channel.name, None, &mut on).changed()
+						})
+						.inner
+					})
+					.inner;
+				if changed && on {
+					readable.push(channel.id);
+				} else if changed {
+					readable.retain(|id| *id != channel.id);
+				}
+			}
+		});
+	design::card_divider(ui);
+	toggled
 }
 
 impl MessagingUi {

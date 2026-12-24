@@ -8,6 +8,7 @@ use crate::{
 use client_core::{
 	State,
 	agent_changes::{Change, ChannelEdit, ChannelKind, ForumChange, TagEdit},
+	agent_messages::{Action as Messages, ThreadEdit},
 };
 use egui::RichText;
 use model::{
@@ -196,7 +197,13 @@ impl AgentAccessUi {
 				}
 				if let Some(picture) = picture {
 					let size = picture.resolution_vec2();
-					ui.image((picture.id(), size * (96.0 / size.max_elem()).min(1.0)));
+					// A message's picture is sent as it is, so it has to be recognizable.
+					let edge = if matches!(question.change, Change::Messages(_)) {
+						240.0
+					} else {
+						96.0
+					};
+					ui.image((picture.id(), size * (edge / size.max_elem()).min(1.0)));
 					ui.add_space(4.0);
 				}
 				if question.more > 0 {
@@ -263,6 +270,31 @@ fn title(change: &Change) -> (&'static str, bool) {
 			("channel-menu-report-capacity-duplicate-channel", false)
 		}
 		Change::CreateServer { .. } => ("agent-access-create-server", false),
+		Change::Messages(action) => match &**action {
+			Messages::Poll { .. } => ("polls-creator-title", false),
+			Messages::Edit { .. } => ("timeline-message-actions-edit-message", false),
+			Messages::Delete { .. } => ("agent-access-delete-message", true),
+			Messages::React { add: true, .. } => ("reactions-add-button-add-reaction", false),
+			Messages::React { .. } => ("agent-access-remove-reaction", false),
+			Messages::Pin { pinned: true, .. } => ("timeline-message-actions-pin-message", false),
+			Messages::Pin { .. } => ("timeline-message-actions-unpin-message", false),
+			Messages::StartThread { .. } => ("thread-create-show-create-thread", false),
+			Messages::EditThread { edit, .. } => (
+				match edit {
+					ThreadEdit::Rename(_) => "post-menu-context-edit-thread",
+					ThreadEdit::Archive(true) => "post-menu-context-close-thread",
+					ThreadEdit::Archive(false) => "agent-access-reopen-thread",
+					ThreadEdit::Lock(true) => "post-menu-context-lock-thread",
+					ThreadEdit::Lock(false) => "post-menu-context-unlock-thread",
+					ThreadEdit::Pin(true) => "post-menu-context-pin-thread",
+					ThreadEdit::Pin(false) => "post-menu-context-unpin-thread",
+				},
+				false,
+			),
+			Messages::DeleteThread(_) => ("post-menu-context-delete-thread", true),
+			// Reads never ask.
+			_ => ("lib-ime-updates-text-send-message", false),
+		},
 		Change::Admin(action) => match &**action {
 			Admin::Invites(Invites::SetPaused { paused: false }) => {
 				("server-invites-show-resume-invites", false)
@@ -429,6 +461,7 @@ fn details(state: &State, guild: Id, change: &Change) -> Rows {
 			rows.push(("join-server-customize-server-name", name.clone()));
 		}
 		Change::Admin(action) => admin_rows(state, guild, action, &mut rows),
+		Change::Messages(action) => message_rows(state, action, &mut rows),
 		Change::LoadServer | Change::LoadInvites => {}
 	}
 	rows
@@ -538,6 +571,91 @@ fn admin_rows(state: &State, guild: Id, action: &Admin, rows: &mut Rows) {
 			)),
 			_ => {}
 		},
+		_ => {}
+	}
+}
+
+fn message_rows(state: &State, action: &Messages, rows: &mut Rows) {
+	let place = ("extensions-ui-picker-channel", action.channel());
+	rows.push(match action {
+		Messages::EditThread { thread, .. } | Messages::DeleteThread(thread) => {
+			("channel-pill-thread", channel_name(state, *thread))
+		}
+		_ => (place.0, channel_name(state, place.1)),
+	});
+	let known = |label, id: Id, rows: &mut Rows| {
+		let Some(message) = state.agent_known_message(place.1, id) else {
+			rows.push((label, id.to_string()));
+			return;
+		};
+		rows.push(("agent-access-author", message.author_name.clone()));
+		rows.push((label, text(&message.excerpt)));
+	};
+	let message = "profiles-show-message";
+	match action {
+		Messages::Send {
+			content,
+			reply,
+			ping,
+			..
+		} => {
+			if let Some(reply) = reply {
+				known("lib-ime-updates-text-replying-to", *reply, rows);
+			}
+			if *ping {
+				rows.push(("lib-mention-switch-ping-the-original-author", yes_no(true)));
+			}
+			rows.push((message, text(content)));
+		}
+		Messages::Poll { poll, .. } => {
+			rows.push(("polls-creator-question", poll.question.clone()));
+			let answers: Vec<_> = poll
+				.answers
+				.iter()
+				.map(|answer| match &answer.emoji {
+					Some(emoji) => format!("{} {}", emoji.label(), answer.text),
+					None => answer.text.clone(),
+				})
+				.collect();
+			rows.push(("polls-creator-answers", answers.join("\n")));
+			rows.push((
+				"polls-creator-duration",
+				duration(u32::from(poll.duration) * 3600),
+			));
+			rows.push(("polls-creator-multiple-answers", yes_no(poll.multiselect)));
+		}
+		Messages::Edit {
+			message: id,
+			content,
+			..
+		} => {
+			known(message, *id, rows);
+			rows.push(("agent-access-new-text", content.clone()));
+		}
+		Messages::Delete { message: id, .. } | Messages::Pin { message: id, .. } => {
+			known(message, *id, rows);
+		}
+		Messages::React {
+			message: id, emoji, ..
+		} => {
+			known(message, *id, rows);
+			let emoji = Patch::Value(emoji.clone());
+			emoji_row(state, "emoji-picker-popup-emoji", &emoji, rows);
+		}
+		Messages::StartThread {
+			message: from,
+			name,
+			..
+		} => {
+			if let Some(from) = from {
+				known(message, *from, rows);
+			}
+			rows.push(("thread-create-show-thread-name", name.clone()));
+		}
+		Messages::EditThread {
+			edit: ThreadEdit::Rename(name),
+			..
+		} => rows.push(("agent-access-new-name", name.clone())),
 		_ => {}
 	}
 }
@@ -866,10 +984,23 @@ fn server_rows(state: &State, edit: &model::server_settings::Edit, rows: &mut Ro
 	}
 }
 
+/// A thread the user has not opened is known only from what the agent listed.
 fn channel_name(state: &State, id: Id) -> String {
-	state
-		.channel(id)
-		.map_or_else(|| id.to_string(), |channel| channel.name.clone())
+	let named = |id: Id| state.channel(id).map(|channel| channel.name.as_str());
+	let (name, parent) = match (state.channel(id), state.agent_known_thread(id)) {
+		(Some(channel), _) => (
+			channel.name.as_str(),
+			channel
+				.parent_id
+				.filter(|_| matches!(channel.kind, 10..=12)),
+		),
+		(None, Some(thread)) => (thread.name.as_str(), Some(thread.parent)),
+		(None, None) => return id.to_string(),
+	};
+	match parent.and_then(named) {
+		Some(parent) => format!("{parent} › {name}"),
+		None => name.to_owned(),
+	}
 }
 
 fn target_name(state: &State, guild: Id, kind: u8, id: Id) -> String {
