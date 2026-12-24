@@ -9,7 +9,7 @@ use client_core::{
 };
 use model::{
 	Id,
-	agent_access::{Access, Agent, Area, LogEntry, MAX_GUILDS, Outcome, Rules},
+	agent_access::{Access, Agent, Area, LogEntry, MAX_GUILDS, MAX_PEOPLE, Outcome, Rules},
 };
 use serde_json::json;
 use std::{
@@ -36,8 +36,13 @@ const QUOTA_WINDOW: Duration = Duration::from_secs(3600);
 /// Discord could take for spam.
 fn area_quota(area: Area) -> usize {
 	match area {
-		Area::Posts | Area::Integrations | Area::Servers => 10,
-		Area::Messages => 20,
+		Area::Posts
+		| Area::Integrations
+		| Area::Servers
+		| Area::Friends
+		| Area::Bots
+		| Area::Memberships => 10,
+		Area::Messages | Area::Direct => 20,
 		Area::Members | Area::Expressions | Area::Moderation | Area::Profile => 30,
 		Area::Channels | Area::Roles | Area::Settings | Area::Invites => QUOTA,
 	}
@@ -194,6 +199,19 @@ impl Changes {
 						{
 							agent.guilds.push(guild);
 						}
+						// A group the agent made is one it may write to.
+						if let client_core::agent_changes::Outcome::Account {
+							answer: client_core::agent_account::Answer::Conversation(channel),
+							..
+						} = &outcome
+							&& channel.kind == 3
+							&& let Some(agent) =
+								rules.agents.iter_mut().find(|agent| agent.id == job.agent)
+							&& agent.people.len() < MAX_PEOPLE
+							&& !agent.people.contains(&channel.id)
+						{
+							agent.people.push(channel.id);
+						}
 						if let client_core::agent_changes::Outcome::Account { action, .. } =
 							&outcome
 							&& matches!(**action, Account::SetStatus { .. })
@@ -231,7 +249,13 @@ impl Changes {
 								&& !job.approved
 								&& (access == Access::Ask
 									|| state.agent_change_needs_approval(job.guild, &job.change)
-									|| quota_spent(&mut self.unasked, job.agent, &job.change, now));
+									|| quota_spent(
+										&mut self.unasked,
+										job.agent,
+										job.guild,
+										&job.change,
+										now,
+									));
 							job.stage = if ask { Stage::Waiting } else { Stage::Queued };
 							(ask && now >= job.created + APPROVAL_LIFETIME)
 								.then_some(Err(Refusal::Unanswered))
@@ -286,7 +310,13 @@ impl Changes {
 					self.next_send = Some(now + PACE);
 					if job.change.write() && !job.approved {
 						let times = self.unasked.entry(job.agent).or_default();
-						times.extend(job.change.areas().iter().take(1).map(|area| (now, *area)));
+						times.extend(
+							job.change
+								.areas(job.guild)
+								.iter()
+								.take(1)
+								.map(|area| (now, *area)),
+						);
 					}
 					return Some(command);
 				}
@@ -406,26 +436,41 @@ pub fn admitted(
 		return Err(Refusal::Server);
 	}
 	// Reading is granted channel by channel; an unknown one is refused by the check that follows.
-	if let Some(channel) = change.reads() {
+	if let Some(channel) = change.reads().filter(|_| guild.0 != 0) {
 		return match state.agent_home(guild, channel) {
 			Some(home) if !agent.readable.contains(&home) => Err(Refusal::Reading),
 			_ => Ok(Access::Allow),
 		};
 	}
-	change
-		.areas()
+	let access = change
+		.areas(guild)
 		.iter()
 		.map(|area| agent.permissions.get(*area))
 		.min()
 		.filter(|access| *access != Access::Off)
-		.ok_or(Refusal::Area)
+		.ok_or(Refusal::Area)?;
+	if guild.0 == 0
+		&& !state
+			.agent_people(change)
+			.iter()
+			.all(|person| agent.people.contains(person))
+	{
+		return Err(Refusal::Person);
+	}
+	Ok(access)
 }
 
-fn quota_spent(unasked: &mut Unasked, agent: u64, change: &Change, now: Instant) -> bool {
+fn quota_spent(
+	unasked: &mut Unasked,
+	agent: u64,
+	guild: Id,
+	change: &Change,
+	now: Instant,
+) -> bool {
 	unasked.get_mut(&agent).is_some_and(|times| {
 		times.retain(|(at, _)| now.duration_since(*at) < QUOTA_WINDOW);
 		times.len() >= QUOTA
-			|| change.areas().first().is_some_and(|area| {
+			|| change.areas(guild).first().is_some_and(|area| {
 				times.iter().filter(|(_, used)| used == area).count() >= area_quota(*area)
 			})
 	})
@@ -481,6 +526,7 @@ mod tests {
 					guilds: vec![guild],
 					permissions,
 					readable: Vec::new(),
+					people: Vec::new(),
 				}],
 				log: Vec::new(),
 				folder: None,
@@ -662,6 +708,51 @@ mod tests {
 	}
 
 	#[test]
+	fn private_messages_reach_only_people_the_user_picked_and_the_first_one_asks() {
+		let mut desk = desk(Access::Allow);
+		desk.guild = Id(0);
+		let conversation = desk
+			.state
+			.channels
+			.iter_mut()
+			.find(|channel| channel.guild.is_none() && channel.kind == 1)
+			.unwrap();
+		conversation.last_message = None;
+		let (channel, person) = (conversation.id, conversation.recipients[0].id);
+		let send = || {
+			Change::Messages(Box::new(client_core::agent_messages::Action::Send {
+				channel,
+				content: "Hello".into(),
+				reply: None,
+				ping: false,
+				image: None,
+			}))
+		};
+		// Writing in servers does not open private conversations.
+		desk.rules.agents[0]
+			.permissions
+			.set(Area::Messages, Access::Allow);
+		assert_eq!(desk.submit(send()).try_recv(), Ok(Err(Refusal::Area)));
+		desk.rules.agents[0]
+			.permissions
+			.set(Area::Direct, Access::Allow);
+		assert_eq!(desk.submit(send()).try_recv(), Ok(Err(Refusal::Person)));
+		desk.rules.agents[0].people.push(person);
+		let _first = desk.submit(send());
+		assert!(desk.advance(None).is_none());
+		assert!(desk.changes.question().is_some());
+		desk.changes.stop(&mut desk.rules);
+		desk.state
+			.channels
+			.iter_mut()
+			.find(|known| known.id == channel)
+			.unwrap()
+			.last_message = Some(Id(5));
+		let _next = desk.submit(send());
+		assert!(desk.advance(None).is_some());
+	}
+
+	#[test]
 	fn posting_is_asked_about_long_before_other_changes() {
 		let mut desk = desk(Access::Allow);
 		let agent = desk.rules.agents[0].id;
@@ -677,12 +768,14 @@ mod tests {
 		assert!(quota_spent(
 			&mut desk.changes.unasked,
 			agent,
+			desk.guild,
 			&post,
 			desk.now
 		));
 		assert!(!quota_spent(
 			&mut desk.changes.unasked,
 			agent,
+			desk.guild,
 			&rename,
 			desk.now
 		));

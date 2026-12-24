@@ -3,7 +3,7 @@
 use crate::{
 	account,
 	changes::{self, Args},
-	messages,
+	messages, people,
 };
 use client_core::{State, agent_changes::Change};
 use model::{
@@ -27,6 +27,9 @@ pub enum Read {
 	ListRoles(Id),
 	/// Every server the user is in, as their server list shows it.
 	ListFolders,
+	ListFriends,
+	/// Conversations with the people and groups picked for the agent.
+	ListConversations,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +58,8 @@ pub enum Refusal {
 	Area,
 	/// The user has not picked this channel for reading.
 	Reading,
+	/// The user has not picked this person or group.
+	Person,
 	/// The user has not picked a folder agents may upload from.
 	Folder,
 	Declined,
@@ -82,6 +87,9 @@ impl Refusal {
 			Self::Reading => {
 				"The user has not allowed you to read this channel. They can pick channels in Serein under Settings > Agent Access."
 			}
+			Self::Person => {
+				"The user has not allowed you to write to this person or group. They can pick people in Serein under Settings > Agent Access."
+			}
 			Self::Folder => {
 				"The user has not chosen an upload folder. They can in Serein under Settings > Agent Access."
 			}
@@ -100,6 +108,7 @@ impl Refusal {
 			| Self::Channel
 			| Self::Area
 			| Self::Reading
+			| Self::Person
 			| Self::Folder
 			| Self::Declined
 			| Self::Unanswered => Outcome::Denied,
@@ -117,6 +126,8 @@ impl Tool {
 		let tool = match name {
 			"list_servers" => Self::Read(Read::ListServers),
 			"list_server_folders" => Self::Read(Read::ListFolders),
+			"list_friends" => Self::Read(Read::ListFriends),
+			"list_conversations" => Self::Read(Read::ListConversations),
 			"get_change" => {
 				Self::GetChange(args.number("change_id")?.ok_or("change_id is required")?)
 			}
@@ -162,6 +173,8 @@ impl Tool {
 			Self::Read(Read::GetChannel { .. }) => "get_channel",
 			Self::Read(Read::ListRoles(_)) => "list_roles",
 			Self::Read(Read::ListFolders) => "list_server_folders",
+			Self::Read(Read::ListFriends) => "list_friends",
+			Self::Read(Read::ListConversations) => "list_conversations",
 			Self::Change { change, .. } => changes::name(change),
 			Self::GetChange(_) => "get_change",
 		}
@@ -175,7 +188,9 @@ impl Tool {
 impl Read {
 	pub fn guild(self) -> Option<Id> {
 		match self {
-			Self::ListServers | Self::ListFolders => None,
+			Self::ListServers | Self::ListFolders | Self::ListFriends | Self::ListConversations => {
+				None
+			}
 			Self::GetServer(guild)
 			| Self::ListChannels(guild)
 			| Self::GetChannel { guild, .. }
@@ -186,6 +201,8 @@ impl Read {
 	fn area(self) -> Option<Area> {
 		match self {
 			Self::ListFolders => Some(Area::Profile),
+			Self::ListFriends => Some(Area::Friends),
+			Self::ListConversations => Some(Area::Direct),
 			_ => None,
 		}
 	}
@@ -205,6 +222,8 @@ impl Read {
 		}
 		let mut reply = match self {
 			Self::ListFolders => account::server_folders(state).ok_or(Refusal::Unavailable)?,
+			Self::ListFriends => people::friends(state, agent).ok_or(Refusal::Unavailable)?,
+			Self::ListConversations => people::conversations(state, agent),
 			Self::ListServers => json!({
 				"servers": state
 					.guilds
@@ -219,6 +238,7 @@ impl Read {
 						Area::Servers,
 						Area::Messages,
 						Area::Profile,
+						Area::Direct,
 					]
 						.iter()
 						.any(|area| agent.permissions.get(*area) != Access::Off)
@@ -342,6 +362,10 @@ fn access(agent: &Agent) -> Value {
 		"messages": label(Area::Messages),
 		"moderation": label(Area::Moderation),
 		"profile_and_server_list": label(Area::Profile),
+		"friends": label(Area::Friends),
+		"private_conversations": label(Area::Direct),
+		"bots": label(Area::Bots),
+		"join_leave_delete_servers": label(Area::Memberships),
 		"readable_channels": agent.readable.len(),
 	})
 }
@@ -491,9 +515,11 @@ pub(crate) fn definitions(granted: Granted) -> Value {
 	];
 	tools.extend(changes::definitions(granted.permissions));
 	tools.extend(account::definitions(granted.permissions));
+	tools.extend(people::definitions(granted.permissions));
 	tools.extend(messages::definitions(
 		granted.reads,
 		granted.permissions.get(Area::Messages) != Access::Off,
+		granted.permissions.get(Area::Direct) != Access::Off,
 	));
 	tools.into()
 }
@@ -513,6 +539,7 @@ mod tests {
 			guilds: Vec::new(),
 			permissions: Default::default(),
 			readable: Vec::new(),
+			people: Vec::new(),
 		};
 		assert_eq!(
 			Read::ListServers.run(&state, &agent, None).unwrap()["servers"],
@@ -656,6 +683,21 @@ mod tests {
 		assert!(parse("set_status", json!({"server_id": "10", "text": "hi"})).is_err());
 		assert!(parse("mark_server_read", json!({})).is_err());
 		assert!(parse("mark_server_read", server).is_ok());
+		// Only a private conversation does without a server.
+		assert!(parse("send_message", json!({"channel_id": "5", "content": "a"})).is_ok());
+		assert!(parse("delete_server", json!({})).is_err());
+		// Values stay text, whatever the option's type; the command itself decides.
+		let run = |options| {
+			parse(
+				"run_bot_command",
+				json!({
+					"server_id": "10", "channel_id": "20", "command_id": "30",
+					"subcommand": "roles add", "options": options,
+				}),
+			)
+		};
+		assert!(run(json!([{"name": "count", "value": "5"}])).is_ok());
+		assert!(run(json!([{"name": "count", "value": 5}])).is_err());
 		// The system messages named are the ones that stay on; Discord stores those turned off.
 		let Ok(Tool::Change { change, file, .. }) = parse(
 			"edit_server",

@@ -1,4 +1,5 @@
-//! Messages, reactions, pins and threads for paired agents, written as the user. An existing
+//! Messages, reactions, pins and threads for paired agents, written as the user, in servers
+//! (`guild`) and in private conversations (`Id(0)`). An existing
 //! message has to be read before an agent can touch it, so the user can be shown what it says.
 use crate::{State, agent_changes::plain, auth::Failure, channel_actions::valid_name, polls};
 use model::{
@@ -154,8 +155,18 @@ pub struct KnownMessage {
 	/// Display name with the username, which nobody else can take.
 	pub author_name: String,
 	pub excerpt: String,
+	/// The app that answers this message's buttons.
+	pub application: Option<Id>,
+	pub buttons: Vec<Button>,
+	pub flags: u64,
 	/// Written by a person or bot rather than by Discord itself; unknown for search results.
 	ordinary: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Button {
+	pub id: String,
+	pub label: String,
 }
 
 #[derive(Clone, Debug)]
@@ -174,6 +185,10 @@ pub struct Known {
 	threads: Vec<KnownThread>,
 }
 impl Known {
+	pub(crate) fn author(&self, user: Id) -> Option<String> {
+		let message = self.messages.iter().rev().find(|m| m.author == user)?;
+		Some(message.author_name.clone())
+	}
 	fn message(&mut self, message: KnownMessage) {
 		self.messages.retain(|known| known.id != message.id);
 		if self.messages.len() >= MAX_KNOWN {
@@ -217,6 +232,9 @@ impl Known {
 						author: hit.author.id,
 						author_name: person(&hit.author),
 						excerpt: hit.excerpt.chars().take(EXCERPT).collect(),
+						application: None,
+						buttons: Vec::new(),
+						flags: 0,
 						ordinary: true,
 					});
 				}
@@ -271,8 +289,55 @@ fn known(message: &Message) -> KnownMessage {
 		author: message.author.id,
 		author_name: person(&message.author),
 		excerpt,
+		application: application(message),
+		buttons: buttons(message),
+		flags: message.flags,
 		ordinary: matches!(message.kind, 0 | 19..=21 | 23),
 	}
+}
+
+/// Buttons that act through their app; links are left out, as they only open a page.
+pub fn buttons(message: &Message) -> Vec<Button> {
+	fn collect(component: &model::Component, found: &mut Vec<Button>) {
+		if component.kind == 2
+			&& !component.disabled
+			&& matches!(component.style, Some(1..=4))
+			&& let Some(id) = &component.custom_id
+			&& found.len() < 25
+		{
+			let emoji = component
+				.emoji
+				.as_ref()
+				.and_then(|emoji| emoji.name.clone());
+			let label = component.label.clone().filter(|label| !label.is_empty());
+			found.push(Button {
+				id: id.clone(),
+				label: label.or(emoji).unwrap_or_default(),
+			});
+		}
+		for inner in component
+			.components
+			.iter()
+			.chain(component.accessory.as_deref())
+			.chain(component.component.as_deref())
+		{
+			collect(inner, found);
+		}
+	}
+	let mut found = Vec::new();
+	if !message.forwarded && !message.ephemeral && application(message).is_some() {
+		for component in &message.components {
+			collect(component, &mut found);
+		}
+	}
+	found
+}
+fn application(message: &Message) -> Option<Id> {
+	use model::AccountKind::{App, Bot, VerifiedBot};
+	message.application_id.or_else(|| {
+		(!message.author.webhook && matches!(message.author.kind, Bot | App | VerifiedBot))
+			.then_some(message.author.id)
+	})
 }
 
 /// The username always shows: anyone can take the display name of someone else.
@@ -304,6 +369,14 @@ struct Place {
 
 impl State {
 	fn agent_place(&self, guild: Id, id: Id) -> Option<Place> {
+		if guild.0 == 0 {
+			self.agent_correspondent(id)?;
+			return Some(Place {
+				home: id,
+				kind: self.channel(id)?.kind,
+				thread: false,
+			});
+		}
 		if let Some(channel) = self.channel(id) {
 			let thread = matches!(channel.kind, 10 | 11);
 			// Private threads were not shared with everyone who sees the parent.
@@ -353,14 +426,32 @@ impl State {
 	) -> Result<(), &'static str> {
 		let place = self
 			.agent_place(guild, action.channel())
-			.ok_or(NO_CHANNEL)?;
+			.ok_or(if guild.0 == 0 {
+				"No such conversation. Use list_conversations, or give server_id for a channel."
+			} else {
+				NO_CHANNEL
+			})?;
+		let direct = guild.0 == 0;
+		if direct && action.write() {
+			let channel = action.channel();
+			let blocked = self
+				.agent_correspondent(channel)
+				.is_none_or(|user| user != channel && !self.dm_target_allowed(user, false));
+			if blocked || self.message_request(channel) {
+				return Err("The user has blocked this person or not accepted their messages.");
+			}
+		}
 		let allowed = |bits| {
+			// Nobody moderates a private conversation.
+			if direct && bits & (p::MANAGE_MESSAGES | p::MANAGE_THREADS) != 0 {
+				return Err(DENIED);
+			}
 			(self.permission(place.home, p::VIEW_CHANNEL | bits) == Some(true))
 				.then_some(())
 				.ok_or(DENIED)
 		};
 		let text = |channel: Id, content: &str, optional| {
-			if !matches!(place.kind, 0 | 2 | 5 | 10 | 11 | 13) {
+			if !matches!(place.kind, 0..=3 | 5 | 10 | 11 | 13) {
 				return Err(
 					"Messages cannot be sent here. Use create_forum_post for a forum, or name a post in it.",
 				);
@@ -528,9 +619,15 @@ impl State {
 			}
 		}
 	}
-	/// Anything that could notify people or takes something away for good.
-	pub(crate) fn agent_message_needs_approval(action: &Action) -> bool {
+	/// Anything that could notify people or takes something away for good, and the first message
+	/// of a private conversation.
+	pub(crate) fn agent_message_needs_approval(&self, guild: Id, action: &Action) -> bool {
+		let first = guild.0 == 0
+			&& self
+				.channel(action.channel())
+				.is_none_or(|channel| channel.last_message.is_none());
 		match action {
+			Action::Send { .. } | Action::Poll { .. } if first => true,
 			Action::Send { content, ping, .. } => *ping || mentions(content),
 			Action::Edit { content, .. } => mentions(content),
 			Action::Delete { .. } | Action::DeleteThread(_) => true,

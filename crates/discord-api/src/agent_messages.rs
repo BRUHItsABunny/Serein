@@ -43,9 +43,14 @@ impl DiscordApi {
 				query,
 				before,
 			} => {
-				let query = format!("{query} in:{channel}");
+				// A private conversation has its own search, with no channel to filter by.
+				let server = Some(guild).filter(|guild| guild.0 != 0);
+				let query = match server {
+					Some(_) => format!("{query} in:{channel}"),
+					None => query.clone(),
+				};
 				let answer = search(
-					self.search(*channel, Some(guild), &query, *before, 0, false)
+					self.search(*channel, server, &query, *before, 0, false)
 						.await?,
 				);
 				match answer {

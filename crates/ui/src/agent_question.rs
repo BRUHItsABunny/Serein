@@ -7,10 +7,11 @@ use crate::{
 };
 use client_core::{
 	State,
-	agent_account::Action as Account,
+	agent_account::{Action as Account, GroupEdit},
 	agent_changes::{Change, ChannelEdit, ChannelKind, ForumChange, TagEdit},
 	agent_messages::{Action as Messages, ThreadEdit},
 	channel_actions::Mute,
+	user_actions::Action as Person,
 };
 use egui::RichText;
 use model::{
@@ -174,7 +175,7 @@ impl AgentAccessUi {
 				Change::CreateServer { .. } => {
 					translate_args("agent-access-question-new", &[("name", &question.agent)])
 				}
-				Change::Account(_) => translate_args(
+				_ if question.guild.0 == 0 => translate_args(
 					"agent-access-question-account",
 					&[("name", &question.agent)],
 				),
@@ -291,6 +292,38 @@ fn title(change: &Change) -> (&'static str, bool) {
 			} => ("channel-menu-context-unmute-channel", false),
 			Account::MuteChannel { .. } => ("channel-menu-context-mute-channel", false),
 			Account::MarkRead => ("channel-menu-context-mark-as-read", false),
+			Account::Person(action) => match action {
+				Person::Nickname { .. } => ("profiles-more-menu-add-friend-nickname", false),
+				Person::AddFriend { .. } => ("friends-add", false),
+				Person::ResolveFriend { accept: true, .. } => ("friends-accept-request", false),
+				Person::ResolveFriend { .. } => ("friends-decline-request", false),
+				Person::ProfileFriend { .. } => ("profiles-more-menu-remove-friend", true),
+				Person::Block { blocked: true, .. } => ("profiles-more-menu-block", true),
+				Person::Block { .. } => ("profiles-more-menu-unblock", false),
+				Person::Ignore { ignored: true, .. } => ("profiles-ignore", false),
+				Person::Ignore { .. } => ("profiles-unignore", false),
+				Person::OpenDm(_) => ("agent-access-open-conversation", false),
+				Person::CloseDm(_) => ("user-menu-contents-close-dm", false),
+				Person::Mute { muted: true, .. } => ("user-menu-contents-mute-conversation", false),
+				Person::Mute { .. } => ("user-menu-contents-unmute-conversation", false),
+				Person::CreateGroup { .. } => ("agent-access-create-group", false),
+				_ => ("contact-editor-show-note", false),
+			},
+			Account::Group { edit, .. } => match edit {
+				GroupEdit::Rename(_) => ("agent-access-rename-group", false),
+				GroupEdit::Add(_) => ("agent-access-add-to-group", false),
+				GroupEdit::Remove(_) => ("agent-access-remove-from-group", true),
+				GroupEdit::Leave => ("group-menu-menu-leave-group", true),
+			},
+			Account::LoadInvite(_) | Account::JoinServer(_) => {
+				("join-server-choose-join-a-server", false)
+			}
+			Account::LeaveServer => ("server-menu-show-leave-server-2", true),
+			Account::DeleteServer => ("server-settings-delete-dialog-delete-server", true),
+			Account::LoadCommands { .. } | Account::RunCommand { .. } => {
+				("agent-access-run-command", false)
+			}
+			Account::PressButton { .. } => ("agent-access-press-button", false),
 		},
 		Change::Messages(action) => match &**action {
 			Messages::Poll { .. } => ("polls-creator-title", false),
@@ -762,7 +795,114 @@ fn account_rows(state: &State, guild: Id, action: &Account, rows: &mut Rows) {
 				rows.push(("polls-creator-duration", duration(*seconds)));
 			}
 		}
-		Account::LoadProfile { .. } | Account::MarkRead => {}
+		Account::Person(action) => person_rows(state, action, rows),
+		Account::Group { channel, edit } => {
+			rows.push(("extensions-ui-picker-group", channel_name(state, *channel)));
+			match edit {
+				GroupEdit::Rename(name) => rows.push(("agent-access-new-name", name.clone())),
+				GroupEdit::Add(user) | GroupEdit::Remove(user) => {
+					rows.push(("extensions-ui-picker-user", person_name(state, *user)));
+				}
+				GroupEdit::Leave => {}
+			}
+		}
+		Account::JoinServer(code) => {
+			if let Some((name, _)) = state.agent_seen_invite(code) {
+				rows.push(("extensions-ui-picker-server", name.to_owned()));
+			}
+			rows.push(("server-invite-picker-invite", format!("discord.gg/{code}")));
+		}
+		Account::RunCommand {
+			channel,
+			command,
+			path,
+			values,
+			..
+		} => {
+			rows.push((
+				"extensions-ui-picker-channel",
+				channel_name(state, *channel),
+			));
+			let known = state.agent_command(guild, *command);
+			if let Some(known) = known {
+				rows.push((
+					"server-admin-join-method-application",
+					known.application_name.clone(),
+				));
+			}
+			let mut line = format!("/{}", known.map_or("?", |known| &known.name));
+			for part in path {
+				line.push(' ');
+				line.push_str(part);
+			}
+			for (name, value) in values {
+				line.push_str(&format!("\n{name}: {value}"));
+			}
+			rows.push(("agent-access-command", line));
+		}
+		Account::PressButton {
+			channel,
+			message,
+			button,
+			..
+		} => {
+			rows.push((
+				"extensions-ui-picker-channel",
+				channel_name(state, *channel),
+			));
+			if let Some(known) = state.agent_known_message(*channel, *message) {
+				rows.push(("agent-access-author", known.author_name.clone()));
+				rows.push(("profiles-show-message", text(&known.excerpt)));
+				let label = known.buttons.iter().find(|known| known.id == *button);
+				rows.push((
+					"agent-access-button",
+					label.map_or_else(|| button.clone(), |known| text(&known.label)),
+				));
+			}
+		}
+		Account::LoadProfile { .. }
+		| Account::MarkRead
+		| Account::LeaveServer
+		| Account::DeleteServer
+		| Account::LoadInvite(_)
+		| Account::LoadCommands { .. } => {}
+	}
+}
+
+fn person_name(state: &State, user: Id) -> String {
+	state.agent_person(user).unwrap_or_else(|| user.to_string())
+}
+
+fn person_rows(state: &State, action: &Person, rows: &mut Rows) {
+	let who = "extensions-ui-picker-user";
+	match action {
+		Person::AddFriend { username } => rows.push(("friends-username", username.clone())),
+		Person::CreateGroup { recipients } => {
+			let names: Vec<_> = recipients
+				.iter()
+				.map(|user| person_name(state, *user))
+				.collect();
+			rows.push((who, names.join("\n")));
+		}
+		Person::CloseDm(channel)
+		| Person::Mute { channel, .. }
+		| Person::MessageRequest { channel, .. } => {
+			rows.push(("direct-messages", channel_name(state, *channel)));
+		}
+		Person::Note { user, text: note } => {
+			rows.push((who, person_name(state, *user)));
+			rows.push(("contact-editor-show-note", text(note)));
+		}
+		Person::Nickname { user, text: name } => {
+			rows.push((who, person_name(state, *user)));
+			rows.push(("contact-editor-show-nickname", text(name)));
+		}
+		Person::LoadNote(user)
+		| Person::OpenDm(user)
+		| Person::ResolveFriend { user, .. }
+		| Person::ProfileFriend { user, .. }
+		| Person::Block { user, .. }
+		| Person::Ignore { user, .. } => rows.push((who, person_name(state, *user))),
 	}
 }
 
@@ -780,6 +920,9 @@ fn message_rows(state: &State, action: &Messages, rows: &mut Rows) {
 	rows.push(match action {
 		Messages::EditThread { thread, .. } | Messages::DeleteThread(thread) => {
 			("channel-pill-thread", channel_name(state, *thread))
+		}
+		_ if state.agent_correspondent(place.1).is_some() => {
+			("direct-messages", channel_name(state, place.1))
 		}
 		_ => (place.0, channel_name(state, place.1)),
 	});
@@ -1184,8 +1327,28 @@ fn server_rows(state: &State, edit: &model::server_settings::Edit, rows: &mut Ro
 	}
 }
 
+/// A private conversation by who is in it: anyone in a group can rename it.
+pub(super) fn conversation_name(state: &State, channel: &model::Channel) -> String {
+	let people = || {
+		channel
+			.recipients
+			.iter()
+			.map(|user| person_name(state, user.id))
+			.collect::<Vec<_>>()
+			.join(", ")
+	};
+	match channel.kind {
+		1 => people(),
+		_ if channel.name.is_empty() => people(),
+		_ => format!("{} [{}]", channel.name, people()),
+	}
+}
+
 /// A thread the user has not opened is known only from what the agent listed.
 fn channel_name(state: &State, id: Id) -> String {
+	if let Some(channel) = state.channel(id).filter(|known| known.guild.is_none()) {
+		return conversation_name(state, channel);
+	}
 	let named = |id: Id| state.channel(id).map(|channel| channel.name.as_str());
 	let (name, parent) = match (state.channel(id), state.agent_known_thread(id)) {
 		(Some(channel), _) => (

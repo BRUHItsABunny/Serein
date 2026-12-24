@@ -201,7 +201,7 @@ impl DiscordApi {
 					})
 			}
 			Change::Account(action) => {
-				self.agent_account(guild, action)
+				self.agent_account(guild, request, action)
 					.await
 					.map(|answer| Outcome::Account {
 						action: action.clone(),

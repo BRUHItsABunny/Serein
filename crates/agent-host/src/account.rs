@@ -1,5 +1,8 @@
 //! Tools for the user's own account: profile, status, server list and notifications.
-use crate::changes::{Args, Parsed, choice, definition, flag, nullable, number, text};
+use crate::{
+	changes::{Args, Parsed, choice, definition, flag, nullable, number, text},
+	people,
+};
 use client_core::{
 	State,
 	agent_account::{Action, Answer},
@@ -150,6 +153,7 @@ pub(crate) fn name(action: &Action) -> &'static str {
 		} => "unmute_channel",
 		Action::MuteChannel { .. } => "mute_channel",
 		Action::MarkRead => "mark_server_read",
+		action => people::name(action),
 	}
 }
 
@@ -186,8 +190,12 @@ pub(crate) fn result(action: &Action, answer: &Answer) -> Value {
 		}),
 		Answer::Done => match action {
 			Action::MarkRead => json!({"marked_read": true}),
-			_ => json!({"saved": true}),
+			Action::EditProfile { .. }
+			| Action::SetStatus { .. }
+			| Action::ServerNotifications(_) => json!({"saved": true}),
+			action => people::result(action, answer),
 		},
+		answer => people::result(action, answer),
 	}
 }
 

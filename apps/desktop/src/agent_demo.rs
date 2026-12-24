@@ -6,6 +6,7 @@ use client_core::{
 	agent_messages::{Action as Messages, Answer, ThreadEdit},
 	auth::Failure,
 	channel_actions::ForumEdit,
+	user_actions::Action as Person,
 };
 use model::{Channel, Id, Patch, permissions::Overwrite, server_roles};
 
@@ -282,7 +283,7 @@ fn outcome(state: &State, guild: Id, change: Change, next_id: &mut u64) -> Optio
 			}
 		}
 		Change::Account(action) => {
-			let answer = account(state, guild, &action)?;
+			let answer = account(state, guild, &action, id())?;
 			Outcome::Account { action, answer }
 		}
 		Change::Messages(action) => {
@@ -299,7 +300,7 @@ fn outcome(state: &State, guild: Id, change: Change, next_id: &mut u64) -> Optio
 	})
 }
 
-fn account(state: &State, guild: Id, action: &Account) -> Option<agent_account::Answer> {
+fn account(state: &State, guild: Id, action: &Account, id: Id) -> Option<agent_account::Answer> {
 	use agent_account::Answer;
 	Some(match action {
 		Account::LoadProfile { .. }
@@ -348,8 +349,75 @@ fn account(state: &State, guild: Id, action: &Account) -> Option<agent_account::
 			level: None,
 			mute_until: None,
 		},
+		Account::Person(Person::LoadNote(_)) => Answer::Note("Synthetic note".into()),
+		Account::Person(Person::OpenDm(user)) => {
+			let known = state
+				.channels
+				.iter()
+				.find(|channel| state.agent_correspondent(channel.id) == Some(*user));
+			Answer::Conversation(Box::new(match known {
+				Some(channel) => channel.clone(),
+				None => conversation(state, id, 1, &[*user])?,
+			}))
+		}
+		Account::Person(Person::CreateGroup { recipients }) => {
+			Answer::Conversation(Box::new(conversation(state, id, 3, recipients)?))
+		}
+		Account::LoadInvite(code) => Answer::Invite(Box::new(model::InvitePreview {
+			guild: Some(id),
+			channel: None,
+			embed: model::Embed {
+				title: Some(format!("Synthetic {code}")),
+				..Default::default()
+			},
+			about: None,
+			guild_icon: None,
+			voice_channel: None,
+		})),
+		Account::JoinServer(_) => Answer::Joined(model::JoinedTarget::Guild(id)),
+		Account::LoadCommands { .. } => Answer::Commands(vec![command()].into()),
 		_ => Answer::Done,
 	})
+}
+
+fn conversation(state: &State, id: Id, kind: u8, people: &[Id]) -> Option<Channel> {
+	let mut channel = state.channels.iter().find(|c| c.guild.is_none())?.clone();
+	channel.id = id;
+	channel.kind = kind;
+	channel.last_message = None;
+	channel.recipients = people
+		.iter()
+		.map(|user| state.friend(*user).cloned())
+		.collect::<Option<_>>()?;
+	channel.name = String::new();
+	Some(channel)
+}
+
+fn command() -> model::application_commands::Command {
+	use model::application_commands::{Command, CommandOption};
+	Command {
+		id: Id(70),
+		version: Id(71),
+		application_id: Id(72),
+		guild_id: None,
+		kind: 1,
+		name: "remind".into(),
+		description: "Sets a reminder".into(),
+		options: vec![CommandOption {
+			kind: 3,
+			name: "about".into(),
+			description: "What to remind you of".into(),
+			required: true,
+			..Default::default()
+		}],
+		contexts: None,
+		integration_types: None,
+		application_name: "Reminder".into(),
+		application_icon: None,
+		default_member_permissions: None,
+		permissions: Default::default(),
+		application_permissions: Default::default(),
+	}
 }
 
 /// Conversations are read from the demo's own timeline, newest first.

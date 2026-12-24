@@ -12,6 +12,8 @@ pub const MAX_AGENTS: usize = 8;
 pub const MAX_GUILDS: usize = 200;
 /// Channels one agent may read.
 pub const MAX_READABLE: usize = 200;
+/// People and groups one agent may write to.
+pub const MAX_PEOPLE: usize = 100;
 pub const MAX_NAME_CHARS: usize = 40;
 pub const MAX_LOG: usize = 100;
 /// Longest stored path of the upload folder.
@@ -42,9 +44,17 @@ pub enum Area {
 	Moderation,
 	/// The user's profile, status, server list and notifications.
 	Profile,
+	/// Friend requests, blocking and notes.
+	Friends,
+	/// Private conversations, only with the people and groups the user picked.
+	Direct,
+	/// Bot commands and buttons in shared servers.
+	Bots,
+	/// Joining, leaving and deleting servers.
+	Memberships,
 }
 impl Area {
-	pub const ALL: [Self; 12] = [
+	pub const ALL: [Self; 16] = [
 		Self::Channels,
 		Self::Roles,
 		Self::Settings,
@@ -57,6 +67,10 @@ impl Area {
 		Self::Integrations,
 		Self::Servers,
 		Self::Profile,
+		Self::Friends,
+		Self::Direct,
+		Self::Bots,
+		Self::Memberships,
 	];
 }
 
@@ -88,6 +102,10 @@ pub struct Permissions {
 	pub messages: Access,
 	pub moderation: Access,
 	pub profile: Access,
+	pub friends: Access,
+	pub direct: Access,
+	pub bots: Access,
+	pub memberships: Access,
 }
 impl Permissions {
 	/// Where a new agent starts: it may ask about the servers it is given, but nothing that
@@ -105,6 +123,10 @@ impl Permissions {
 		messages: Access::Ask,
 		moderation: Access::Ask,
 		profile: Access::Off,
+		friends: Access::Off,
+		direct: Access::Off,
+		bots: Access::Off,
+		memberships: Access::Off,
 	};
 	pub fn get(self, area: Area) -> Access {
 		match area {
@@ -120,6 +142,10 @@ impl Permissions {
 			Area::Messages => self.messages,
 			Area::Moderation => self.moderation,
 			Area::Profile => self.profile,
+			Area::Friends => self.friends,
+			Area::Direct => self.direct,
+			Area::Bots => self.bots,
+			Area::Memberships => self.memberships,
 		}
 	}
 	pub fn set(&mut self, area: Area, access: Access) {
@@ -136,6 +162,10 @@ impl Permissions {
 			Area::Messages => &mut self.messages,
 			Area::Moderation => &mut self.moderation,
 			Area::Profile => &mut self.profile,
+			Area::Friends => &mut self.friends,
+			Area::Direct => &mut self.direct,
+			Area::Bots => &mut self.bots,
+			Area::Memberships => &mut self.memberships,
 		} = access;
 	}
 }
@@ -155,6 +185,10 @@ pub struct Agent {
 	/// picks some, whatever `permissions` says.
 	#[serde(default)]
 	pub readable: Vec<Id>,
+	/// Users, and channel IDs of group conversations, this agent may write to and read from
+	/// once [`Area::Direct`] is on.
+	#[serde(default)]
+	pub people: Vec<Id>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -261,6 +295,9 @@ impl Config {
 				agent.readable.sort_unstable();
 				agent.readable.dedup();
 				agent.readable.truncate(MAX_READABLE);
+				agent.people.sort_unstable();
+				agent.people.dedup();
+				agent.people.truncate(MAX_PEOPLE);
 			}
 			rules
 				.log

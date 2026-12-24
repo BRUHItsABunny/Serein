@@ -304,6 +304,16 @@ fn describe(message: &Message) -> Value {
 				.collect()
 		}),
 	);
+	let buttons = client_core::agent_messages::buttons(message);
+	add(
+		"buttons",
+		(!buttons.is_empty()).then(|| {
+			buttons
+				.iter()
+				.map(|button| json!({"id": button.id, "label": button.label}))
+				.collect()
+		}),
+	);
 	add(
 		"stickers",
 		(!message.sticker_items.is_empty()).then(|| {
@@ -353,9 +363,12 @@ fn describe(message: &Message) -> Value {
 	value
 }
 
-/// `reads` when the user lets the agent read somewhere, `writes` when the area is on.
-pub(crate) fn definitions(reads: bool, writes: bool) -> Vec<Value> {
-	let channel = text("Channel ID from list_channels, or a thread or post ID from list_threads");
+/// `reads` when the user lets the agent read somewhere, `writes` when the area is on, `direct`
+/// when private conversations are.
+pub(crate) fn definitions(reads: bool, writes: bool, direct: bool) -> Vec<Value> {
+	let channel = text(
+		"Channel ID from list_channels, a thread or post ID from list_threads, or a private conversation from list_conversations",
+	);
 	let parent = text("Channel ID from list_channels");
 	let message = text("Message ID from list_messages or search_messages");
 	let thread = text("Thread or post ID from list_threads");
@@ -531,10 +544,29 @@ pub(crate) fn definitions(reads: bool, writes: bool) -> Vec<Value> {
 		),
 	];
 	read.into_iter()
-		.filter(|_| reads)
-		.chain(write.into_iter().filter(|_| writes))
-		.map(|(name, title, description, fields, required)| {
-			definition(name, title, &description, fields, required, true)
-		})
+		.map(|tool| (reads, tool))
+		.chain(write.into_iter().map(|tool| (writes, tool)))
+		.filter_map(
+			|(in_servers, (name, title, description, mut fields, required))| {
+				// Threads exist in servers only.
+				if !direct || name.contains("thread") {
+					return in_servers
+						.then(|| definition(name, title, &description, fields, required, true));
+				}
+				fields["server_id"] = text(if in_servers {
+					"Server ID from list_servers; leave it out for a channel_id from list_conversations"
+				} else {
+					"Leave this out: you can only use private conversations from list_conversations"
+				});
+				Some(definition(
+					name,
+					title,
+					&description,
+					fields,
+					required,
+					false,
+				))
+			},
+		)
 		.collect()
 }

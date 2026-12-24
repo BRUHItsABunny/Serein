@@ -332,13 +332,16 @@ impl Change {
 		let server = guild.0 != 0;
 		match self {
 			Self::CreateServer { .. } => !server,
+			// Channels of a server, or the user's private conversations.
+			Self::Messages(_) => true,
 			Self::Account(action) => action.on_server().is_none_or(|needed| needed == server),
 			_ => server,
 		}
 	}
 	/// Every area whose setting must admit this change.
-	pub fn areas(&self) -> &'static [Area] {
+	pub fn areas(&self, guild: Id) -> &'static [Area] {
 		match self {
+			Self::Messages(_) if guild.0 == 0 => &[Area::Direct],
 			Self::CreateChannel { overwrites, .. } if !overwrites.is_empty() => {
 				&[Area::Channels, Area::Roles]
 			}
@@ -592,6 +595,7 @@ pub struct Tracker {
 	/// The running request marks a server read, under this number.
 	marking: Option<u64>,
 	known: agent_messages::Known,
+	seen: agent_account::Seen,
 }
 
 const MISSING_CHANNEL: &str = "No such channel in this server, or the user cannot see it.";
@@ -607,6 +611,20 @@ impl State {
 	}
 	pub(crate) fn agent_known(&self) -> &agent_messages::Known {
 		&self.agent_changes.known
+	}
+	pub(crate) fn agent_seen(&self) -> &agent_account::Seen {
+		&self.agent_changes.seen
+	}
+	pub(crate) fn agent_seen_mut(&mut self) -> &mut agent_account::Seen {
+		&mut self.agent_changes.seen
+	}
+	/// Someone an agent met as a member or as the author of a message.
+	pub(crate) fn agent_acquaintance(&self, user: Id) -> Option<String> {
+		self.agent_changes
+			.listed
+			.member(user)
+			.map(|member| agent_messages::person(&member.user))
+			.or_else(|| self.agent_changes.known.author(user))
 	}
 	pub fn agent_change_pending(&self) -> bool {
 		self.agent_changes.pending.is_some()
@@ -1133,7 +1151,7 @@ impl State {
 			}
 			// Anything that could notify people.
 			Change::CreatePost { content, .. } => agent_messages::mentions(content),
-			Change::Messages(action) => Self::agent_message_needs_approval(action),
+			Change::Messages(action) => self.agent_message_needs_approval(guild, action),
 			Change::Account(action) => Self::agent_account_needs_approval(action),
 			Change::CreateServer { .. } => true,
 			Change::EditForum { edit, .. } => !edit.remove_tags.is_empty(),
@@ -1223,7 +1241,7 @@ impl State {
 		match &mut change {
 			Change::Messages(action) => self.complete_agent_message(action),
 			Change::Account(action) => {
-				self.complete_agent_account(action);
+				self.complete_agent_account(guild, action);
 				// What is unread now is what gets marked, not what arrives meanwhile.
 				if **action == Account::MarkRead
 					&& let Some(Command::MarkGuildRead { request, .. }) =
@@ -1271,6 +1289,7 @@ impl State {
 		// Updates may be missed from here on, so agents list again.
 		self.agent_changes.listed = Listed::default();
 		self.agent_changes.known = agent_messages::Known::default();
+		self.agent_changes.seen = agent_account::Seen::default();
 	}
 	/// Shows the confirmed change at once, so the agent can build on it before the Gateway
 	/// repeats it.
@@ -1308,6 +1327,10 @@ impl State {
 		match &result {
 			Ok(Outcome::Account { action, answer }) => {
 				self.apply_agent_account(guild, action, answer);
+			}
+			// The Gateway repeats new messages and threads to every window.
+			Ok(Outcome::Messages { action, answer }) => {
+				self.agent_changes.known.remember(action, answer);
 			}
 			Ok(_) if self.guild(guild).is_none() => {}
 			Ok(Outcome::Channel {
@@ -1362,10 +1385,6 @@ impl State {
 			Ok(Outcome::Admin(result)) => {
 				let days = self.agent_changes.counting;
 				self.agent_changes.listed.remember(guild, days, result);
-			}
-			// The Gateway repeats new messages and threads to every window.
-			Ok(Outcome::Messages { action, answer }) => {
-				self.agent_changes.known.remember(action, answer);
 			}
 			Ok(Outcome::InviteCreated(_) | Outcome::Invites(_) | Outcome::ServerCreated(_)) => {}
 			Err(failure) if failure.ends_session() => self.fail(*failure),

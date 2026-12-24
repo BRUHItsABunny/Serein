@@ -1,6 +1,6 @@
 //! Tools that change a server: argument parsing, schemas and results. The state owner checks
 //! the user's rules, asks for approval and runs them.
-use crate::{account, audit, messages};
+use crate::{account, audit, messages, people};
 use client_core::{
 	agent_changes::{Change, ChannelEdit, ChannelKind, ForumChange, Outcome, TagEdit},
 	server_actions::InviteOptions,
@@ -392,6 +392,8 @@ pub(crate) fn parse(name: &str, args: &mut Args) -> Parsed<Option<Request>> {
 			if let Some(action) = messages::parse(name, args, &mut file)? {
 				Change::Messages(Box::new(action))
 			} else if let Some(action) = account::parse(name, args, &mut file)? {
+				Change::Account(Box::new(action))
+			} else if let Some(action) = people::parse(name, args)? {
 				Change::Account(Box::new(action))
 			} else if let Some(action) = admin(name, args, &mut file)? {
 				Change::Admin(Box::new(action))
@@ -908,7 +910,7 @@ pub(crate) fn definition(
 		"annotations": {
 			"readOnlyHint": starts(&["list_", "get_", "search_"]),
 			"destructiveHint": starts(&[
-				"delete_", "remove_", "revoke_", "clear_", "kick_", "ban_", "prune_",
+				"delete_", "remove_", "revoke_", "clear_", "kick_", "ban_", "prune_", "leave_", "block_",
 			]),
 			"idempotentHint": false,
 			"openWorldHint": true,

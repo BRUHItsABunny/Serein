@@ -7,6 +7,7 @@ mod audit;
 pub mod changes;
 mod http;
 mod messages;
+mod people;
 mod rpc;
 mod server;
 pub mod tools;

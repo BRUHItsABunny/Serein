@@ -97,6 +97,7 @@ impl AgentAccess {
 			guilds: vec![Id(10)],
 			permissions: Permissions::ASK,
 			readable: vec![Id(20)],
+			people: Vec::new(),
 		});
 		config.rules_mut(account).folder = std::env::args().find_map(|arg| {
 			arg.strip_prefix("--demo-agent-folder=")
@@ -544,6 +545,7 @@ fn pair(view: &mut ui::AgentAccessUi, account: Id, name: String) {
 		guilds: Vec::new(),
 		permissions: Permissions::ASK,
 		readable: Vec::new(),
+		people: Vec::new(),
 	});
 	view.new_token = Some((name, token));
 }
