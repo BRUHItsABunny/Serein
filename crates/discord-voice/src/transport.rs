@@ -187,6 +187,32 @@ fn udp_keepalive(
 fn number(data: &Value, key: &str) -> Result<u64, &'static str> {
 	data[key].as_u64().ok_or("Malformed voice signaling field")
 }
+/// Per-connection UUID sent as `rtc_connection_id` in SELECT_PROTOCOL.
+fn rtc_connection_id() -> String {
+	let mut b = [0u8; 16];
+	if getrandom::fill(&mut b).is_err() {
+		return String::new();
+	}
+	b[6] = (b[6] & 0x0f) | 0x40;
+	b[8] = (b[8] & 0x3f) | 0x80;
+	let hex: String = b.iter().map(|byte| format!("{byte:02x}")).collect();
+	format!(
+		"{}-{}-{}-{}-{}",
+		&hex[..8],
+		&hex[8..12],
+		&hex[12..16],
+		&hex[16..20],
+		&hex[20..]
+	)
+}
+/// Unix milliseconds, the official RTC control heartbeat `t` value.
+fn unix_ms() -> u64 {
+	std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map_or(0, |elapsed| {
+			elapsed.as_millis().min(u128::from(u64::MAX)) as u64
+		})
+}
 fn id(data: &Value, key: &str) -> Result<u64, &'static str> {
 	data[key]
 		.as_str()
@@ -232,6 +258,20 @@ fn stream_codecs(sending: bool, receiving: bool, hevc: bool, av1: bool) -> Vec<V
 	codecs.push(json!({"name":"H264","type":"video","priority":if av1 {3000}else if hevc {2000}else{1000},"payload_type":101,"rtx_payload_type":102,"encode":sending,"decode":receiving}));
 	codecs
 }
+fn stream_codec_names(sending: bool, receiving: bool, hevc: bool, av1: bool) -> Vec<&'static str> {
+	let hevc = hevc && receiving && !sending;
+	let av1 = av1 && receiving && !sending;
+	let mut names = vec!["opus"];
+	if av1 {
+		names.push("AV1");
+	}
+	if hevc && receiving && !sending {
+		names.push("H265");
+	}
+	names.push("H264");
+	names
+}
+
 fn stream_codec(data: &Value, hevc: bool, av1: bool) -> Option<Codec> {
 	let codec = Codec::from_name(data["video_codec"].as_str()?)?;
 	match codec {
@@ -453,7 +493,19 @@ async fn run_inner(
 	.map_err(|_| "Voice connection timed out")?
 	.map_err(|_| "Voice TLS connection failed")?;
 	// Only voice-scoped credentials go to this validated endpoint; no account Authorization header.
-	json_send(&mut ws,json!({"op":0,"d":{"server_id":credentials.guild.unwrap_or(credentials.channel).to_string(),"user_id":credentials.user.to_string(),"session_id":credentials.session.expose(),"token":credentials.token.expose(),"video":video_capable,"streams":if camera.is_some(){vec![json!({"type":"video","rid":"100","quality":100})]}else{vec![]},"max_dave_protocol_version":1}})).await?;
+	let rtc_id = rtc_connection_id();
+	json_send(&mut ws,json!({"op":0,"d":{"server_id":credentials.guild.unwrap_or(credentials.channel).to_string(),"channel_id":credentials.channel.to_string(),"user_id":credentials.user.to_string(),"session_id":credentials.session.expose(),"token":credentials.token.expose(),"video":video_capable,"streams":if camera.is_some(){vec![json!({"type":"video","rid":"100","quality":100})]}else{vec![]},"max_dave_protocol_version":1}})).await?;
+	client_core::parity::event(
+		"voice_identify",
+		json!({
+			"server_id": credentials.guild.unwrap_or(credentials.channel).to_string(),
+			"channel_id": credentials.channel.to_string(),
+			"video": video_capable,
+			"streams": if camera.is_some() {1} else {0},
+			"max_dave_protocol_version": 1,
+			"has_rtc_connection_id": !rtc_id.is_empty(),
+		}),
+	);
 	let mut dave = Dave::with_identity(
 		credentials.user.0,
 		credentials.peer.map(|peer| peer.0),
@@ -492,7 +544,7 @@ async fn run_inner(
 	let mut heartbeat_ms: Option<u64> = None;
 	let mut heartbeat_at = Instant::now();
 	let mut awaiting_ack = None;
-	let mut heartbeat_nonce = 0u64;
+	let mut server_version = 3u64;
 	let mut missed_acks = 0u8;
 	// Set when the signaling socket died or went silent; the next loop turn resumes it.
 	let mut reconnect: Option<&'static str> = None;
@@ -581,7 +633,7 @@ async fn run_inner(
 			.map_err(|_| "Voice resume timed out; rejoin the call")?
 			.map_err(|_| "Voice resume failed; rejoin the call")?;
 			ws = replacement;
-			json_send(&mut ws,json!({"op":7,"d":{"server_id":credentials.guild.unwrap_or(credentials.channel).to_string(),"session_id":credentials.session.expose(),"token":credentials.token.expose(),"seq_ack":seq_ack}})).await?;
+			json_send(&mut ws,json!({"op":7,"d":{"server_id":credentials.guild.unwrap_or(credentials.channel).to_string(),"channel_id":credentials.channel.to_string(),"session_id":credentials.session.expose(),"token":credentials.token.expose(),"seq_ack":seq_ack}})).await?;
 		}
 		tokio::select! {
 				   changed=controls.changed()=>{ if changed.is_err(){return Ok(());} },
@@ -626,10 +678,11 @@ async fn run_inner(
 							   missed_acks+=1;
 							   if missed_acks>=2 {reconnect=Some("Discord voice heartbeat was not acknowledged; rejoin the call");continue;}
 						   }
-						   heartbeat_nonce=heartbeat_nonce.wrapping_add(1);
 						   let sent_at=Instant::now();
+						   let heartbeat_nonce=unix_ms();
 						   json_send(&mut ws,json!({"op":3,"d":{"t":heartbeat_nonce,"seq_ack":seq_ack}})).await?;
 						   awaiting_ack=Some((heartbeat_nonce,sent_at));heartbeat_at=now+Duration::from_millis(interval);
+						   client_core::parity::event("VoiceHeartbeat", json!({"t_ms":true,"interval_ms":interval,"seq_ack":seq_ack}));
 					   }
 					   if secured_at.is_some_and(|at| now>=at+PEER_GRACE) && !discovering && !resuming && dave.should_wait_for_peer() {dave.enter_sole_member_waiting()?;}
 					   let enabled=dave.ready && encryption.is_some() && !discovering && !resuming;
@@ -789,7 +842,12 @@ async fn run_inner(
 					   if length>MAX_PACKET {continue;}
 					   if discovering {
 						   let (address,port)=discovery(&packet[..length],ssrc)?;
-						   json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":if video_capable{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120}),json!({"name":"H264","type":"video","priority":1000,"payload_type":101,"rtx_payload_type":102,"encode":camera.is_some(),"decode":decoder.is_some()})]}else{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120})]}}})).await?;
+						   json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":if video_capable{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120}),json!({"name":"H264","type":"video","priority":1000,"payload_type":101,"rtx_payload_type":102,"encode":camera.is_some(),"decode":decoder.is_some()})]}else{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120})]},"rtc_connection_id":rtc_id,"experiments":[]}})).await?;
+						   client_core::parity::event("SelectProtocol", json!({
+							   "protocol":"udp","mode":MODE,"rtc_connection_id":!rtc_id.is_empty(),
+							   "experiments":0,"codecs":if video_capable {2} else {1},
+							   "codec_names":if video_capable {vec!["opus","H264"]} else {vec!["opus"]},
+						   }));
 						   discovering=false;continue;
 					   }
 					   let Some(crypto)=&encryption else{continue;};
@@ -849,12 +907,13 @@ async fn run_inner(
 							   metrics.signal(signal_of(op),1);
 							   match op {
 								   8=>{
+									   server_version=data["v"].as_u64().unwrap_or(3);
 									   let interval=data["heartbeat_interval"].as_f64().filter(|v|v.is_finite() && *v>=100.0 && *v<=120_000.0).ok_or("Invalid voice heartbeat interval")? as u64;
 									   if !(100..=120000).contains(&interval) || heartbeat_ms.is_some(){return Err("Invalid voice heartbeat negotiation");}
-									   heartbeat_ms=Some(interval.min(5000));heartbeat_at=Instant::now();
+									   heartbeat_ms=Some(interval);heartbeat_at=Instant::now();
 								   },
 								   6=>if let Some((sent_nonce,sent_at))=awaiting_ack
-									   && acknowledges(Some(sent_nonce),missed_acks,data["t"].as_u64()) {
+									   && acknowledges(Some(sent_nonce),missed_acks,heartbeat_ms.unwrap_or(5000),data["t"].as_u64()) {
 									   // A late ACK can restore liveness, but its send timestamp was replaced.
 									   if data["t"].as_u64()==Some(sent_nonce) {
 										   emit(Status::Latency(Some(sent_at.elapsed()))).map_err(|_|"Call interface closed")?;
@@ -865,6 +924,10 @@ async fn run_inner(
 								   },
 								   2=>{
 									   if udp.is_some(){return Err("Unexpected voice transport replacement; rejoin the call");}
+									   if server_version>=6 {
+										   json_send(&mut ws,json!({"op":16,"d":{}})).await?;
+										   client_core::parity::event("voice_ack16", json!({"version": server_version}));
+									   }
 									   ssrc=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;
 									   video.configure(data,ssrc);
 									   // Video-capable clients announce their audio SSRC even with the camera off.
@@ -1124,10 +1187,11 @@ pub const DISCONNECTED_BY_DISCORD: &str = "Discord disconnected this device from
 /// Whether a heartbeat acknowledgement names the latest outstanding nonce or one of the
 /// `missed` heartbeats sent before it; a late acknowledgement still proves liveness.
 /// Others are stale duplicates of an already answered heartbeat and are ignored.
-fn acknowledges(awaiting: Option<u64>, missed: u8, nonce: Option<u64>) -> bool {
+fn acknowledges(awaiting: Option<u64>, missed: u8, interval_ms: u64, nonce: Option<u64>) -> bool {
+	let window = interval_ms.saturating_mul(u64::from(missed) + 2).max(2);
 	awaiting
 		.zip(nonce)
-		.is_some_and(|(latest, nonce)| latest.wrapping_sub(nonce) <= u64::from(missed))
+		.is_some_and(|(latest, nonce)| latest >= nonce && latest - nonce <= window)
 }
 
 /// Maps a voice signaling opcode to its diagnostics slot. Opcodes without a dedicated slot
@@ -1402,6 +1466,17 @@ fn screen_video_announcement(
 	ssrc: u32,
 	rtx: u32,
 ) -> Value {
+	client_core::parity::event(
+		"StreamAnnounce",
+		json!({
+			"max_bitrate": video.max_bitrate,
+			"max_framerate": video.settings.fps,
+			"width": video.settings.width,
+			"height": video.settings.height,
+			"resolution_type": "fixed",
+			"streams": 1,
+		}),
+	);
 	json!({
 		"op": 12,
 		"d": {
@@ -1510,7 +1585,7 @@ async fn run_stream_inner(
 			let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio)
 				.map_err(|_| "Stream audio encoder initialization failed")?;
 			encoder
-				.set_bitrate(Bitrate::Bits(128_000))
+				.set_bitrate(Bitrate::Bits(64_000))
 				.map_err(|_| "Stream audio bitrate configuration failed")?;
 			Some(StreamAudio {
 				encoder,
@@ -1551,16 +1626,28 @@ async fn run_stream_inner(
 	.await
 	.map_err(|_| "Stream connection timed out")?
 	.map_err(|_| "Stream TLS connection failed")?;
+	let stream_rtc_id = rtc_connection_id();
 	json_send(
 		&mut ws,
 		json!({"op":0,"d":{
-			"server_id":stream_server.to_string(),"user_id":credentials.user.to_string(),
+			"server_id":stream_server.to_string(),"channel_id":credentials.channel.to_string(),"user_id":credentials.user.to_string(),
 			"session_id":credentials.session.expose(),"token":credentials.token.expose(),
 			"video":true,"streams":if video.is_some(){vec![json!({"type":"video","rid":"100","quality":100})]}else{vec![]},
 			"max_dave_protocol_version":1
 		}}),
 	)
 	.await?;
+	client_core::parity::event(
+		"voice_identify",
+		json!({
+			"server_id": stream_server.to_string(),
+			"channel_id": credentials.channel.to_string(),
+			"video": true,
+			"streams": if video.is_some() {1} else {0},
+			"max_dave_protocol_version": 1,
+			"has_rtc_connection_id": !stream_rtc_id.is_empty(),
+		}),
+	);
 	let mut dave = Dave::with_identity(
 		credentials.user.0,
 		credentials.peer.map(|id| id.0),
@@ -1584,14 +1671,19 @@ async fn run_stream_inner(
 	getrandom::fill(&mut random).map_err(|_| "Stream random initialization failed")?;
 	let mut sequence = u16::from_be_bytes([random[0], random[1]]);
 	let mut rtx_sequence = u16::from_be_bytes([random[2], random[3]]);
+	let mut twcc_sequence = u16::from_be_bytes([random[0], random[1]]).wrapping_add(1000);
 	let mut history = crate::video::History::default();
-	let mut rate = crate::video::Rate::new(
-		video.as_ref().map_or(250_000, |video| video.max_bitrate),
-		Instant::now(),
-	);
+	let stream_target = video.as_ref().map_or(150_000, |video| {
+		crate::screen::bitrate_plan(video.settings)
+			.target
+			.min(video.max_bitrate)
+	});
+	let stream_max = video.as_ref().map_or(150_000, |video| video.max_bitrate);
+	let mut rate = crate::video::Rate::new(stream_target, stream_max, Instant::now());
+	let mut viewer_pixels: Option<u32> = None;
 	let mut heartbeat_ms = None;
 	let mut heartbeat_at = Instant::now();
-	let mut heartbeat_nonce = 0u64;
+	let mut server_version = 3u64;
 	let mut missed_acks = 0u8;
 	let mut awaiting_ack = None;
 	let mut seq_ack = -1i64;
@@ -1705,9 +1797,10 @@ async fn run_stream_inner(
 						missed_acks+=1;
 						if missed_acks>=2 {return Err("Discord stream heartbeat was not acknowledged");}
 					}
-					heartbeat_nonce=heartbeat_nonce.wrapping_add(1);
+					let heartbeat_nonce=unix_ms();
 					json_send(&mut ws,json!({"op":3,"d":{"t":heartbeat_nonce,"seq_ack":seq_ack}})).await?;
 					awaiting_ack=Some(heartbeat_nonce); heartbeat_at=now+Duration::from_millis(interval);
+					client_core::parity::event("VoiceHeartbeat", json!({"t_ms":true,"interval_ms":interval,"seq_ack":seq_ack}));
 				}
 				if secured_at.is_some_and(|at| now>=at+PEER_GRACE) && !discovering && dave.should_wait_for_peer() {dave.enter_sole_member_waiting()?;}
 				let waiting=dave.waiting && !dave.transitioning() && encryption.is_some() && !discovering;
@@ -1719,8 +1812,15 @@ async fn run_stream_inner(
 				let secure=dave.ready&&dave.session.is_ready()&&!dave.transitioning()&&encryption.is_some()&&!discovering;
 				// A rekey can begin after initial readiness cleared the allocation deadline.
 				if !secure && !waiting {deadline.get_or_insert(now+Duration::from_secs(30));}
-				if secure && let Some(video)=&video && let Some(target)=rate.tick(now) {
-					video.bitrate.store(target,Ordering::Release);
+				if secure && let Some(video)=&video {
+					let plan = video.settings.scaled_plan(viewer_pixels);
+					rate.set_limits(plan.target, plan.max.min(video.max_bitrate));
+					if let Some(target)=rate.tick(now) {
+						video.bitrate.store(target,Ordering::Release);
+						client_core::parity::event("StreamBitrate", json!({
+							"target": target, "max": rate.maximum_public(), "viewer_pixels": viewer_pixels,
+						}));
+					}
 				}
 				if secure && !announced {
 					invalidate_stream(&mut video, &mut share_audio);
@@ -1866,8 +1966,10 @@ async fn run_stream_inner(
 					if !frame.keyframe {video.keyframe.store(true,Ordering::Release);continue;}
 					history.clear();
 					video.settings=settings;
-					video.max_bitrate=crate::screen::maximum_bitrate(settings);
-					rate.set_maximum(video.max_bitrate);
+					let plan=crate::screen::bitrate_plan(settings);
+					video.max_bitrate=plan.max;
+					let scaled=settings.scaled_plan(viewer_pixels);
+					rate.set_limits(scaled.target,plan.max);
 					video.bitrate.store(rate.target,Ordering::Release);
 					json_send(&mut ws,screen_video_announcement(video,audio_ssrc,video_ssrc,rtx_ssrc)).await?;
 				}
@@ -1876,7 +1978,7 @@ async fn run_stream_inner(
 				let normalized=crate::video_sps::normalize(&frame.data)?;
 				crate::tap::push_own(crate::tap::Source::Screen,credentials.user.0,"h264",frame.timestamp,None,frame.keyframe,&normalized);
 				let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE H264 encryption failed")?;
-				let packets=crate::video::packetize(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?;
+				let packets=crate::video::packetize_ext(&encrypted,&mut sequence,frame.timestamp,video_ssrc,&mut twcc_sequence)?;
 				outgoing.queue(packets,Instant::now());
 				outgoing_keyframe=frame.keyframe;
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
@@ -1886,7 +1988,12 @@ async fn run_stream_inner(
 				let received_at=Instant::now().into_std();
 				if discovering {
 					let (address,port)=discovery(&packet[..length],audio_ssrc)?;
-					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1)}})).await?;
+					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1),"rtc_connection_id":stream_rtc_id,"experiments":[]}})).await?;
+					client_core::parity::event("SelectProtocol", json!({
+						"protocol":"udp","mode":MODE,"rtc_connection_id":!stream_rtc_id.is_empty(),
+						"experiments":0,"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1).len(),
+						"codec_names":stream_codec_names(video.is_some(),decoder.is_some(),hevc,av1),
+					}));
 					discovering=false;
 					continue;
 				}
@@ -1895,7 +2002,12 @@ async fn run_stream_inner(
 				if let Some(video)=&video && let Some(feedback)=crypto.feedback(&packet[..length],video_ssrc) {
 					if announced && dave.ready && !dave.transitioning() && video.ready.load(Ordering::Acquire) {
 						let now=Instant::now();
-						rate.observe(feedback.loss,feedback.bitrate);
+						let twcc_loss=feedback.twcc.and_then(|(received,total)| (total>0).then(|| {
+							let lost=u32::from(total-received);
+							u8::try_from(lost*256/u32::from(total)).unwrap_or(255)
+						}));
+						let loss=match (feedback.loss,twcc_loss) { (Some(a),Some(b))=>Some(a.max(b)), (a,b)=>a.or(b) };
+						rate.observe(loss,feedback.bitrate);
 						let missing=if rtx_ssrc!=0 {history.request(&feedback.nacks,now)} else {!feedback.nacks.is_empty()};
 						if (feedback.keyframe || missing) && now>=next_keyframe {
 							video.keyframe.store(true,Ordering::Release);
@@ -1955,10 +2067,14 @@ async fn run_stream_inner(
 						metrics.signal(Signal::Text,1);
 						metrics.signal(signal_of(op),1);
 						match op {
-							8=>{let interval=data["heartbeat_interval"].as_f64().filter(|v|v.is_finite()&&*v>=100.&&*v<=120000.).ok_or("Invalid stream heartbeat")? as u64; heartbeat_ms=Some(interval.min(5000));heartbeat_at=Instant::now();},
-							6=>if acknowledges(awaiting_ack,missed_acks,data["t"].as_u64()) {awaiting_ack=None;missed_acks=0;},
+							8=>{server_version=data["v"].as_u64().unwrap_or(3);let interval=data["heartbeat_interval"].as_f64().filter(|v|v.is_finite()&&*v>=100.&&*v<=120000.).ok_or("Invalid stream heartbeat")? as u64; heartbeat_ms=Some(interval);heartbeat_at=Instant::now();},
+							6=>if acknowledges(awaiting_ack,missed_acks,heartbeat_ms.unwrap_or(5000),data["t"].as_u64()) {awaiting_ack=None;missed_acks=0;},
 							2=>{
 								if udp.is_some(){return Err("Unexpected stream transport replacement");}
+								if server_version>=6 {
+									json_send(&mut ws,json!({"op":16,"d":{}})).await?;
+									client_core::parity::event("voice_ack16", json!({"version": server_version}));
+								}
 								audio_ssrc=u32::try_from(number(data,"ssrc")?).ok().filter(|ssrc|*ssrc!=0).ok_or("Invalid stream SSRC")?;
 								if video.is_some() {
 									let stream=data["streams"].as_array().and_then(|v|v.first()).ok_or("Discord did not assign a stream SSRC")?;
@@ -1986,6 +2102,12 @@ async fn run_stream_inner(
 								let values=data["secret_key"].take();let values=values.as_array().ok_or("Missing stream transport key")?;if values.len()!=32{return Err("Invalid stream transport key");}
 								let mut key=Zeroizing::new([0;32]);for(out,value)in key.iter_mut().zip(values){*out=value.as_u64().and_then(|value|u8::try_from(value).ok()).ok_or("Invalid stream transport key")?;}
 								encryption=Some(Encryption::new(&key));secured_at=Some(Instant::now());send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);emit(Status::TransportReady).map_err(|_|"Stream interface closed")?;emit(Status::Securing).map_err(|_|"Stream interface closed")?;
+							},
+							15=>{
+								if let Some(counts)=data.get("pixelCounts").and_then(|v|v.as_object()) {
+									let wanted=counts.values().filter_map(|v|v.as_u64()).filter(|v|*v>0).max();
+									viewer_pixels=wanted.and_then(|v|u32::try_from(v).ok());
+								}
 							},
 							14=>{
 								if encryption.is_none() {return Err("Stream codec update preceded session description");}
@@ -3064,6 +3186,7 @@ mod tests {
 			let identify: Value = serde_json::from_str(&identify).unwrap();
 			assert_eq!(identify["op"], 0);
 			assert_eq!(identify["d"]["server_id"], if guild { "30" } else { "3" });
+			assert_eq!(identify["d"]["channel_id"], "3");
 			assert_eq!(identify["d"]["max_dave_protocol_version"], 1);
 			assert_eq!(identify["d"]["video"], true);
 			ws.send(Message::Text(
@@ -3142,6 +3265,11 @@ mod tests {
 				}
 				assert_eq!(event["op"], 1);
 				assert_eq!(event["d"]["data"]["mode"], MODE);
+				assert_eq!(
+					event["d"]["rtc_connection_id"].as_str().map(str::len),
+					Some(36)
+				);
+				assert_eq!(event["d"]["experiments"], json!([]));
 				break;
 			}
 			let mut external = vec![0, 1, 25];

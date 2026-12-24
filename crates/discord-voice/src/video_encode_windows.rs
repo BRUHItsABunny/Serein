@@ -76,11 +76,36 @@ impl Drop for Activated {
 
 impl Encoder {
 	pub(crate) fn new(config: Config) -> Result<Self, &'static str> {
-		let runtime = Runtime::open()?;
+		Self::new_skipping(config, 0)
+	}
+
+	/// Try hardware MFT candidates starting at `skip`; a driver that registers several
+	/// encoders (NVENC/QSV/AMF/WMF) often fails only on the first one.
+	pub(crate) fn new_skipping(config: Config, skip: usize) -> Result<Self, &'static str> {
+		let activations = unsafe { hardware_encoders()? };
+		let mut last = UNAVAILABLE;
+		for activate in activations.into_iter().skip(skip) {
+			let Ok(runtime) = Runtime::open() else {
+				last = UNAVAILABLE;
+				continue;
+			};
+			match Self::build(activate, runtime, config) {
+				Ok(encoder) => return Ok(encoder),
+				Err(error) => last = error,
+			}
+		}
+		Err(last)
+	}
+
+	fn build(
+		activate: IMFActivate,
+		runtime: Runtime,
+		config: Config,
+	) -> Result<Self, &'static str> {
 		// SAFETY: Media Foundation owns returned COM objects; the activation array is cleared
 		// before its CoTaskMem allocation is released.
 		unsafe {
-			let activate = Activated(hardware_encoder()?);
+			let activate = Activated(activate);
 			let transform: IMFTransform = activate.0.ActivateObject().map_err(|_| UNAVAILABLE)?;
 			let attributes = transform.GetAttributes().map_err(|_| UNAVAILABLE)?;
 			if attributes.GetUINT32(&MF_TRANSFORM_ASYNC).unwrap_or(0) == 0 {
@@ -407,7 +432,7 @@ impl Drop for Encoder {
 	}
 }
 
-unsafe fn hardware_encoder() -> Result<IMFActivate, &'static str> {
+unsafe fn hardware_encoders() -> Result<Vec<IMFActivate>, &'static str> {
 	unsafe {
 		let input = MFT_REGISTER_TYPE_INFO {
 			guidMajorType: MFMediaType_Video,
@@ -428,20 +453,28 @@ unsafe fn hardware_encoder() -> Result<IMFActivate, &'static str> {
 			&mut count,
 		)
 		.map_err(|_| UNAVAILABLE)?;
-		if entries.is_null() {
-			return Err(UNAVAILABLE);
-		}
-		if count == 0 {
-			CoTaskMemFree(Some(entries.cast()));
+		if entries.is_null() || count == 0 {
+			if !entries.is_null() {
+				CoTaskMemFree(Some(entries.cast()));
+			}
 			return Err(UNAVAILABLE);
 		}
 		let entries_slice = std::slice::from_raw_parts_mut(entries, count as usize);
-		let selected = entries_slice.first_mut().and_then(Option::take);
+		let mut selected = Vec::with_capacity(entries_slice.len().min(16));
+		for entry in entries_slice.iter_mut().take(16) {
+			if let Some(activate) = entry.take() {
+				selected.push(activate);
+			}
+		}
 		for entry in entries_slice {
 			*entry = None;
 		}
 		CoTaskMemFree(Some(entries.cast()));
-		selected.ok_or(UNAVAILABLE)
+		if selected.is_empty() {
+			Err(UNAVAILABLE)
+		} else {
+			Ok(selected)
+		}
 	}
 }
 

@@ -270,6 +270,8 @@ struct CameraEncoder {
 	hardware: Option<encode_linux::Encoder>,
 	#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 	hardware_empty_since: Option<Instant>,
+	/// Hardware candidates already failed (Windows MFT list; other OS have one).
+	hardware_skips: usize,
 }
 
 impl CameraEncoder {
@@ -310,7 +312,43 @@ impl CameraEncoder {
 			hardware,
 			#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 			hardware_empty_since: None,
+			hardware_skips: 0,
 		})
+	}
+
+	#[cfg(any(target_os = "macos", target_os = "windows"))]
+	fn open_next_hardware(&mut self) -> bool {
+		if self.hardware_skips >= 16 {
+			return false;
+		}
+		self.hardware_skips += 1;
+		let config = crate::video_encode::Config {
+			width: WIDTH as u32,
+			height: HEIGHT as u32,
+			fps: self.rate.fps(),
+			bit_rate: BIT_RATE,
+			max_bytes: MAX_ENCODED_BYTES,
+			profile: crate::video_encode::Profile::Baseline,
+		};
+		#[cfg(target_os = "macos")]
+		let next = crate::video_encode::hardware::Encoder::new_skipping(
+			config,
+			crate::video_encode::SourceFormat::Rgb,
+			self.hardware_skips,
+		)
+		.ok();
+		#[cfg(target_os = "windows")]
+		let next =
+			crate::video_encode::hardware::Encoder::new_skipping(config, self.hardware_skips).ok();
+		if let Some(hardware) = next {
+			self.hardware = Some(hardware);
+			self.hardware_empty_since = None;
+			self.diagnostics.set(Some(true));
+			true
+		} else {
+			self.hardware_skips = 16;
+			false
+		}
 	}
 
 	/// Encodes one packed RGB picture, keeping the frame's pixels for local preview.
@@ -340,7 +378,7 @@ impl CameraEncoder {
 			}
 		}
 		#[cfg(any(target_os = "macos", target_os = "windows"))]
-		if let Some(hardware) = self.hardware.as_mut() {
+		while let Some(hardware) = self.hardware.as_mut() {
 			#[cfg(target_os = "macos")]
 			let encoded = hardware.encode(&rgb, (WIDTH, HEIGHT), keyframe);
 			#[cfg(target_os = "windows")]
@@ -366,7 +404,15 @@ impl CameraEncoder {
 						keyframe: false,
 					});
 				}
-				_ => self.use_software()?,
+				_ => {
+					self.hardware = None;
+					self.hardware_empty_since = None;
+					self.diagnostics.set(None);
+					if !self.open_next_hardware() {
+						self.use_software()?;
+						break;
+					}
+				}
 			}
 		}
 		let software = self

@@ -1125,10 +1125,18 @@ impl DiscordApi {
 	) -> Result<(), Failure> {
 		let route = if stop { "stop-ringing" } else { "ring" };
 		let body = match recipient {
-			Some(recipient) => serde_json::json!({"recipients":[recipient]}),
+			Some(recipient) => {
+				serde_json::json!({"recipients":[recipient],"analytics_location":"call_button"})
+			}
 			None if stop => serde_json::json!({}),
-			None => serde_json::json!({"recipients":null}),
+			None => serde_json::json!({"recipients":null,"analytics_location":"call_button"}),
 		};
+		client_core::parity::event(
+			"ring",
+			serde_json::json!({
+				"channel_id": channel.to_string(), "route": route, "body": body,
+			}),
+		);
 		self.request(
 			Method::POST,
 			&format!("/channels/{channel}/call/{route}"),

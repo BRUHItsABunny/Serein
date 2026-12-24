@@ -39,6 +39,9 @@ pub struct Envelope<'a> {
 	merged_presences: Option<&'a RawValue>,
 	#[serde(default, deserialize_with = "text_or_nothing")]
 	auth_token: Option<String>,
+	/// Server-issued QoS token, replayed inside the next Identify's derived field.
+	#[serde(default, deserialize_with = "text_or_nothing")]
+	qos_token: Option<String>,
 }
 /// Anything but text reads as absent: a malformed optional field must not reject the login.
 fn text_or_nothing<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
@@ -59,6 +62,11 @@ impl<'a> Envelope<'a> {
 	/// once, so the text does not outlive the caller's own protected copy.
 	pub fn refreshed_token(&mut self) -> Option<String> {
 		self.auth_token.take()
+	}
+	/// The READY `qos_token`, bounded to the token wire limit. `None` when absent or malformed.
+	pub fn take_qos_token(&mut self) -> Option<String> {
+		let token = self.qos_token.take()?;
+		(token.len() <= 2048 && token.bytes().all(|b| b.is_ascii_graphic())).then_some(token)
 	}
 	/// Each guild's initial `presences`. For a normal account these include non-offline users
 	/// with an open DM, the only bootstrap presence for DM recipients who are not friends

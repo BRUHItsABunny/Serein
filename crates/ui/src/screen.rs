@@ -825,10 +825,10 @@ mod tests {
 		);
 		// Scaled edges round to the nearest even pixel, and a sliver stays encodable.
 		assert_eq!(
-			picture(preset(854, 480), 1920, 1080, false),
-			Some((854, 480))
+			picture(preset(640, 480), 1920, 1080, false),
+			Some((640, 360))
 		);
-		assert_eq!(picture(preset(854, 480), 1024, 16, false), Some((854, 16)));
+		assert_eq!(picture(preset(640, 480), 1024, 16, false), Some((640, 16)));
 		assert_eq!(
 			picture(Resolution::Source, 2560, 1440, false),
 			Some((2560, 1440))
@@ -849,7 +849,7 @@ mod tests {
 		};
 		let picked = bound.fitted_to(2560, 1440);
 		assert_eq!((picked.width, picked.height), (2560, 1440));
-		assert!(picked.bit_rate() < bound.bit_rate());
+		assert_eq!(picked.bit_rate(), bound.bit_rate());
 		// A picked display larger than the bound keeps its shape; an unknown one keeps the bound.
 		let ultrawide = bound.fitted_to(5120, 1440);
 		assert_eq!((ultrawide.width, ultrawide.height), (3840, 1080));
@@ -869,7 +869,13 @@ mod tests {
 			}
 			.bit_rate()
 		};
-		assert_eq!(full_hd.bit_rate(), 8_000_000);
+		assert_eq!(full_hd.bit_rate(), 9_000_000);
+		assert_eq!(full_hd.bitrate_plan().target, 600_000);
+		let quarter = full_hd.scaled_plan(Some(1920 * 1080 / 4));
+		assert_eq!(
+			(quarter.min, quarter.target, quarter.max),
+			(150_000, 150_000, 2_250_000)
+		);
 		assert_eq!(chosen(12_000_000), 12_000_000);
 		assert_eq!(chosen(1_000_000), 1_000_000);
 		assert_eq!(chosen(1_000), 500_000);

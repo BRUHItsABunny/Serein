@@ -500,9 +500,17 @@ impl Calls {
 		Ok(Some(self.state_frame(channel, guild)))
 	}
 	fn state_frame(&mut self, channel: Option<Id>, guild: Option<Id>) -> Frame {
+		client_core::parity::event(
+			"op4",
+			serde_json::json!({
+				"guild_id": guild.map(|g| g.to_string()), "channel_id": channel.map(|c| c.to_string()),
+				"self_mute": self.muted, "self_deaf": self.deafened, "self_video": self.camera,
+				"flags": 0,
+			}),
+		);
 		self.sent_state = Some(((self.muted, self.deafened, self.camera), Instant::now()));
 		self.state_deadline = None;
-		Frame::Text(json!({"op":4,"d":{"guild_id":guild,"channel_id":channel,"self_mute":self.muted,"self_deaf":self.deafened,"self_video":self.camera}}).to_string().into())
+		Frame::Text(json!({"op":4,"d":{"guild_id":guild,"channel_id":channel,"self_mute":self.muted,"self_deaf":self.deafened,"self_video":self.camera,"flags":0}}).to_string().into())
 	}
 	/// Preserve a failed active-call update for the next resumed socket. A fresh READY
 	/// clears this together with the old call, so it never causes an automatic rejoin.
@@ -1177,7 +1185,29 @@ impl Calls {
 				if self.allowed.get(&call.channel_id) != Some(&None) {
 					return Ok(());
 				}
-				if kind == "CALL_DELETE" {
+				if kind == "CALL_DELETE" && call.unavailable {
+					// unavailable marks the call unavailable until a later update/delete; media ends.
+					emit(Event::Voice(voice::Event::Call {
+						channel: call.channel_id,
+						ringing: None,
+						participants: None,
+						unavailable: true,
+					}))?;
+					if self
+						.active
+						.is_some_and(|(channel, _)| channel == call.channel_id)
+					{
+						self.active = None;
+						self.active_guild = None;
+						self.active_session = None;
+						self.negotiation_server = None;
+						self.early_servers.clear();
+						self.session_confirmed = false;
+						self.stream = None;
+						self.watches.clear();
+						self.camera = false;
+					}
+				} else if kind == "CALL_DELETE" {
 					if self
 						.departing
 						.is_some_and(|(channel, _)| channel == call.channel_id)
@@ -1216,6 +1246,7 @@ impl Calls {
 					{
 						return Err(Failure::Capacity);
 					}
+					let voice_state_count = call.voice_states.as_ref().map(Vec::len);
 					let participants = call.voice_states.map(|states| {
 						states
 							.into_iter()
@@ -1225,9 +1256,25 @@ impl Calls {
 							})
 							.collect()
 					});
+					let ringing = if call.ongoing_rings.is_empty() {
+						call.ringing
+					} else {
+						Some(call.ongoing_rings.keys().copied().collect())
+					};
+					client_core::parity::event(
+						kind,
+						serde_json::json!({
+							"channel_id": call.channel_id.to_string(),
+							"ongoing_rings": call.ongoing_rings.len(),
+							"ringing": ringing.as_ref().map(Vec::len),
+							"voice_states": voice_state_count,
+							"unavailable": call.unavailable,
+							"has_message_id": call.message_id.is_some(),
+						}),
+					);
 					emit(Event::Voice(voice::Event::Call {
 						channel: call.channel_id,
-						ringing: call.ringing,
+						ringing,
 						participants,
 						unavailable: call.unavailable,
 					}))?;
@@ -1516,6 +1563,47 @@ mod tests {
 			);
 			assert_eq!(retained.len(), 2);
 		}
+	}
+
+	#[test]
+	fn call_dispatches_map_ongoing_rings_and_keep_unavailable_calls() {
+		use client_core::voice::Event as V;
+		let mut calls = Calls::default();
+		calls.allowed.insert(Id(2), None);
+		let events = Mutex::new(Vec::new());
+		let emit = |event| {
+			events.lock().unwrap().push(event);
+			Ok(())
+		};
+		calls
+			.dispatch(
+				"CALL_CREATE",
+				br#"{"channel_id":"2","message_id":"9","region":"rotterdam","ongoing_rings":{"3":"4"},"voice_states":[]}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"CALL_DELETE",
+				br#"{"channel_id":"2","unavailable":true}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		let events = events.lock().unwrap();
+		assert!(matches!(
+			&events[0],
+			Event::Voice(V::Call { channel: Id(2), ringing: Some(r), unavailable: false, .. }) if r == &vec![Id(3)]
+		));
+		assert!(matches!(
+			&events[1],
+			Event::Voice(V::Call {
+				channel: Id(2),
+				unavailable: true,
+				..
+			})
+		));
 	}
 
 	#[test]

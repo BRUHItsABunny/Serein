@@ -4012,7 +4012,7 @@ impl MessagingUi {
 			"Join Voice"
 		} else if incoming {
 			"Answer call"
-		} else if state.voice.has_dm_call(channel) {
+		} else if state.voice.has_dm_call(channel) && !state.voice.dm_call_unavailable(channel) {
 			"Join call"
 		} else {
 			"Start voice call"

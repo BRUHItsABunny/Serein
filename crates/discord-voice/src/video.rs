@@ -3,7 +3,8 @@ use std::{collections::VecDeque, time::Duration};
 use tokio::time::Instant;
 
 const MTU: usize = 1200;
-const RTP_HEADER: usize = 12;
+// 12-byte fixed header + 12 bytes: 0xBEDE, abs-send-time (id 3), transport-wide seq (id 5).
+pub(crate) const RTP_HEADER: usize = 24;
 // XChaCha20-Poly1305 tag plus the rtpsize nonce trailer.
 const TRANSPORT_OVERHEAD: usize = 20;
 // Reserve the original sequence number added by RFC 4588 retransmission.
@@ -129,9 +130,10 @@ pub(crate) struct Rate {
 	estimate: Option<u32>,
 }
 impl Rate {
-	pub fn new(maximum: u32, now: Instant) -> Self {
+	pub fn new(target: u32, maximum: u32, now: Instant) -> Self {
+		let maximum = maximum.max(150_000);
 		Self {
-			target: maximum,
+			target: target.clamp(150_000.min(maximum), maximum),
 			maximum,
 			at: now,
 			last_congestion: now,
@@ -150,9 +152,12 @@ impl Rate {
 			self.estimate = Some(self.estimate.map_or(estimate, |old| old.min(estimate)));
 		}
 	}
-	pub fn set_maximum(&mut self, maximum: u32) {
-		self.maximum = maximum;
-		self.target = self.target.min(maximum);
+	pub fn maximum_public(&self) -> u32 {
+		self.maximum
+	}
+	pub fn set_limits(&mut self, target: u32, maximum: u32) {
+		self.maximum = maximum.max(150_000);
+		self.target = target.clamp(150_000.min(self.maximum), self.maximum);
 	}
 	pub fn tick(&mut self, now: Instant) -> Option<u32> {
 		if now.duration_since(self.at) < Duration::from_secs(1) {
@@ -168,7 +173,7 @@ impl Rate {
 			.limit
 			.filter(|(_, at)| now.duration_since(*at) < Duration::from_secs(5))
 			.map_or(self.maximum, |(limit, _)| limit.min(self.maximum))
-			.max(250_000.min(self.maximum));
+			.max(150_000.min(self.maximum));
 		let mut target = self.target.min(ceiling);
 		// Fraction lost is /256. Reduce at >=5%, recover only below 2% for two seconds.
 		if loss.is_some_and(|loss| loss >= 13) {
@@ -183,7 +188,7 @@ impl Rate {
 				.saturating_add((target / 20).max(25_000))
 				.min(ceiling);
 		}
-		target = target.clamp(250_000.min(self.maximum), self.maximum);
+		target = target.clamp(150_000.min(self.maximum), self.maximum);
 		if target == self.target {
 			return None;
 		}
@@ -316,11 +321,23 @@ impl History {
 }
 
 /// Packetize an already DAVE-encrypted Annex-B H.264 frame as RFC 6184 NAL/FU-A RTP.
+#[cfg(test)]
 pub(crate) fn packetize(
 	frame: &[u8],
 	sequence: &mut u16,
 	timestamp: u32,
 	ssrc: u32,
+) -> Result<Vec<Packet>, &'static str> {
+	let mut twcc = 0;
+	packetize_ext(frame, sequence, timestamp, ssrc, &mut twcc)
+}
+
+pub(crate) fn packetize_ext(
+	frame: &[u8],
+	sequence: &mut u16,
+	timestamp: u32,
+	ssrc: u32,
+	twcc: &mut u16,
 ) -> Result<Vec<Packet>, &'static str> {
 	if frame.len() > MAX_DAVE_FRAME {
 		return Err("DAVE H264 frame exceeds the sharing limit");
@@ -340,6 +357,7 @@ pub(crate) fn packetize(
 				ssrc,
 				nalu.to_vec(),
 				last_nalu,
+				twcc,
 			)?;
 			continue;
 		}
@@ -359,7 +377,7 @@ pub(crate) fn packetize(
 			);
 			payload.extend_from_slice(&nalu[offset..offset + take]);
 			let last = last_nalu && offset + take == nalu.len();
-			push(&mut packets, sequence, timestamp, ssrc, payload, last)?;
+			push(&mut packets, sequence, timestamp, ssrc, payload, last, twcc)?;
 			offset += take;
 		}
 	}
@@ -383,16 +401,31 @@ fn push(
 	ssrc: u32,
 	payload: Vec<u8>,
 	marker: bool,
+	twcc: &mut u16,
 ) -> Result<(), &'static str> {
 	if packets.len() == MAX_FRAGMENTS {
 		return Err("H264 frame exceeds fragment limit");
 	}
 	let mut header = [0; RTP_HEADER];
-	header[0] = 0x80;
+	header[0] = 0x90;
 	header[1] = 101 | u8::from(marker) << 7;
 	header[2..4].copy_from_slice(&sequence.to_be_bytes());
 	header[4..8].copy_from_slice(&timestamp.to_be_bytes());
 	header[8..12].copy_from_slice(&ssrc.to_be_bytes());
+	// RFC 8285 one-byte extensions: abs-send-time id 3 (24-bit, 64 ms), transport-cc id 5.
+	header[12..16].copy_from_slice(&[0xbe, 0xde, 0, 2]);
+	header[16] = 0x32;
+	let now_ms = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map_or(0, |d| d.as_millis() as u64);
+	let abs = ((now_ms / 64) & 0xff_ffff) as u32;
+	header[17] = (abs >> 16) as u8;
+	header[18] = (abs >> 8) as u8;
+	header[19] = abs as u8;
+	header[20] = 0x51;
+	header[21..23].copy_from_slice(&twcc.to_be_bytes());
+	header[23] = 0;
+	*twcc = twcc.wrapping_add(1);
 	*sequence = sequence.wrapping_add(1);
 	packets.push(Packet { header, payload });
 	Ok(())
@@ -476,6 +509,9 @@ mod tests {
 				.all(|packet| packet.header[1] & 0x80 == 0)
 		);
 		assert_eq!(packets.last().unwrap().header[1], 101 | 0x80);
+		assert_eq!(&packets[0].header[12..16], &[0xbe, 0xde, 0, 2]);
+		assert_eq!(packets[0].header[16], 0x32);
+		assert_eq!(packets[0].header[20], 0x51);
 		assert!(
 			packets
 				.iter()

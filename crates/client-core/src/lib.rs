@@ -14,6 +14,7 @@ pub mod guild_creation;
 pub mod guild_folders;
 #[cfg(feature = "transport")]
 pub mod network_bypass;
+pub mod parity;
 pub mod permissions;
 pub mod stickers;
 pub use permissions::ChannelAccess;

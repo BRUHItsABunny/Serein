@@ -52,7 +52,7 @@ pub use locale::{accept_language, discord_locale, system_locale, timezone};
 /// Keep the platform mapping explicit: a macOS host version is not a Linux/Windows one.
 fn desktop_version() -> &'static str {
 	match std::env::consts::OS {
-		"windows" => "1.0.9269",
+		"windows" => "1.0.9275",
 		"macos" => "0.0.423",
 		_ => "1.0.170",
 	}
@@ -333,6 +333,17 @@ pub fn properties() -> String {
 	object(fields)
 }
 
+/// Current web identify reasons: `COLD_START` until the first successful connect in this
+/// process, then `NO_REASONS` (bundle 469177). Fast-connect sends none.
+fn gateway_connect_reason() -> &'static str {
+	static CONNECTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+	if CONNECTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+		"NO_REASONS"
+	} else {
+		"COLD_START"
+	}
+}
+
 /// Gateway `identify.d.properties` as the desktop client sends them when it connects after
 /// its first screen rather than from its early fast-connect script (unofficial, recorded
 /// 2026-11-19). Both recorded identifies named no heartbeat session, though one existed.
@@ -342,7 +353,7 @@ pub fn identify_properties() -> String {
 		("client_heartbeat_session_id", "null".into()),
 		("client_app_state", app_state()),
 		("is_fast_connect", "false".into()),
-		("gateway_connect_reasons", json("AppSkeleton")),
+		("gateway_connect_reasons", json(gateway_connect_reason())),
 	]);
 	if let Some(installation) = installation_id() {
 		fields.push(("installation_id", json(&installation)));

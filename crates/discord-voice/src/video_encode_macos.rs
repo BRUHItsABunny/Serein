@@ -78,6 +78,18 @@ pub(crate) struct Encoder {
 
 impl Encoder {
 	pub(crate) fn new(config: Config, format: SourceFormat) -> Result<Self, &'static str> {
+		Self::new_skipping(config, format, 0)
+	}
+
+	/// VideoToolbox exposes one hardware H.264 encoder; there is no second candidate.
+	pub(crate) fn new_skipping(
+		config: Config,
+		format: SourceFormat,
+		skip: usize,
+	) -> Result<Self, &'static str> {
+		if skip > 0 {
+			return Err(UNAVAILABLE);
+		}
 		let width = i32::try_from(config.width).map_err(|_| UNAVAILABLE)?;
 		let height = i32::try_from(config.height).map_err(|_| UNAVAILABLE)?;
 		let output = Arc::new(Mutex::new(Output {

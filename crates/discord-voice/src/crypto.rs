@@ -55,6 +55,8 @@ pub(crate) struct Feedback {
 	pub nacks: Vec<u16>,
 	pub loss: Option<u8>,
 	pub bitrate: Option<u32>,
+	/// Transport-wide CC feedback `(received, total)` for the reported base window.
+	pub twcc: Option<(u16, u16)>,
 }
 impl Encryption {
 	pub fn new(key: &[u8; 32]) -> Self {
@@ -63,7 +65,7 @@ impl Encryption {
 			counter: 0,
 		}
 	}
-	pub fn seal(&mut self, header: &[u8; 12], frame: &[u8]) -> Result<Vec<u8>, &'static str> {
+	pub fn seal(&mut self, header: &[u8], frame: &[u8]) -> Result<Vec<u8>, &'static str> {
 		self.seal_packet(header, frame)
 	}
 	/// Discord's unofficial RFC 8285 extension 9 marks context audio as soundshare.
@@ -222,6 +224,24 @@ impl Encryption {
 									}
 								}
 							}
+						}
+						(205, 15) => {
+							// Transport-wide CC feedback: media SSRC, base seq, count, ref time, fb count, chunks.
+							if content.len() < 20 {
+								return None;
+							}
+							let total = u16::from_be_bytes([content[14], content[15]]);
+							let chunks = usize::from(total).div_ceil(7) * 2;
+							if content.len() < 20 + chunks {
+								return None;
+							}
+							let mut received = 0u16;
+							for index in 0..usize::from(total) {
+								let byte = content[20 + index / 4];
+								let symbol = (byte >> (6 - (index % 4) * 2)) & 3;
+								received += u16::from(symbol != 0);
+							}
+							feedback.twcc = Some((received, total));
 						}
 						(206, 15) if content.get(12..16) == Some(b"REMB") => {
 							if content.len() < 20
@@ -856,12 +876,36 @@ mod tests {
 		compound.extend(rtcp(206, 15, &remb));
 		remb[15] = 125;
 		compound.extend(rtcp(206, 15, &remb));
+		let twcc = vec![
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			2,
+			0,
+			3,
+			0,
+			0,
+			0,
+			0,
+			0b0100_1000,
+			0,
+			0,
+			0,
+		];
+		compound.extend(rtcp(205, 15, &twcc));
 		let packet = sealed(&mut crypto, &compound);
 		let feedback = crypto.feedback(&packet, 42).unwrap();
 		assert!(feedback.keyframe);
 		assert_eq!(feedback.nacks, [65535, 0, 1]);
 		assert_eq!(feedback.loss, Some(64));
 		assert_eq!(feedback.bitrate, Some(500));
+		assert_eq!(feedback.twcc, Some((2, 3)));
 		let unrelated = crypto.feedback(&packet, 43).unwrap();
 		assert!(!unrelated.keyframe && unrelated.nacks.is_empty());
 		assert!(unrelated.loss.is_none() && unrelated.bitrate.is_none());

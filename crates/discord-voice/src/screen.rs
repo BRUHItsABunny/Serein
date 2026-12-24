@@ -262,8 +262,9 @@ impl Worker {
 		let audio_epoch = Arc::new(AtomicU64::new(0));
 		let worker_audio_epoch = audio_epoch.clone();
 		let keyframe = Arc::new(AtomicBool::new(true));
-		let max_bitrate = maximum_bitrate(settings);
-		let bitrate = Arc::new(AtomicU32::new(max_bitrate));
+		let plan = bitrate_plan(settings);
+		let max_bitrate = plan.max;
+		let bitrate = Arc::new(AtomicU32::new(plan.target));
 		let worker_bitrate = bitrate.clone();
 		let preview = Arc::new(Mutex::new(None));
 		let worker_preview = preview.clone();
@@ -427,16 +428,23 @@ impl Worker {
 	}
 }
 
-pub(crate) fn maximum_bitrate(settings: Settings) -> u32 {
+pub(crate) fn bitrate_plan(settings: Settings) -> client_core::screen::Bitrates {
+	let mut plan = settings.bitrate_plan();
 	#[cfg(target_os = "windows")]
-	return capped_bitrate(
-		settings.bit_rate(),
-		std::env::var("SEREIN_SCREEN_MAX_BITRATE_KBPS")
-			.ok()
-			.as_deref(),
-	);
-	#[cfg(not(target_os = "windows"))]
-	settings.bit_rate()
+	{
+		let capped = capped_bitrate(
+			plan.max,
+			std::env::var("SEREIN_SCREEN_MAX_BITRATE_KBPS")
+				.ok()
+				.as_deref(),
+		);
+		if capped < plan.max {
+			plan.max = capped;
+			plan.target = plan.target.min(capped);
+			plan.min = plan.min.min(capped);
+		}
+	}
+	plan
 }
 
 impl Drop for Worker {
@@ -762,7 +770,7 @@ fn encode_loop(
 fn encoder_bitrate(bitrate: &AtomicU32, settings: Settings) -> u32 {
 	bitrate
 		.load(Ordering::Acquire)
-		.clamp(250_000, settings.bit_rate())
+		.clamp(150_000, settings.bit_rate())
 }
 
 #[cfg(any(test, not(target_os = "linux")))]
@@ -790,6 +798,8 @@ struct ScreenEncoder {
 	/// Reused I420 picture for openh264.
 	i420: Vec<u8>,
 	hardware: Option<crate::video_encode::hardware::Encoder>,
+	/// Hardware MFT candidates already failed (Windows enumerates several; skip past them).
+	hardware_skips: usize,
 	settings: Settings,
 	bitrate: u32,
 }
@@ -811,23 +821,75 @@ impl ScreenEncoder {
 		Ok(encoder)
 	}
 
-	fn new(settings: Settings, bitrate: u32) -> Result<Self, &'static str> {
-		let config = crate::video_encode::Config {
+	fn config(settings: Settings, bitrate: u32) -> crate::video_encode::Config {
+		crate::video_encode::Config {
 			width: settings.width,
 			height: settings.height,
 			fps: settings.fps,
 			bit_rate: bitrate,
 			max_bytes: MAX_ENCODED_BYTES,
 			profile: crate::video_encode::Profile::Main,
-		};
+		}
+	}
+
+	fn hardware_new(
+		config: crate::video_encode::Config,
+		skip: usize,
+	) -> Option<crate::video_encode::hardware::Encoder> {
 		#[cfg(target_os = "macos")]
-		let hardware = crate::video_encode::hardware::Encoder::new(
-			config,
-			crate::video_encode::SourceFormat::Bgra,
-		)
-		.ok();
+		{
+			crate::video_encode::hardware::Encoder::new_skipping(
+				config,
+				crate::video_encode::SourceFormat::Bgra,
+				skip,
+			)
+			.ok()
+		}
 		#[cfg(target_os = "windows")]
-		let hardware = crate::video_encode::hardware::Encoder::new(config).ok();
+		{
+			crate::video_encode::hardware::Encoder::new_skipping(config, skip).ok()
+		}
+	}
+
+	/// Retire the failed candidate and try the next hardware encoder, not software yet.
+	fn open_next_hardware(&mut self, bitrate: u32) -> bool {
+		if self.hardware_skips >= 16 {
+			return false;
+		}
+		self.hardware_skips += 1;
+		if let Some(hardware) =
+			Self::hardware_new(Self::config(self.settings, bitrate), self.hardware_skips)
+		{
+			self.hardware = Some(hardware);
+			self.diagnostics.set(Some(true));
+			true
+		} else {
+			self.hardware_skips = 16;
+			false
+		}
+	}
+
+	fn encode_hardware(
+		hardware: &mut crate::video_encode::hardware::Encoder,
+		frame: &RawFrame,
+		force_keyframe: bool,
+		width: usize,
+		height: usize,
+	) -> Result<(Vec<u8>, bool), &'static str> {
+		#[cfg(target_os = "macos")]
+		{
+			hardware.encode(&frame.data, (width, height), force_keyframe)
+		}
+		#[cfg(target_os = "windows")]
+		{
+			hardware.encode_with(width * height * 3 / 2, force_keyframe, |picture| {
+				convert::bgra_to_yuv420(frame, width, height, convert::Chroma::Interleaved, picture)
+			})
+		}
+	}
+
+	fn new(settings: Settings, bitrate: u32) -> Result<Self, &'static str> {
+		let hardware = Self::hardware_new(Self::config(settings, bitrate), 0);
 		let software = if hardware.is_none() {
 			Some(encoder(settings, bitrate)?)
 		} else {
@@ -838,6 +900,7 @@ impl ScreenEncoder {
 			software,
 			i420: Vec::new(),
 			hardware,
+			hardware_skips: 0,
 			settings,
 			bitrate,
 		})
@@ -855,20 +918,26 @@ impl ScreenEncoder {
 			self.bitrate = bitrate;
 			return Ok(false);
 		}
-		if self.hardware.is_none() {
-			// OpenH264 exposes no safe runtime bitrate setter, and a restart costs an IDR:
-			// follow only large moves so gradual recovery cannot cause a keyframe per second.
-			if !software_rate_change(self.bitrate, bitrate) {
-				return Ok(false);
+		if self.hardware.is_some() {
+			// Reopen native encoders that refuse a live rate change; try the next HW candidate.
+			self.hardware = None;
+			self.diagnostics.set(None);
+			if self.open_next_hardware(bitrate) {
+				self.bitrate = bitrate;
+				return Ok(true);
 			}
 			self.software = Some(encoder(self.settings, bitrate)?);
+			self.diagnostics.set(Some(false));
 			self.bitrate = bitrate;
-		} else {
-			// Reopen native encoders that refuse a live rate change at the target rate.
-			// Release scarce hardware sessions before requesting their replacement.
-			self.hardware = None;
-			*self = Self::new(self.settings, bitrate)?;
+			return Ok(true);
 		}
+		// OpenH264 exposes no safe runtime bitrate setter, and a restart costs an IDR:
+		// follow only large moves so gradual recovery cannot cause a keyframe per second.
+		if !software_rate_change(self.bitrate, bitrate) {
+			return Ok(false);
+		}
+		self.software = Some(encoder(self.settings, bitrate)?);
+		self.bitrate = bitrate;
 		Ok(true)
 	}
 
@@ -879,22 +948,24 @@ impl ScreenEncoder {
 	) -> Result<(Vec<u8>, bool), &'static str> {
 		let (width, height) = (self.settings.width as usize, self.settings.height as usize);
 		let mut software_force = force_keyframe;
-		if let Some(hardware) = self.hardware.as_mut() {
-			#[cfg(target_os = "macos")]
-			let encoded = hardware.encode(&frame.data, (width, height), force_keyframe);
-			#[cfg(target_os = "windows")]
-			let encoded = hardware.encode_with(width * height * 3 / 2, force_keyframe, |picture| {
-				convert::bgra_to_yuv420(frame, width, height, convert::Chroma::Interleaved, picture)
-			});
-			if let Ok(encoded) = encoded {
-				return Ok(encoded);
+		while let Some(hardware) = self.hardware.as_mut() {
+			match Self::encode_hardware(hardware, frame, force_keyframe, width, height) {
+				Ok(encoded) => return Ok(encoded),
+				Err(_) => {
+					// Try the next hardware MFT before giving up to OpenH264; every candidate
+					// must start on a keyframe, including the software fallback.
+					self.hardware = None;
+					self.diagnostics.set(None);
+					software_force = true;
+					if !self.open_next_hardware(self.bitrate) {
+						break;
+					}
+				}
 			}
-			// The viewer must restart from a keyframe once the software encoder takes over.
-			self.hardware = None;
-			self.diagnostics.set(None);
+		}
+		if self.software.is_none() {
 			self.software = Some(encoder(self.settings, self.bitrate)?);
 			self.diagnostics.set(Some(false));
-			software_force = true;
 		}
 		self.i420.resize(width * height * 3 / 2, 0);
 		convert::bgra_to_yuv420(
@@ -951,7 +1022,7 @@ pub(crate) fn i420_to_nv12(
 pub(super) fn encoder(settings: Settings, bitrate: u32) -> Result<Encoder, &'static str> {
 	let config = EncoderConfig::new()
 		.bitrate(BitRate::from_bps(
-			bitrate.clamp(250_000, settings.bit_rate()),
+			bitrate.clamp(150_000, settings.bit_rate()),
 		))
 		.max_frame_rate(FrameRate::from_hz(settings.fps as f32))
 		.usage_type(UsageType::ScreenContentRealTime)

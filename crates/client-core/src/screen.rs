@@ -39,6 +39,13 @@ pub struct Source {
 
 /// A share picture the picker can offer. `Source` is the monitor or window's own size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bitrates {
+	pub min: u32,
+	pub target: u32,
+	pub max: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resolution {
 	Source,
 	Preset { width: u32, height: u32 },
@@ -50,7 +57,7 @@ pub const MAX_SHARE_HEIGHT: u32 = 2160;
 /// Smallest to largest, so the quality row reads 480p … 2160p, then Source.
 const PRESETS: [Resolution; 5] = [
 	Resolution::Preset {
-		width: 854,
+		width: 640,
 		height: 480,
 	},
 	Resolution::Preset {
@@ -183,36 +190,56 @@ impl Settings {
 			&& matches!(self.fps, 15 | 30 | 60 | 90 | 120)
 	}
 
-	/// The encoder's ceiling; congestion control keeps the stream at or below it.
-	pub fn bit_rate(self) -> u32 {
+	/// Encoder/transport bitrate bounds in bits per second. The official desktop starts
+	/// streams at a 600 kb/s target (min 500 kb/s) and caps at 3.5 Mb/s, or 9 Mb/s above
+	/// 720p/30 or for native-source fps >= 10. A chosen user cap replaces the maximum.
+	pub fn bitrate_plan(self) -> Bitrates {
 		let range = model::voice_settings::SCREEN_BIT_RATES;
-		match self.max_bit_rate {
+		let max = match self.max_bit_rate {
 			Some(chosen) => chosen.clamp(*range.start(), *range.end()),
 			None => self.automatic_bit_rate(),
+		};
+		Bitrates {
+			min: 500_000.min(max),
+			target: 600_000.min(max),
+			max,
+		}
+	}
+	/// The encoder's ceiling; congestion control keeps the stream at or below it.
+	pub fn bit_rate(self) -> u32 {
+		self.bitrate_plan().max
+	}
+	/// Official per-viewer scaling: `P` wanted pixels below encode `N = w*h` scales
+	/// min/max/target, with the 2%-pixel-per-frame and 150 kb/s floors.
+	pub fn scaled_plan(self, wanted_pixels: Option<u32>) -> Bitrates {
+		let plan = self.bitrate_plan();
+		let pixels = u64::from(self.width) * u64::from(self.height);
+		let Some(wanted) = wanted_pixels.filter(|p| *p > 0) else {
+			return plan;
+		};
+		if pixels == 0 || u64::from(wanted) >= pixels {
+			return plan;
+		}
+		let scale = |value: u32| -> u32 {
+			u32::try_from((u64::from(value) * u64::from(wanted) / pixels).max(150_000))
+				.unwrap_or(u32::MAX)
+		};
+		let floor = u64::from(self.fps).saturating_mul(pixels) / 50;
+		Bitrates {
+			min: scale(plan.min),
+			target: scale(plan.target),
+			max: scale(plan.max)
+				.max(floor.min(u64::from(plan.max)) as u32)
+				.min(plan.max),
 		}
 	}
 
 	fn automatic_bit_rate(self) -> u32 {
-		let pixels = u64::from(self.width) * u64::from(self.height);
-		let base = if pixels <= 854 * 480 {
-			2_000_000
-		} else if pixels <= 1280 * 720 {
-			4_000_000
-		} else if pixels <= 1920 * 1080 {
-			8_000_000
-		} else if pixels >= 3840 * 2160 {
-			16_000_000
+		if (self.height == 0 && self.fps >= 10) || self.height > 720 || self.fps > 30 {
+			9_000_000
 		} else {
-			let scaled = 8_000_000u64 * pixels / (1920 * 1080);
-			u32::try_from(scaled.min(12_000_000)).unwrap_or(12_000_000)
-		};
-		let scale = match self.fps {
-			120 => 4,
-			90 => 3,
-			60 => 2,
-			_ => 1,
-		};
-		base.saturating_mul(scale).min(16_000_000)
+			3_500_000
+		}
 	}
 }
 

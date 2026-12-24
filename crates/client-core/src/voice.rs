@@ -239,6 +239,8 @@ pub struct State {
 	outgoing: Option<(Id, u64, bool)>,
 	/// Known service calls, independent of ringing and this device's media session.
 	pub(crate) dm_calls: Vec<Id>,
+	/// Known calls marked `unavailable` by CALL_DELETE; retained without ringing or media.
+	pub(crate) dm_unavailable: Vec<Id>,
 	/// Last reported members of each known DM call, so answering or joining shows them at once.
 	pub(crate) dm_participants: Vec<(Id, Vec<Participant>)>,
 	/// Service-confirmed ringing, at most 64 calls with 64 recipient IDs each.
@@ -300,6 +302,9 @@ impl State {
 	}
 	pub fn has_dm_call(&self, channel: Id) -> bool {
 		self.dm_calls.contains(&channel)
+	}
+	pub fn dm_call_unavailable(&self, channel: Id) -> bool {
+		self.dm_unavailable.contains(&channel)
 	}
 	pub fn ringing(&self, channel: Id) -> &[Id] {
 		self.dm_ringing
@@ -1176,9 +1181,39 @@ impl ClientState {
 					return;
 				}
 				if unavailable {
-					self.end_voice_channel(channel);
+					if !self.voice.has_dm_call(channel) {
+						if self.voice.dm_calls.len() >= MAX_DM_CALLS {
+							let evicted = self.voice.dm_calls.remove(0);
+							self.voice.dm_participants.retain(|(id, _)| *id != evicted);
+							self.voice.dm_ringing.retain(|(id, _)| *id != evicted);
+							self.voice.dm_unavailable.retain(|id| *id != evicted);
+						}
+						self.voice.dm_calls.push(channel);
+					}
+					if !self.voice.dm_unavailable.contains(&channel) {
+						self.voice.dm_unavailable.push(channel);
+					}
+					self.voice.dm_ringing.retain(|(id, _)| *id != channel);
+					if self.voice.incoming == Some(channel) {
+						self.voice.incoming = None;
+					}
+					if self.voice.outgoing.is_some_and(|(id, _, _)| id == channel) {
+						self.voice.outgoing = None;
+					}
+					self.voice.dm_participants.retain(|(id, _)| *id != channel);
+					if self
+						.voice
+						.active
+						.as_ref()
+						.is_some_and(|c| c.channel == channel)
+					{
+						// Clear local media; the call entry stays marked unavailable.
+						self.voice.active = None;
+						self.voice.roster.retain(|r| r.channel != channel);
+					}
 					return;
 				}
+				self.voice.dm_unavailable.retain(|id| *id != channel);
 				if !self.voice.has_dm_call(channel) {
 					if self.voice.dm_calls.len() >= MAX_DM_CALLS
 						|| (self.voice.dm_calls.len() + 1) * size_of::<Id>() > MAX_DM_CALL_BYTES
@@ -1187,6 +1222,7 @@ impl ClientState {
 						let evicted = self.voice.dm_calls.remove(0);
 						self.voice.dm_participants.retain(|(id, _)| *id != evicted);
 						self.voice.dm_ringing.retain(|(id, _)| *id != evicted);
+						self.voice.dm_unavailable.retain(|id| *id != evicted);
 					}
 					self.voice.dm_calls.push(channel);
 				}
@@ -2064,6 +2100,7 @@ impl ClientState {
 			self.voice.outgoing = None;
 		}
 		self.voice.dm_calls.retain(|id| *id != channel);
+		self.voice.dm_unavailable.retain(|id| *id != channel);
 		if self
 			.voice
 			.ring_error
@@ -2107,6 +2144,7 @@ impl ClientState {
 	pub fn disconnect_voice(&mut self, reason: &'static str) {
 		self.voice.outgoing = None;
 		self.voice.dm_calls.clear();
+		self.voice.dm_unavailable.clear();
 		self.voice.dm_participants.clear();
 		self.voice.dm_ringing.clear();
 		self.voice.ring_error = None;
@@ -3320,6 +3358,24 @@ mod tests {
 			state.apply_voice(Event::Deleted { channel: Id(2) });
 			assert!(state.voice.dm_participants.is_empty());
 		}
+	}
+
+	#[test]
+	fn unavailable_call_stays_known_but_clears_ringing_and_media() {
+		let mut state = dm_state();
+		service_ring(&mut state, &[Id(3)]);
+		assert_eq!(state.voice.ringing(Id(2)), &[Id(3)]);
+		state.apply_voice(Event::Call {
+			channel: Id(2),
+			ringing: None,
+			participants: None,
+			unavailable: true,
+		});
+		assert!(state.voice.has_dm_call(Id(2)));
+		assert!(state.voice.dm_call_unavailable(Id(2)));
+		assert!(state.voice.ringing(Id(2)).is_empty());
+		service_ring(&mut state, &[]);
+		assert!(!state.voice.dm_call_unavailable(Id(2)));
 	}
 
 	fn service_ring(state: &mut ClientState, ringing: &[Id]) {

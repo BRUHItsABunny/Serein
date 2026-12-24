@@ -445,7 +445,7 @@ impl Heartbeat {
 /// refresh, settings protos, client state v2, automatic call connect, debounced reactions and
 /// passive updates v2, plus three undocumented bits (17, 19, 20). Its early fast-connect
 /// identify also sets channel obfuscation (bit 15); this one does not.
-const CAPABILITIES: u32 = 1_734_653;
+const CAPABILITIES: u32 = 1_767_421;
 
 /// The window's focus and a live voice connection, as the application last reported them.
 static ACTIVITY: std::sync::LazyLock<watch::Sender<(bool, bool)>> =
@@ -465,44 +465,96 @@ pub fn set_activity(focused: bool, rtc_connected: bool) {
 ///
 /// A heartbeat reports every reason seen since the previous one, so a short spell of use is
 /// still reported once, then falls back to the present state.
+#[derive(Clone, Copy, Default)]
+struct QosPayload {
+	active: bool,
+	foregrounded: bool,
+	rtc: bool,
+}
+impl QosPayload {
+	fn new((focused, rtc_connected): (bool, bool)) -> Self {
+		Self {
+			active: focused || rtc_connected,
+			foregrounded: focused,
+			rtc: rtc_connected,
+		}
+	}
+	fn merge(&mut self, other: Self) {
+		self.active = true;
+		self.foregrounded |= other.foregrounded;
+		self.rtc |= other.rtc;
+	}
+	fn reasons(&self) -> &'static str {
+		match (self.foregrounded, self.rtc) {
+			(false, false) => r#"[]"#,
+			(true, false) => r#"["foregrounded"]"#,
+			(false, true) => r#"["rtc_connected"]"#,
+			(true, true) => r#"["foregrounded","rtc_connected"]"#,
+		}
+	}
+}
 #[derive(Default)]
 struct Qos {
-	reported: u8,
-	next: Option<u8>,
+	/// Official two-slot queue: a heartbeat consumes `current` and promotes `upcoming`.
+	current: Option<QosPayload>,
+	upcoming: Option<QosPayload>,
 	/// The heartbeat session this Gateway session was last told about.
 	announced: Option<String>,
 }
 impl Qos {
-	const FOREGROUNDED: u8 = 1;
-	const RTC_CONNECTED: u8 = 2;
-
-	fn reasons((focused, rtc_connected): (bool, bool)) -> u8 {
-		u8::from(focused) * Self::FOREGROUNDED + u8::from(rtc_connected) * Self::RTC_CONNECTED
-	}
-	/// Takes in the present state; true when use began and should be reported now.
+	/// Takes in the present state; true when an inactive/absent payload turns active.
 	fn observe(&mut self, activity: (bool, bool)) -> bool {
-		let reasons = Self::reasons(activity);
-		let began = self.reported == 0 && reasons != 0;
-		self.reported |= reasons;
-		self.next = Some(reasons);
+		let next = QosPayload::new(activity);
+		let began = match &mut self.current {
+			None => {
+				self.current = Some(next);
+				next.active
+			}
+			Some(current) => {
+				let was = current.active;
+				if next.active {
+					current.merge(next);
+				}
+				!was && next.active
+			}
+		};
+		self.upcoming = Some(next);
 		began
 	}
+	/// Official `getIsUserActive`: upcoming wins over current, then false.
+	fn is_active(&self) -> bool {
+		self.upcoming
+			.map_or_else(|| self.current.is_some_and(|p| p.active), |p| p.active)
+	}
 	fn heartbeat(&mut self, sequence: Option<u64>) -> String {
-		let reported = self.reported;
-		if let Some(next) = self.next.take() {
-			self.reported = next;
-		}
+		let sent = self.current;
+		self.current = self.upcoming.take().or(self.current);
+		client_core::parity::event(
+			"op40",
+			serde_json::json!({
+				"seq": sequence,
+				"active": sent.is_some_and(|p| p.active),
+				"ver": 32,
+				"reasons": sent.map_or_else(Vec::new, |p| {
+					let mut out = Vec::new();
+					if p.foregrounded { out.push("foregrounded"); }
+					if p.rtc { out.push("rtc_connected"); }
+					out
+				}),
+			}),
+		);
 		let sequence = sequence.map_or("null".into(), |sequence| sequence.to_string());
-		let reasons = match reported {
-			0 => "",
-			Self::FOREGROUNDED => r#""foregrounded""#,
-			Self::RTC_CONNECTED => r#""rtc_connected""#,
-			_ => r#""foregrounded","rtc_connected""#,
-		};
-		format!(
-			r#"{{"op":40,"d":{{"seq":{sequence},"qos":{{"active":{},"ver":31,"reasons":[{reasons}]}}}}}}"#,
-			reported != 0
-		)
+		let qos = sent.map_or_else(
+			|| "null".into(),
+			|p| {
+				format!(
+					r#"{{"active":{},"ver":32,"reasons":{}}}"#,
+					p.active,
+					p.reasons()
+				)
+			},
+		);
+		format!(r#"{{"op":40,"d":{{"seq":{sequence},"qos":{qos}}}}}"#)
 	}
 	/// The announcement of the current heartbeat session, unless this Gateway session
 	/// already has it or there is none.
@@ -1699,6 +1751,8 @@ async fn run_session(
 	let mut skip_backoff = false;
 	// Survives RESUME: the Gateway session keeps the heartbeat session it was told about.
 	let mut qos = Qos::default();
+	// Raw DerivedQosData from the latest READY; replayed inside the next Identify.
+	let mut qos_derived: Option<Vec<u8>> = None;
 	let mut app_use = ACTIVITY.subscribe();
 	qos.observe(*app_use.borrow_and_update());
 	// Initial login is bounded, but an established session must survive long outages.
@@ -1820,7 +1874,23 @@ async fn run_session(
 			identify.push_str(r#","presence":"#);
 			identify.push_str(&outgoing_activity.identify_presence().to_string());
 			identify.push_str(
-				r#","compress":false,"client_state":{"guild_versions":{}},"qos_token":"CgIIAQ=="}}"#,
+				r#","compress":false,"client_state":{"guild_versions":{}},"qos_token":""#,
+			);
+			identify.push_str(&discord_protocol::qos::encode(
+				qos.is_active(),
+				qos_derived.as_deref(),
+			));
+			identify.push_str(r#""}}"#);
+			let wire_token = discord_protocol::qos::encode(qos.is_active(), qos_derived.as_deref());
+			client_core::parity::event(
+				"Identify",
+				serde_json::json!({
+					"capabilities": CAPABILITIES,
+					"qos_token": wire_token,
+					"qos_active": qos.is_active(),
+					"qos_derived_bytes": qos_derived.as_ref().map_or(0, Vec::len),
+					"properties": properties,
+				}),
 			);
 			Handshake::Identify(identify)
 		};
@@ -2235,12 +2305,21 @@ async fn run_session(
 										let refreshed = envelope.refreshed_token()
 											.and_then(|token| SessionSecret::from_owner_input(token).ok())
 											.filter(|token| token.expose() != secret.expose());
+										let ready_qos = envelope.take_qos_token();
 										let permissions = envelope.permissions().map_err(|_| diagnosed(emit, Failure::ProtocolAt("Gateway login: invalid permission metadata"), ready::diagnose(packet.d.get().as_bytes())))?;
 										let gates = envelope.onboarding();
 										let account_gate = envelope.user.account_gate();
 										let guild_presences = envelope.guild_presences();
 										let (mut ready, mut warnings) = envelope.navigation().map_err(|_| diagnosed(emit, Failure::ProtocolAt("Gateway login: invalid READY guild or channel metadata"), ready::diagnose(packet.d.get().as_bytes())))?;
 										owner_id=Some(ready.user.id);
+										qos_derived = ready_qos
+											.as_deref()
+											.and_then(discord_protocol::qos::decode)
+											.and_then(|token| token.derived);
+										client_core::parity::event("READY", serde_json::json!({
+											"qos_token_present": ready_qos.is_some(),
+											"derived_bytes": qos_derived.as_ref().map_or(0, Vec::len),
+										}));
 										if ready.user.username.is_empty() || ready.user.username.len() > 128 || ready.user.username.chars().any(char::is_control) || ready.session_id.is_empty() || ready.session_id.chars().any(char::is_control) {
 											return Err(Failure::ProtocolAt("Gateway login: invalid account identity or session ID"));
 										}
@@ -3091,7 +3170,7 @@ mod tests {
 		assert!(!qos.observe((false, false)));
 		assert_eq!(
 			report(qos.heartbeat(None)),
-			(json!(null), json!({"active":false,"ver":31,"reasons":[]}))
+			(json!(null), json!({"active":false,"ver":32,"reasons":[]}))
 		);
 		assert!(qos.observe((true, false)), "use began: report now");
 		assert!(!qos.observe((true, true)), "already in use");
@@ -3100,7 +3179,7 @@ mod tests {
 			report(qos.heartbeat(Some(7))),
 			(
 				json!(7),
-				json!({"active":true,"ver":31,"reasons":["foregrounded","rtc_connected"]})
+				json!({"active":true,"ver":32,"reasons":["foregrounded","rtc_connected"]})
 			)
 		);
 		assert_eq!(report(qos.heartbeat(Some(8))).1["active"], false);
@@ -3109,6 +3188,17 @@ mod tests {
 			report(qos.heartbeat(Some(9))).1["reasons"],
 			json!(["rtc_connected"])
 		);
+		// Identify active state follows upcoming, then current; derived bytes replay.
+		let mut idle = Qos::default();
+		idle.observe((false, false));
+		assert!(!idle.is_active());
+		idle.observe((true, false));
+		assert!(idle.is_active());
+		let derived = [8u8, 1, 2];
+		let token = discord_protocol::qos::encode(idle.is_active(), Some(&derived));
+		let decoded = discord_protocol::qos::decode(&token).unwrap();
+		assert!(decoded.active);
+		assert_eq!(decoded.derived.as_deref(), Some(derived.as_slice()));
 	}
 
 	#[tokio::test]

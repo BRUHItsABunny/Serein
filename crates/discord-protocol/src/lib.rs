@@ -25,6 +25,7 @@ pub mod pins;
 pub mod polls;
 pub mod presence;
 pub mod profile;
+pub mod qos;
 mod reactions;
 pub mod read_state;
 pub mod ready;
@@ -2395,6 +2396,14 @@ pub struct RecipientRemoved {
 #[derive(Deserialize)]
 pub struct CallDto {
 	pub channel_id: Id,
+	#[serde(default)]
+	pub message_id: Option<Id>,
+	#[serde(default)]
+	pub region: Option<String>,
+	/// Wire map `recipient_id -> caller_id`; empty recipients when not ringing.
+	#[serde(default)]
+	pub ongoing_rings: std::collections::BTreeMap<Id, Id>,
+	/// Legacy synthetic/test shape; real dispatches use `ongoing_rings`.
 	#[serde(default)]
 	pub ringing: Option<Vec<Id>>,
 	#[serde(default)]
