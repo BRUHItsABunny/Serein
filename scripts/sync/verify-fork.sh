@@ -20,8 +20,21 @@ need 'MediaItem::Tick' apps/desktop/src/media_tap.rs crates/extension-host/src/m
 need 'fast = qos_derived.is_none()' crates/discord-gateway/src/lib.rs
 need 'p.reasons()' crates/discord-gateway/src/lib.rs
 need 'pub fn activity_focused' apps/desktop/src/tray_window.rs
+# Labels upstream dropped from the catalogs while fork code still names them.
+keys() { tr -d '\r' | sed -n 's/^\([a-z][A-Za-z0-9_-]*\) =.*/\1/p' | sort -u; }
+catalog=crates/ui/locales/en-US/main.ftl
+before="$(git show 0673777a:$catalog | keys)"
+if [ -z "$before" ]; then echo "CANNOT READ THE FORK'S CATALOG AT 0673777a"; fail=1; fi
+gone="$(comm -23 <(echo "$before") <(keys <$catalog) \
+  | comm -12 - <(grep -rhoE --include='*.rs' '"[a-z][a-z0-9]*(-[a-z0-9]+)+"' crates apps | tr -d '"' | sort -u))"
+if [ -n "$gone" ]; then echo "LABELS USED BUT MISSING FROM THE CATALOG:" $gone; fail=1; fi
+# Code the ordinary build leaves out.
+cargo check --locked -j 8 -q -p serein --features demo || { echo "DEMO BUILD FAILED"; fail=1; }
+cargo check --locked -j 8 -q -p discord-voice --examples || { echo "VOICE EXAMPLES FAILED"; fail=1; }
+# Seals, loses, resends and decodes synthetic video through the real packet code.
+cargo run --locked -j 8 -q -p discord-voice --example video_interop || { echo "VIDEO ROUND TRIP FAILED"; fail=1; }
 # Build every test binary once, then run the independent groups at the same time.
-packages=(discord-gateway client-core discord-voice ui extensions extension-host agent-host)
+packages=(discord-gateway client-core discord-voice ui extensions extension-host agent-host discord-api test-support)
 build() { cargo test --locked -j 8 -q --no-run --message-format=json "$@"; }
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
@@ -49,6 +62,8 @@ run crates/extensions extensions ""
 run crates/extension-host extension_host network
 run crates/extension-host extension_host media
 run crates/agent-host agent_host ""
+run crates/discord-api discord_api explicit_dm_ring
+run crates/test-support test_support existing_dm_calls_survive
 run apps/desktop serein media_tap
 run apps/desktop serein tray_window
 for i in "${!pids[@]}"; do
