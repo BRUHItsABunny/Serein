@@ -6541,6 +6541,7 @@ agent-access-author = Autor
 agent-access-new-text = Nový text
 agent-access-area-moderation = Moderování
 agent-access-ban-member = Zabanovat člena
+server-admin-dialog-kick-member = Vykopnout člena
 agent-access-prune-count = Počet odebraných členů
 agent-access-area-profile = Váš profil, stav a seznam serverů
 agent-access-account-hint = Tyto možnosti platí pro celý účet, nejen pro servery vybrané níže.

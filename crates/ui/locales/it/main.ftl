@@ -6506,6 +6506,7 @@ agent-access-author = Scritto da
 agent-access-new-text = Nuovo testo
 agent-access-area-moderation = Moderazione
 agent-access-ban-member = Bandisci membro
+server-admin-dialog-kick-member = Espelli membro
 agent-access-prune-count = Membri da rimuovere
 agent-access-area-profile = Il tuo profilo, stato ed elenco dei server
 agent-access-account-hint = Queste valgono per tutto il tuo account, non solo per i server scelti sotto.

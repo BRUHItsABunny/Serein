@@ -6574,6 +6574,7 @@ agent-access-author = Автор
 agent-access-new-text = Новый текст
 agent-access-area-moderation = Модерация
 agent-access-ban-member = Забанить участника
+server-admin-dialog-kick-member = Выгнать участника
 agent-access-prune-count = Участников будет удалено
 agent-access-area-profile = Ваш профиль, статус и список серверов
 agent-access-account-hint = Это относится ко всему аккаунту, а не только к выбранным ниже серверам.

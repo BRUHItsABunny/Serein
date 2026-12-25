@@ -6448,6 +6448,7 @@ agent-access-author = 作者
 agent-access-new-text = 新內容
 agent-access-area-moderation = 成員管理
 agent-access-ban-member = 停權成員
+server-admin-dialog-kick-member = 移出成員
 agent-access-prune-count = 將移除的成員數
 agent-access-area-profile = 你的個人資料、狀態和伺服器清單
 agent-access-account-hint = 這些選項適用於你的整個帳號，而不只是下方選擇的伺服器。

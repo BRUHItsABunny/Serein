@@ -57,6 +57,9 @@ fn join(state: &mut State, id: Id, name: String) {
 			name,
 			icon: None,
 			emojis: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		}),
 		Event::Permissions(client_core::permissions::Event::Guild(
 			model::permissions::Guild {
@@ -412,6 +415,7 @@ fn command() -> model::application_commands::Command {
 		}],
 		contexts: None,
 		integration_types: None,
+		raw: String::new(),
 		application_name: "Reminder".into(),
 		application_icon: None,
 		default_member_permissions: None,

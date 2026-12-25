@@ -6424,6 +6424,7 @@ agent-access-author = Yazan
 agent-access-new-text = Yeni metin
 agent-access-area-moderation = Moderasyon
 agent-access-ban-member = Üyeyi yasakla
+server-admin-dialog-kick-member = Üyeyi At
 agent-access-prune-count = Çıkarılacak üyeler
 agent-access-area-profile = Profilin, durumun ve sunucu listen
 agent-access-account-hint = Bunlar yalnızca aşağıda seçtiğin sunucular için değil, tüm hesabın için geçerlidir.

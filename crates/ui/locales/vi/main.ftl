@@ -6496,6 +6496,7 @@ agent-access-author = Người viết
 agent-access-new-text = Nội dung mới
 agent-access-area-moderation = Kiểm duyệt
 agent-access-ban-member = Cấm thành viên
+server-admin-dialog-kick-member = đá thành viên
 agent-access-prune-count = Số thành viên sẽ bị xóa
 agent-access-area-profile = Hồ sơ, trạng thái và danh sách máy chủ của bạn
 agent-access-account-hint = Các mục này áp dụng cho toàn bộ tài khoản, không chỉ các máy chủ bạn chọn bên dưới.

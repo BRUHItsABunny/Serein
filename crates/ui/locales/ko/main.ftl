@@ -6460,6 +6460,7 @@ agent-access-author = 작성자
 agent-access-new-text = 새 내용
 agent-access-area-moderation = 멤버 관리 조치
 agent-access-ban-member = 멤버 차단
+server-admin-dialog-kick-member = 멤버 추방
 agent-access-prune-count = 내보낼 멤버 수
 agent-access-area-profile = 내 프로필, 상태 및 서버 목록
 agent-access-account-hint = 아래에서 선택한 서버뿐 아니라 계정 전체에 적용됩니다.

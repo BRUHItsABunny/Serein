@@ -6420,6 +6420,7 @@ agent-access-author = 投稿者
 agent-access-new-text = 新しい本文
 agent-access-area-moderation = モデレーション
 agent-access-ban-member = メンバーをBAN
+server-admin-dialog-kick-member = メンバーをキック
 agent-access-prune-count = 削除されるメンバー数
 agent-access-area-profile = あなたのプロフィール、ステータス、サーバー一覧
 agent-access-account-hint = これらは下で選んだサーバーだけでなく、アカウント全体に適用されます。
