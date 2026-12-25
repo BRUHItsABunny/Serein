@@ -4,6 +4,14 @@ fn main() {
 	}
 
 	if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+		// Startup needs more than the default 1 MiB main stack in unoptimized builds.
+		// Reserve the 8 MiB Linux and macOS give it; pages are committed only when used.
+		let stack = if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+			"/STACK:8388608"
+		} else {
+			"-Wl,--stack,8388608"
+		};
+		println!("cargo:rustc-link-arg-bins={stack}");
 		windows_icon();
 	}
 	println!("cargo:rerun-if-changed=../../packaging/macos/Info.plist");
