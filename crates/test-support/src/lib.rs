@@ -2064,7 +2064,8 @@ mod tests {
 		state.leave_call();
 		state.apply_voice(call(Id(22), None, false));
 		state.apply_voice(call(Id(22), None, true));
-		assert!(!state.voice.has_dm_call(Id(22)));
+		assert!(state.voice.has_dm_call(Id(22)));
+		assert!(state.voice.dm_call_unavailable(Id(22)));
 		let template = state
 			.channels
 			.iter()

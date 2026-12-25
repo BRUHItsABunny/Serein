@@ -1156,7 +1156,9 @@ impl DiscordApi {
 		stop: bool,
 	) -> Result<(), Failure> {
 		let route = if stop { "stop-ringing" } else { "ring" };
+		// The official client names the click source only when it starts ringing.
 		let body = match recipient {
+			Some(recipient) if stop => serde_json::json!({"recipients":[recipient]}),
 			Some(recipient) => {
 				serde_json::json!({"recipients":[recipient],"analytics_location":"call_button"})
 			}
@@ -4315,7 +4317,10 @@ mod tests {
 		api.base = format!("http://{}", listener.local_addr().unwrap());
 		let server = tokio::spawn(async move {
 			for (route, body) in [
-				("ring", serde_json::json!({"recipients":null})),
+				(
+					"ring",
+					serde_json::json!({"recipients":null,"analytics_location":"call_button"}),
+				),
 				("stop-ringing", serde_json::json!({"recipients":["1"]})),
 				("stop-ringing", serde_json::json!({})),
 			] {
