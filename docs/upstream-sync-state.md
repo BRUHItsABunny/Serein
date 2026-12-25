@@ -7,8 +7,8 @@
 - Sync source (`upstream`, fetch only, never push): `https://github.com/ViceVerse-cz/Serein`
 - Upstream ref: `upstream/main` @ `cf390ce99a58b708709008cbfaae35b97836ee71` (fetched 2026-12-24;
   base `4e3780d782de6ad4c012d50b89fd7667e962de76`)
-- Progress: **124 / 140** upstream commits applied one-per-subagent (batches 1–5 complete, 0 blocked)
-- Last applied: `0e46e83d` (extension catalog pin)
+- Progress: **140 / 140** upstream commits applied one-per-subagent (all batches complete, 0 blocked)
+- Last applied: `cf390ce9` (Ctrl+, opens settings)
 - Target: `v1.0.0-nightly.20261224.143`, built from `cf390ce9`; newer upstream commits are out of scope
 - Guard: `scripts/sync/verify-fork.sh` + `docs/upstream-sync-guard.md`; every applied commit passed `cargo check -p serein` + guard + focused crate tests.
 
@@ -21,14 +21,11 @@ git remote set-url --push upstream DISABLED
 git fetch upstream
 ```
 
-## Remaining 16 (oldest → newest)
+## Remaining
 
-```
-1924eaeb c033f7a4 f8adfc98 490b0e94 4bec6d6d eaa33f39 46992684 18eadeb1 1177aac7 35153b2f
-c7cccf06 9d325058 0eb5eafc 44bcc4d9 f43368e6 cf390ce9
-```
+None. The branch has every commit of the target nightly.
 
-## Resume
+## Syncing a later nightly
 
 Run the Workflow tool with `scriptPath: "scripts/sync/sync-upstream-batch.js"` (checked in here;
 the old copy was the session-local `sync-upstream-batch-wf_292b8505-f60.js`) and `args.commits`
