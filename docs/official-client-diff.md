@@ -1,5 +1,9 @@
 # Official desktop client vs Serein — API, transport, calls and push suppression
 
+Original task prompt (2026-12-23, verbatim):
+
+> reverse engineer the local discord app to document the differences between the official client and this repo. Focus on api, transport and call protocol. Also put additional focus on features such as rejoining a call we were already in via a different client and investigate why our mobile push notifications stop entirely after our serein is open where the regular client has a feature to pause only while discord is active
+
 Static reverse-engineering notes, 2026-12-23.
 
 Sources read:
@@ -7,8 +11,19 @@ Sources read:
 - Installed stable desktop `1.0.9275` (`%LOCALAPPDATA%\Discord\app-1.0.9275`), including
   `resources/app`, `modules\discord_desktop_core\core.asar`, `modules\discord_voice`,
   `discord_erlpack`, `discord_zstd`.
-- Public web bundle served by `/app`: `web.c1abb343fd4e9e5d.js` (`BUILD_NUMBER` 700817) and
-  `fast-connect.5ec2da14d8732527.js`. Line numbers below are for the prettier-formatted copy.
+- Public web bundle served by `/app` (`https://discord.com/app`):
+  `web.c1abb343fd4e9e5d.js` (`BUILD_NUMBER` 700817) and `fast-connect.5ec2da14d8732527.js`.
+  Line numbers below are for the prettier-formatted copies left at
+  `%TEMP%\dweb.js` (13.6 MB) and `%TEMP%\dfast.js` (34 KB); re-extract from `/app` if they are
+  gone.
+- Live capture for gateway ETF/zstd checks: `%USERPROFILE%\Downloads\cdn.discordapp.com_2026_12_24_01_24_50.har`
+  (`_webSocketMessages`, flow 1 = zstd-stream of ETF frames; flow 0 = raw/uncompressed frames).
+  Root `official.json` + `serein.jsonl` are the latest redacted `scripts/parity` traces (untracked
+  user files).
+- Repo/remotes: fork pushed at `origin` = `https://github.com/BRUHItsABunny/Serein` on branch
+  `feat/official-parity`; app-code sync source is `upstream` =
+  `https://github.com/ViceVerse-cz/Serein` @ `cf390ce9` (fetch only — see
+  `docs/upstream-sync-state.md`).
 - Serein: `crates/discord-gateway/src/lib.rs`, `crates/discord-gateway/src/voice.rs`,
   `crates/discord-api/src/lib.rs`, `crates/discord-voice/src/transport.rs`,
   `crates/client-core/src/fingerprint.rs`, `crates/client-core/src/voice.rs`,

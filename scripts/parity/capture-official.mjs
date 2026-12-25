@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Capture normalized outbound wire events from the running official Discord desktop.
 // Start Discord with --remote-debugging-port=9222, then:
-//   node tools/parity/capture-official.mjs --out official.jsonl [--seconds 300]
+//   node scripts/parity/capture-official.mjs --out official.jsonl [--seconds 300]
 // Wait for "watching", reload Discord (Ctrl+R), then exercise: identify, focus/blur,
 // join/leave call, ring a DM, share screen. Ctrl+C writes the JSONL file.
 import fs from 'node:fs';

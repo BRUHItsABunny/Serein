@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compare a Serein parity trace (SEREIN_PARITY_LOG=serein.jsonl) with an official capture
 // (capture-official.mjs). Exits 1 when a parity field differs.
-//   node tools/parity/compare.mjs serein.jsonl official.jsonl
+//   node scripts/parity/compare.mjs serein.jsonl official.jsonl
 import fs from 'node:fs';
 
 const [sereinPath, officialPath] = process.argv.slice(2);
