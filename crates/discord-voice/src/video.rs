@@ -316,8 +316,11 @@ impl History {
 			header[8..12].copy_from_slice(&ssrc.to_be_bytes());
 			*sequence = sequence.wrapping_add(1);
 			let mut payload = Vec::with_capacity(sent.packet.payload.len() + 2);
+			// The original sequence starts the RTX payload, after the extension body.
+			let (extensions, media) = sent.packet.payload.split_at_checked(EXT_BODY)?;
+			payload.extend_from_slice(extensions);
 			payload.extend_from_slice(&seq.to_be_bytes());
-			payload.extend_from_slice(&sent.packet.payload);
+			payload.extend_from_slice(media);
 			return Some(Packet { header, payload });
 		}
 		None
@@ -506,6 +509,20 @@ mod tests {
 		}
 		assert!(!fragmented);
 		frame
+	}
+	#[test]
+	fn a_repaired_packet_survives_transport_with_its_original_sequence() {
+		let now = Instant::now();
+		let (mut sequence, mut rtx, mut history) = (7, 70, History::default());
+		let sent = packetize(&[0, 0, 0, 1, 0x65, 1, 2, 3], &mut sequence, 90_000, 42).unwrap();
+		history.remember(sent.into_iter().next().unwrap(), now);
+		assert!(!history.request(&[7], now));
+		let repair = history.repair(43, &mut rtx, now).unwrap();
+		let mut crypto = crate::crypto::Encryption::new(&[7; 32]);
+		let wire = crypto.seal(&repair.header, &repair.payload).unwrap();
+		let rtp = crypto.open(&wire).unwrap();
+		assert_eq!((rtp.payload_type, rtp.ssrc, rtp.sequence), (102, 43, 70));
+		assert_eq!(rtp.payload, [0, 7, 0x65, 1, 2, 3]);
 	}
 	#[test]
 	fn fragments_annex_b_h264_with_a_final_marker() {

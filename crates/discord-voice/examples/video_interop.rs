@@ -115,7 +115,7 @@ fn main() {
 		let mut sequence = u16::MAX - 2;
 		let mut pacer = video::Pacer::new();
 		let now = tokio::time::Instant::now();
-		let packets = video::packetize(&noisy, &mut sequence, 90_000, 42).unwrap();
+		let packets = video::packetize_ext(&noisy, &mut sequence, 90_000, 42, &mut 0).unwrap();
 		let total = packets.len();
 		pacer.queue(packets, now);
 		let mut sent = 0;
@@ -149,7 +149,7 @@ fn main() {
 		assert_eq!(sent, total);
 		assert_eq!(restored.unwrap(), noisy);
 		pacer.queue(
-			video::packetize(&encrypted, &mut sequence, 93_000, 42).unwrap(),
+			video::packetize_ext(&encrypted, &mut sequence, 93_000, 42, &mut 0).unwrap(),
 			now,
 		);
 		pacer.clear(); // Rekey/cancellation must discard every pending encrypted fragment.
@@ -165,7 +165,7 @@ fn main() {
 	let mut transport = crypto::Encryption::new(&[8; 32]);
 	let mut sequence = 0;
 	let mut received = None;
-	for packet in video::packetize(&encrypted, &mut sequence, 90_000, 42).unwrap() {
+	for packet in video::packetize_ext(&encrypted, &mut sequence, 90_000, 42, &mut 0).unwrap() {
 		let wire = transport.seal(&packet.header, &packet.payload).unwrap();
 		let rtp = transport.open(&wire).unwrap();
 		if let Some((user, frame)) = receiver.push(

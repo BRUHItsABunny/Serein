@@ -35,7 +35,7 @@ pub(crate) fn main() {
 		assert!(settings.valid());
 		assert_eq!(
 			settings.bit_rate(),
-			if fps == 60 { 4_000_000 } else { 2_000_000 }
+			*model::voice_settings::SCREEN_BIT_RATES.end()
 		);
 	}
 	let (send, receive) = std::sync::mpsc::sync_channel(8);

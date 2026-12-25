@@ -11,10 +11,13 @@ fn rtcp(kind: u8, count: u8, body: &[u8]) -> Vec<u8> {
 }
 
 fn packet(sequence: u16, capacity: usize) -> video::Packet {
-	let mut header = [0x80, 0xe5, 0, 0, 0, 1, 0x5f, 0x90, 0, 0, 0, 42];
+	let mut header = [
+		0x90, 0xe5, 0, 0, 0, 1, 0x5f, 0x90, 0, 0, 0, 42, 0xbe, 0xde, 0, 2,
+	];
 	header[2..4].copy_from_slice(&sequence.to_be_bytes());
-	let mut payload = Vec::with_capacity(capacity.max(2));
-	payload.extend([0x65, 1]);
+	// Eight bytes of RTP extensions come before the media.
+	let mut payload = Vec::with_capacity(capacity.max(10));
+	payload.extend([0x32, 0, 0, 0, 0x51, 0, 0, 0, 0x65, 1]);
 	video::Packet { header, payload }
 }
 
@@ -55,12 +58,12 @@ pub(super) fn run() {
 		.unwrap();
 	assert!(crypto.feedback(&malformed, 42).is_none());
 
-	let mut rate = video::Rate::new(4_000_000, now);
+	let mut rate = video::Rate::new(4_000_000, 4_000_000, now);
 	rate.observe(feedback.loss, feedback.bitrate);
 	assert_eq!(rate.tick(now + Duration::from_secs(1)), Some(1_280_000));
 	assert_eq!(rate.tick(now + Duration::from_secs(2)), None); // No feedback, no growth.
 	rate.observe(Some(0), None);
-	assert_eq!(rate.tick(now + Duration::from_secs(3)), Some(1_344_000));
+	assert_eq!(rate.tick(now + Duration::from_secs(3)), Some(1_600_000)); // +50% a second, held by the REMB limit.
 	for second in 4..40 {
 		rate.observe(Some(0), Some(2_000_000));
 		rate.tick(now + Duration::from_secs(second));
@@ -76,19 +79,19 @@ pub(super) fn run() {
 		rate.observe(Some(255), None);
 		rate.tick(now + Duration::from_secs(second));
 	}
-	assert_eq!(rate.target, 250_000);
+	assert_eq!(rate.target, 150_000);
 	rate.observe(None, Some(1));
 	rate.tick(now + Duration::from_secs(110));
-	assert_eq!(rate.target, 250_000);
-	let mut low_preset = video::Rate::new(100_000, now);
+	assert_eq!(rate.target, 150_000);
+	let mut low_preset = video::Rate::new(100_000, 100_000, now);
 	low_preset.observe(Some(255), Some(0));
 	low_preset.tick(now + Duration::from_secs(1));
-	assert_eq!(low_preset.target, 100_000);
+	assert_eq!(low_preset.target, 150_000); // The floor also lifts smaller presets.
 
 	let mut frame = vec![0, 0, 0, 1, 0x65];
 	frame.resize(2500, 7);
 	let mut sequence = u16::MAX;
-	let packets = video::packetize(&frame, &mut sequence, 90_000, 42).unwrap();
+	let packets = video::packetize_ext(&frame, &mut sequence, 90_000, 42, &mut 0).unwrap();
 	assert_eq!(packets.len(), 3);
 	let mut receiver = Receivers::default();
 	receiver.announce(1, 42).unwrap();
@@ -178,13 +181,13 @@ pub(super) fn run() {
 	let fresh = history
 		.repair(43, &mut rtx_sequence, now + Duration::from_millis(1100))
 		.unwrap();
-	assert_eq!(&fresh.payload[..2], &2u16.to_be_bytes()); // Expired head cannot block fresh repairs.
+	assert_eq!(&fresh.payload[8..10], &2u16.to_be_bytes()); // Expired head cannot block fresh repairs.
 
 	let mut pacer = video::Pacer::new();
 	let now = Instant::now();
 	frame.resize(120_000, 7);
 	pacer.queue(
-		video::packetize(&frame, &mut sequence, 93_000, 42).unwrap(),
+		video::packetize_ext(&frame, &mut sequence, 93_000, 42, &mut 0).unwrap(),
 		now,
 	);
 	let (mut sent, mut repairs) = (0, 0);
