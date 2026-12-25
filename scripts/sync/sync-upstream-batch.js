@@ -45,7 +45,7 @@ ${args.setup ? `Build environment: ${args.setup}\n` : ''}Procedure:
    and report blocked. Leave untracked files alone.
 2. git cherry-pick -x ${sha}. If empty, git cherry-pick --skip and report skipped. On conflict, resolve,
    git add the resolved files, then GIT_EDITOR=true git cherry-pick --continue.
-3. CARGO_TARGET_DIR=C:/st cargo check --locked -j 8 -p serein must pass.
+3. CARGO_TARGET_DIR=C:/st cargo check --locked -j 12 -p serein must pass.
 4. CARGO_TARGET_DIR=C:/st bash scripts/sync/verify-fork.sh must pass. Fix the code, not the guard. Change
    the guard only when code it greps for moved, keeping the check equally strict, and say so in notes.
 5. Run focused tests for the crates the commit touched, including the ui i18n test if locales changed.

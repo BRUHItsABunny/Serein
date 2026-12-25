@@ -28,7 +28,7 @@ them around our hooks, never delete the hooks. Never push or open PRs from a syn
 2. On conflict: read both sides; keep fork invariants (above) and adapt upstream code around them; `git add` resolved files + `GIT_EDITOR=true git cherry-pick --continue`.
    If cherry-pick reports empty (`--skip`), run `git cherry-pick --skip` and report skipped.
    If genuinely blocked, `git cherry-pick --abort` and report blocked; do NOT force.
-3. `CARGO_TARGET_DIR=C:/st cargo check --locked -j 8 -p serein` must pass.
+3. `CARGO_TARGET_DIR=C:/st cargo check --locked -j 12 -p serein` must pass.
 4. Run `CARGO_TARGET_DIR=C:/st scripts/sync/verify-fork.sh` (fast guard; fix regressions by keeping fork behaviour, update guard only if upstream intentionally improved it).
-5. Run tests for touched crates if practical (`cargo test --locked -j 8 -p <crate> --lib <relevant filter>`); fix breakage and amend (`git commit --amend --no-edit`) so each upstream commit lands clean.
+5. Run tests for touched crates if practical (`cargo test --locked -j 12 -p <crate> --lib <relevant filter>`); fix breakage and amend (`git commit --amend --no-edit`) so each upstream commit lands clean.
 6. Never push, never reset/rebase, never delete fork hooks/parity trace kinds. Final report: sha, status applied/skipped/blocked, conflicts, tests run, notes.

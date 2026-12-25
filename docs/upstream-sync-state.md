@@ -7,8 +7,9 @@
 - Sync source (`upstream`, fetch only, never push): `https://github.com/ViceVerse-cz/Serein`
 - Upstream ref: `upstream/main` @ `cf390ce99a58b708709008cbfaae35b97836ee71` (fetched 2026-12-24;
   base `4e3780d782de6ad4c012d50b89fd7667e962de76`)
-- Progress: **107 / 140** upstream commits applied one-per-subagent (batches 1–4 complete, 0 blocked)
-- Last applied: `5f6e3ab8` (busy voice channels)
+- Progress: **124 / 140** upstream commits applied one-per-subagent (batches 1–5 complete, 0 blocked)
+- Last applied: `0e46e83d` (extension catalog pin)
+- Target: `v1.0.0-nightly.20261224.143`, built from `cf390ce9`; newer upstream commits are out of scope
 - Guard: `scripts/sync/verify-fork.sh` + `docs/upstream-sync-guard.md`; every applied commit passed `cargo check -p serein` + guard + focused crate tests.
 
 The `upstream` remote is not in `.git/config` right now — only the fetched ref
@@ -20,13 +21,11 @@ git remote set-url --push upstream DISABLED
 git fetch upstream
 ```
 
-## Remaining 33 (oldest → newest)
+## Remaining 16 (oldest → newest)
 
 ```
-69001db8 7c06c2cf b5e50059 d3462242 dfc21de2 b98e3da4 38c29e6f 76c41120 16839645 fe08452f
-c34f945d 9e067469 4dfcdc51 228b0a8d 40be06c9 4a52b371 0e46e83d 1924eaeb c033f7a4 f8adfc98
-490b0e94 4bec6d6d eaa33f39 46992684 18eadeb1 1177aac7 35153b2f c7cccf06 9d325058 0eb5eafc
-44bcc4d9 f43368e6 cf390ce9
+1924eaeb c033f7a4 f8adfc98 490b0e94 4bec6d6d eaa33f39 46992684 18eadeb1 1177aac7 35153b2f
+c7cccf06 9d325058 0eb5eafc 44bcc4d9 f43368e6 cf390ce9
 ```
 
 ## Resume

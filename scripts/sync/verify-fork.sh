@@ -29,13 +29,13 @@ gone="$(comm -23 <(echo "$before") <(keys <$catalog) \
   | comm -12 - <(grep -rhoE --include='*.rs' '"[a-z][a-z0-9]*(-[a-z0-9]+)+"' crates apps | tr -d '"' | sort -u))"
 if [ -n "$gone" ]; then echo "LABELS USED BUT MISSING FROM THE CATALOG:" $gone; fail=1; fi
 # Code the ordinary build leaves out.
-cargo check --locked -j 8 -q -p serein --features demo || { echo "DEMO BUILD FAILED"; fail=1; }
-cargo check --locked -j 8 -q -p discord-voice --examples || { echo "VOICE EXAMPLES FAILED"; fail=1; }
+cargo check --locked -j 12 -q -p serein --features demo || { echo "DEMO BUILD FAILED"; fail=1; }
+cargo check --locked -j 12 -q -p discord-voice --examples || { echo "VOICE EXAMPLES FAILED"; fail=1; }
 # Seals, loses, resends and decodes synthetic video through the real packet code.
-cargo run --locked -j 8 -q -p discord-voice --example video_interop || { echo "VIDEO ROUND TRIP FAILED"; fail=1; }
+cargo run --locked -j 12 -q -p discord-voice --example video_interop || { echo "VIDEO ROUND TRIP FAILED"; fail=1; }
 # Build every test binary once, then run the independent groups at the same time.
 packages=(discord-gateway client-core discord-voice ui extensions extension-host agent-host discord-api test-support)
-build() { cargo test --locked -j 8 -q --no-run --message-format=json "$@"; }
+build() { cargo test --locked -j 12 -q --no-run --message-format=json "$@"; }
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
 build "${packages[@]/#/-p=}" --lib >"$logs/lib.json" || { echo "TEST BUILD FAILED"; exit 1; }
