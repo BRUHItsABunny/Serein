@@ -4063,6 +4063,27 @@ toasts-show-dismiss = 閉じる
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = 上に
+# Host-owned updater status
+updates-not-checked = まだアップデートを確認していません。
+updates-status-channel-not-checked = このチャンネルではまだアップデートを確認していません。
+updates-status-demo-available = テストプレビュー：Serein 99.0.0 が利用可能です。ネットワーク要求は送信されていません。
+updates-status-demo-ready = テストプレビュー：アップデートの再起動準備ができました。ファイルはダウンロードされていません。
+updates-status-demo-restart = テストプレビュー：再起動をシミュレートしました。インストールは変更されていません。
+updates-status-preferences-required = 確認を有効にするには、アップデート設定を読み込むか設定を選択してください。
+updates-status-downloaded = アップデートのダウンロードと検証が完了しました。都合のよいときに再起動してください。
+updates-status-ready = アップデートの準備ができました。Serein を終了してインストールし、再起動してください。
+updates-status-worker-stopped = アップデート処理が停止しました。もう一度お試しください。
+updates-status-preparing = 再起動の準備中…
+updates-status-downloading = Serein { $version } をダウンロード中…
+updates-status-rate-limited = アップデートの再確認まで1分間お待ちください。
+updates-status-checking = アップデートを確認中…
+updates-status-up-to-date = このチャンネルの Serein は最新です。
+updates-status-available-flatpak = Serein { $version } が利用可能です。`{ $command }` またはソフトウェアセンターで更新してください。
+updates-status-available-nix = Serein { $version } が利用可能です。Nix で更新してください。
+updates-status-available-command = Serein { $version } が利用可能です。`{ $command }` を実行して更新してください。
+updates-status-available = Serein { $version } が利用可能です。
+updates-status-failed = アップデートに失敗しました：{ $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = 更新するには再起動してください
 # Context: shows_update_banner
@@ -4145,6 +4166,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = このアップデート
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッグ ビルドでは更新チェックが無効になります。
+
+updates-helper-exited-with-code = アップデートヘルパーが準備できる前に終了しました（終了コード { $code }）。Serein は開いたままになります。
+updates-helper-exited = アップデートヘルパーが準備できる前に終了しました。Serein は開いたままになります。
+updates-helper-did-not-start-within-seconds = アップデートヘルパーは { $seconds } 秒以内に開始しませんでした。Serein は開いたままになります。
+updates-helper-output = ヘルパーの出力：{ $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
