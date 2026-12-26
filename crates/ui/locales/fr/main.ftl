@@ -4194,6 +4194,27 @@ toasts-show-dismiss = Ignorer
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = en haut
+# Host-owned updater status
+updates-not-checked = Aucune recherche de mises à jour n’a encore été effectuée.
+updates-status-channel-not-checked = Aucune recherche de mises à jour n’a encore été effectuée sur ce canal.
+updates-status-demo-available = Aperçu de test : Serein 99.0.0 est disponible. Aucune requête réseau n’a été envoyée.
+updates-status-demo-ready = Aperçu de test : la mise à jour est prête pour le redémarrage. Aucun fichier n’a été téléchargé.
+updates-status-demo-restart = Aperçu de test : redémarrage simulé. L’installation n’a pas été modifiée.
+updates-status-preferences-required = Chargez les préférences de mise à jour ou choisissez les paramètres pour activer la recherche.
+updates-status-downloaded = Mise à jour téléchargée et vérifiée. Redémarrez quand vous le souhaitez.
+updates-status-ready = Mise à jour prête. Fermez Serein pour l’installer et redémarrer.
+updates-status-worker-stopped = Le processus de mise à jour s’est arrêté. Réessayez.
+updates-status-preparing = Préparation du redémarrage…
+updates-status-downloading = Téléchargement de Serein { $version }…
+updates-status-rate-limited = Attendez une minute entre deux recherches de mises à jour.
+updates-status-checking = Recherche de mises à jour…
+updates-status-up-to-date = Serein est à jour sur ce canal.
+updates-status-available-flatpak = Serein { $version } est disponible. Mettez à jour avec `{ $command }` ou votre logithèque.
+updates-status-available-nix = Serein { $version } est disponible. Mettez-le à jour avec Nix.
+updates-status-available-command = Serein { $version } est disponible. Exécutez `{ $command }` pour le mettre à jour.
+updates-status-available = Serein { $version } est disponible.
+updates-status-failed = Échec de la mise à jour : { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Redémarrer pour mettre à jour
 # Context: shows_update_banner
@@ -4276,6 +4297,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = Dans cette mise à jour
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Les vérifications de mise à jour sont désactivées dans les versions de débogage.
+
+updates-helper-exited-with-code = L’assistant de mise à jour s’est fermé avant d’être prêt (code de sortie { $code }). Serein restera ouvert.
+updates-helper-exited = L’assistant de mise à jour s’est fermé avant d’être prêt. Serein restera ouvert.
+updates-helper-did-not-start-within-seconds = L’assistant de mise à jour ne s’est pas lancé sous { $seconds } secondes. Serein restera ouvert.
+updates-helper-output = Sortie de l’assistant : { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents

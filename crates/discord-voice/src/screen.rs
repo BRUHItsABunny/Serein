@@ -552,6 +552,7 @@ fn record_audio_failure(slot: &PendingAudioFailure, generation: u64, reason: Cow
 }
 
 pub(crate) fn bitrate_plan(settings: Settings) -> client_core::screen::Bitrates {
+	#[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
 	let mut plan = settings.bitrate_plan();
 	#[cfg(target_os = "windows")]
 	{

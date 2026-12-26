@@ -95,9 +95,13 @@ impl DiscordApi {
 				.await
 				.map(|_| Answer::Done),
 			Action::LoadCommands { channel, .. } => self
-				.application_commands(*channel, Some(guild))
+				.application_commands(*channel, Some(guild), true)
 				.await
-				.map(|commands| Answer::Commands(commands.into())),
+				// A partial guild catalog is not clean, so agents get no commands from it.
+				.and_then(|(commands, partial)| match partial {
+					Some(failure) => Err(failure),
+					None => Ok(Answer::Commands(commands.into())),
+				}),
 			Action::RunCommand {
 				channel,
 				invocation,

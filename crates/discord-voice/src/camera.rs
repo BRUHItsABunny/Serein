@@ -271,6 +271,7 @@ struct CameraEncoder {
 	#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 	hardware_empty_since: Option<Instant>,
 	/// Hardware candidates already failed (Windows MFT list; other OS have one).
+	#[cfg(any(target_os = "macos", target_os = "windows"))]
 	hardware_skips: usize,
 }
 
@@ -312,6 +313,7 @@ impl CameraEncoder {
 			hardware,
 			#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 			hardware_empty_since: None,
+			#[cfg(any(target_os = "macos", target_os = "windows"))]
 			hardware_skips: 0,
 		})
 	}

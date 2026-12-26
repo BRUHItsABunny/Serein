@@ -317,8 +317,7 @@ pub fn execute_admin(
 		Action::Voice { user, .. } => Outcome::VoiceUpdated(user),
 		Action::Kick { user } | Action::Ban { user, .. } => Outcome::Kicked(user),
 		Action::BanMany { users, .. } => Outcome::Banned { users, failed: 0 },
-		Action::Prune { execute: false, .. } => Outcome::Pruned(Some(4)),
-		Action::Prune { .. } => Outcome::Pruned(None),
+		Action::Prune { execute, .. } => Outcome::Pruned(Some(if execute { 0 } else { 12 })),
 		Action::ShowMembers { enabled } => Outcome::ChannelList(enabled),
 	};
 	assert!(

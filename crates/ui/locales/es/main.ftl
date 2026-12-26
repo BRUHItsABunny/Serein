@@ -4182,6 +4182,27 @@ toasts-show-dismiss = Descartar
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = encima
+# Host-owned updater status
+updates-not-checked = Aún no se han buscado actualizaciones.
+updates-status-channel-not-checked = Aún no se han buscado actualizaciones en este canal.
+updates-status-demo-available = Vista previa de prueba: Serein 99.0.0 está disponible. No se realizó ninguna solicitud de red.
+updates-status-demo-ready = Vista previa de prueba: la actualización está lista para reiniciar. No se descargó ningún archivo.
+updates-status-demo-restart = Vista previa de prueba: reinicio simulado. No se modificó la instalación.
+updates-status-preferences-required = Carga las preferencias de actualización o elige los ajustes para habilitar la búsqueda.
+updates-status-downloaded = Actualización descargada y verificada. Reinicia cuando quieras.
+updates-status-ready = Actualización lista. Cierra Serein para instalarla y reiniciar.
+updates-status-worker-stopped = El proceso de actualización se detuvo. Inténtalo de nuevo.
+updates-status-preparing = Preparando el reinicio…
+updates-status-downloading = Descargando Serein { $version }…
+updates-status-rate-limited = Espera un minuto entre comprobaciones de actualizaciones.
+updates-status-checking = Buscando actualizaciones…
+updates-status-up-to-date = Serein está actualizado en este canal.
+updates-status-available-flatpak = Serein { $version } está disponible. Actualiza con `{ $command }` o desde tu centro de software.
+updates-status-available-nix = Serein { $version } está disponible. Actualízalo mediante Nix.
+updates-status-available-command = Serein { $version } está disponible. Ejecuta `{ $command }` para actualizar.
+updates-status-available = Serein { $version } está disponible.
+updates-status-failed = Error al actualizar: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Reiniciar para actualizar
 # Context: shows_update_banner
@@ -4264,6 +4285,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = En esta actualización
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Las comprobaciones de actualización están deshabilitadas en las compilaciones de depuración.
+
+updates-helper-exited-with-code = El asistente de actualización se cerró antes de estar listo (código de salida { $code }). Serein permanecerá abierto.
+updates-helper-exited = El asistente de actualización se cerró antes de estar listo. Serein permanecerá abierto.
+updates-helper-did-not-start-within-seconds = El asistente de actualización no se inició en { $seconds } segundos. Serein permanecerá abierto.
+updates-helper-output = Salida del asistente: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents

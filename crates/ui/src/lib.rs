@@ -2208,9 +2208,7 @@ impl MessagingUi {
 									colors.accent,
 								);
 								if response
-									.on_hover_text(crate::i18n::translate_if_key(
-										&self.updates.status,
-									))
+									.on_hover_text(self.updates.status.localized())
 									.clicked()
 								{
 									self.open_update_settings();
@@ -14861,7 +14859,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 		pending::show(
 			ui,
 			state.pending.last().unwrap(),
-			(false, 10, false, u64::MAX, false),
+			(false, 10, false, u64::MAX, false, false),
 			state,
 			(
 				&mut view.avatars,
