@@ -51,7 +51,7 @@ general-open-at-startup = Bilgisayarınız başladığında Serein'i açın
 general-open-at-startup-description = Serein arka planda oturum açar ve bağlantı kurar.
 general-start-minimized = Küçültülmüş başlangıç
 general-start-minimized-description = Arka planda başlayın, yolunuzdan çekilin.
-general-startup-unavailable = Otomatik başlatma Windows ve macOS'ta mevcuttur.
+general-startup-unavailable = Otomatik başlatma Windows, macOS ve Linux'ta kullanılabilir.
 general-window = Pencere
 general-hide-decorations = Başlık çubuğu yok
 general-hide-decorations-description = Döşemeli pencere yöneticileri için: Serein'in kendi başlık çubuğu dahil tüm başlık çubuklarını ve kenarlıkları kaldırır. Serein'i taşımak, yeniden boyutlandırmak veya kapatmak için pencere yöneticinizi kullanın.
@@ -4172,6 +4172,26 @@ toasts-show-dismiss = Kapat
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = üstte
+# Host-owned updater status
+updates-not-checked = Henüz güncelleme denetlenmedi.
+updates-status-channel-not-checked = Bu kanalda henüz güncelleme denetlenmedi.
+updates-status-demo-available = Test önizlemesi: Serein 99.0.0 mevcut. Ağ isteği gönderilmedi.
+updates-status-demo-ready = Test önizlemesi: güncelleme yeniden başlatmaya hazır. Hiçbir dosya indirilmedi.
+updates-status-demo-restart = Test önizlemesi: yeniden başlatma simüle edildi. Kurulum değiştirilmedi.
+updates-status-preferences-required = Denetimi etkinleştirmek için güncelleme tercihlerini yükleyin veya güncelleme ayarlarını seçin.
+updates-status-downloaded = Güncelleme indirildi ve doğrulandı. Hazır olduğunuzda yeniden başlatın.
+updates-status-ready = Güncelleme hazır. Yüklemek ve yeniden başlatmak için Serein’i kapatın.
+updates-status-worker-stopped = Güncelleme işlemi durdu. Lütfen tekrar deneyin.
+updates-status-preparing = Yeniden başlatma hazırlanıyor…
+updates-status-downloading = Serein { $version } indiriliyor…
+updates-status-rate-limited = Güncelleme denetimleri arasında bir dakika bekleyin.
+updates-status-checking = Güncellemeler denetleniyor…
+updates-status-up-to-date = Serein bu kanalda güncel.
+updates-status-available-flatpak = Serein { $version } mevcut. `{ $command }` veya yazılım merkezinizle güncelleyin.
+updates-status-available-nix = Serein { $version } mevcut. Nix aracılığıyla güncelleyin.
+updates-status-available-command = Serein { $version } mevcut. Güncellemek için `{ $command }` komutunu çalıştırın.
+updates-status-available = Serein { $version } mevcut.
+updates-status-failed = Güncelleme başarısız oldu: { $detail }
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Güncellemek için yeniden başlatın
 # Context: shows_update_banner
@@ -4254,6 +4274,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = Bu güncellemede
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Hata ayıklama yapılarında güncelleme kontrolleri devre dışı bırakılır.
+
+updates-helper-exited-with-code = Güncelleme yardımcısı hazır olmadan çıktı (çıkış kodu { $code }). Serein açık kalacak.
+updates-helper-exited = Güncelleme yardımcısı hazır olmadan çıktı. Serein açık kalacak.
+updates-helper-did-not-start-within-seconds = Güncelleme yardımcısı { $seconds } saniye içinde başlamadı. Serein açık kalacak.
+updates-helper-output = Yardımcı çıktısı: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5668,6 +5693,7 @@ voice-turn-on-noise-suppression = Gürültü bastırmayı aç
 voice-noise-suppression-detail = Gürültü bastırma klavye, nefes ve fan seslerini yerel olarak azaltır.
 voice-noise-suppression-unavailable = Gürültü bastırma bu sürümde veya önizlemede kullanılamıyor.
 voice-fullscreen = Tam ekran
+voice-view-fullscreen = Videoyu tam ekran görüntüleyin
 voice-view-screen-share-fullscreen = Bu ekran paylaşımını tam ekran görüntüle
 voice-exit-fullscreen = Tam ekrandan çık
 voice-exit-fullscreen-esc = Tam ekrandan çık (Esc)
@@ -6606,6 +6632,9 @@ voice-camera-not-found = Kamera bulunamadı. Bağlantıyı veya sanal kamera kur
 voice-camera-loaded = Kameralar yüklendi
 voice-camera-discovery-stopped = Kamera araması durdu
 voice-camera-discovery-failed = Kamera araması başarısız
+voice-camera-portal-unavailable = Varsayılan kamerayı kullanmak için masaüstü kamera portalı ve PipeWire gerekir.
+voice-camera-pipewire-failed = Kamera PipeWire üzerinden başlatılamadı.
+voice-camera-portal-denied = Kameraya erişim reddedildi veya iptal edildi.
 keybinds-status-ready = Genel ses kısayolları etkin.
 keybinds-status-disabled = Genel kısayollar kapalı. Serein odaktayken çalışırlar.
 keybinds-status-wayland-pending = Masaüstü iletişim kutusunda genel ses kısayollarını onayla.
@@ -7200,6 +7229,33 @@ role-permissions-voice-messages = Sesli mesaj gönder
 role-permissions-voice-messages-detail = Üyelerin sesli mesaj göndermesine izin verir.
 role-permissions-voice-status = Ses kanalı durumunu ayarla
 role-permissions-voice-status-detail = Üyelerin bir ses kanalının durumunu oluşturmasına ve değiştirmesine izin verir.
+
+watch-controls = Yayın kontrolleri
+watch-rate = Görüntü kare hızı (fps)
+watch-stats = Yayın istatistikleri
+watch-dropped = Atlanan kareler
+watch-fit = Pencereye sığdırın
+watch-detached = Ayrı pencerede açın
+watch-floating = Resim içinde resim
+watch-theater = Sinema modu
+watch-fullscreen = Tam ekran
+
+screen-audio-default = Varsayılan
+screen-audio-apps = Seçili uygulamalar
+screen-audio-process-tree = Seçilen uygulamaların daha sonra başlatılanlar da dahil olmak üzere alt süreçlerinin sesleri de paylaşılır.
+screen-audio-no-apps = Uygulama bulunamadı. Ses çalmaya başlayıp yenileyin.
+screen-audio-select-all = Listedeki tüm uygulamaları seçin
+screen-audio-share = Sesi paylaşın
+
+screen-private-preview = Özel önizleme
+screen-private-paused = Paylaşım duraklatıldı
+screen-replacement-refused = Yeni kaynak paylaşılamadı. Paylaşım duraklatılmış durumda.
+screen-private-resume = Sürdürün
+screen-private-current = Paylaşım devam ediyor
+screen-private-silent = Ses paylaşılmıyor
+screen-private-back = Geri
+screen-private-motion = Akıcı hareket
+screen-private-detail = Net metin
 active-threads-none = Bu sunucuda aktif konu yok.
 channel-menu-context-move-to = Şuraya taşı…
 channel-menu-context-no-category = Kategori yok

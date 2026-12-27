@@ -51,7 +51,7 @@ general-open-at-startup = Otevřít Serein při spuštění počítače
 general-open-at-startup-description = Serein se přihlásí a připojí na pozadí.
 general-start-minimized = Spustit minimalizovaně
 general-start-minimized-description = Spustí se na pozadí, aby vám nepřekážel.
-general-startup-unavailable = Automatické spuštění je dostupné ve Windows a macOS.
+general-startup-unavailable = Automatické spuštění je dostupné na Windows, macOS a Linuxu.
 general-window = Okno
 general-hide-decorations = Bez záhlaví okna
 general-hide-decorations-description = Pro dlaždicové správce oken: odebere všechna záhlaví a okraje včetně záhlaví Serein. K přesunu, změně velikosti nebo zavření použijte správce oken.
@@ -4201,6 +4201,27 @@ toasts-show-dismiss = Zavřít
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = nahoře
+# Host-owned updater status
+updates-not-checked = Aktualizace zatím nebyly zkontrolovány.
+updates-status-channel-not-checked = Aktualizace v tomto kanálu zatím nebyly zkontrolovány.
+updates-status-demo-available = Zkušební náhled: Serein 99.0.0 je k dispozici. Nebyl odeslán žádný síťový požadavek.
+updates-status-demo-ready = Zkušební náhled: aktualizace je připravena k restartu. Nebyly staženy žádné soubory.
+updates-status-demo-restart = Zkušební náhled: restart byl simulován. Instalace se nezměnila.
+updates-status-preferences-required = Načtěte předvolby aktualizací nebo zvolte nastavení aktualizací, abyste povolili kontrolu.
+updates-status-downloaded = Aktualizace byla stažena a ověřena. Restartujte, až vám to bude vyhovovat.
+updates-status-ready = Aktualizace je připravena. Ukončete Serein a nainstalujte ji restartem.
+updates-status-worker-stopped = Proces aktualizace se zastavil. Zkuste to znovu.
+updates-status-preparing = Příprava na restart…
+updates-status-downloading = Stahování Sereinu { $version }…
+updates-status-rate-limited = Mezi kontrolami aktualizací počkejte jednu minutu.
+updates-status-checking = Kontrola aktualizací…
+updates-status-up-to-date = Serein je v tomto kanálu aktuální.
+updates-status-available-flatpak = Serein { $version } je k dispozici. Aktualizujte příkazem `{ $command }` nebo pomocí správce softwaru.
+updates-status-available-nix = Serein { $version } je k dispozici. Aktualizujte jej pomocí Nixu.
+updates-status-available-command = Serein { $version } je k dispozici. Aktualizujte příkazem `{ $command }`.
+updates-status-available = Serein { $version } je k dispozici.
+updates-status-failed = Aktualizace selhala: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Pro aktualizaci restartujte
 # Context: shows_update_banner
@@ -4283,6 +4304,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = V této aktualizaci
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kontroly aktualizací jsou v ladicích sestaveních zakázány.
+
+updates-helper-exited-with-code = Pomocný program aktualizace skončil před připraveností (kód ukončení { $code }). Serein zůstane otevřený.
+updates-helper-exited = Pomocný program aktualizace skončil před připraveností. Serein zůstane otevřený.
+updates-helper-did-not-start-within-seconds = Pomocný program aktualizace se nespustil do { $seconds } sekund. Serein zůstane otevřený.
+updates-helper-output = Výstup pomocného programu: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5720,6 +5746,7 @@ voice-turn-on-noise-suppression = Zapnout potlačení šumu
 voice-noise-suppression-detail = Potlačení šumu lokálně omezuje zvuky klávesnice, dýchání a ventilátorů.
 voice-noise-suppression-unavailable = Potlačení šumu není v tomto sestavení nebo náhledu dostupné.
 voice-fullscreen = Celá obrazovka
+voice-view-fullscreen = Zobrazit video na celé obrazovce
 voice-view-screen-share-fullscreen = Zobrazit tuto sdílenou obrazovku na celé obrazovce
 voice-exit-fullscreen = Ukončit celou obrazovku
 voice-exit-fullscreen-esc = Ukončit celou obrazovku (Esc)
@@ -6737,6 +6764,9 @@ voice-camera-not-found = Nenalezeny žádné kamery. Zkontrolujte připojení ne
 voice-camera-loaded = Kamery načteny
 voice-camera-discovery-stopped = Hledání kamer bylo zastaveno
 voice-camera-discovery-failed = Hledání kamer selhalo
+voice-camera-portal-unavailable = Pro použití výchozí kamery je potřeba systémový portál pro kameru a PipeWire.
+voice-camera-pipewire-failed = Kameru se nepodařilo spustit přes PipeWire.
+voice-camera-portal-denied = Přístup ke kameře byl zamítnut nebo zrušen.
 keybinds-status-ready = Globální hlasové zkratky jsou povoleny.
 keybinds-status-disabled = Globální zkratky jsou vypnuty. Fungují, když je Serein aktivní.
 keybinds-status-wayland-pending = Schvalte globální hlasové zkratky v dialogu prostředí.
@@ -7337,6 +7367,34 @@ role-permissions-voice-messages = Posílat hlasové zprávy
 role-permissions-voice-messages-detail = Umožňuje členům posílat hlasové zprávy.
 role-permissions-voice-status = Nastavovat stav hlasového kanálu
 role-permissions-voice-status-detail = Umožňuje členům vytvořit a měnit stav hlasového kanálu.
+
+watch-controls = Ovládání přenosu
+watch-rate = Snímková frekvence zobrazení (fps)
+watch-stats = Statistiky přenosu
+watch-dropped = Vynechané snímky
+watch-fit = Přizpůsobit oknu
+watch-detached = Otevřít v samostatném okně
+watch-floating = Obraz v obraze
+watch-theater = Režim kina
+watch-fullscreen = Celá obrazovka
+
+screen-audio-default = Výchozí
+screen-audio-apps = Vybrané aplikace
+screen-audio-process-tree = Zvuk zahrnuje i podřízené procesy vybraných aplikací, včetně těch spuštěných později.
+screen-audio-no-apps = Žádné aplikace. Spusťte přehrávání a obnovte seznam.
+screen-audio-select-all = Vybrat všechny uvedené aplikace
+screen-audio-share = Sdílet zvuk
+
+screen-private-preview = Soukromý náhled
+screen-private-paused = Sdílení pozastaveno
+screen-replacement-refused = Nový zdroj se nepodařilo sdílet. Sdílení zůstává pozastavené.
+screen-private-resume = Pokračovat
+screen-private-current = Stále sdílíte
+screen-private-silent = Bez sdíleného zvuku
+screen-private-back = Zpět
+screen-private-motion = Plynulý pohyb
+screen-private-detail = Ostrý text
+
 active-threads-none = Na tomto serveru nejsou žádná aktivní vlákna.
 channel-menu-context-move-to = Přesunout do…
 channel-menu-context-no-category = Bez kategorie
