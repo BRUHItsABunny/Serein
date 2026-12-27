@@ -21,6 +21,8 @@ mod encode_linux;
 mod format;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod portal;
 #[cfg(target_os = "windows")]
 mod windows;
 
@@ -271,6 +273,7 @@ struct CameraEncoder {
 	#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 	hardware_empty_since: Option<Instant>,
 	/// Hardware candidates already failed (Windows MFT list; other OS have one).
+	#[cfg_attr(target_os = "linux", allow(dead_code))]
 	hardware_skips: usize,
 }
 

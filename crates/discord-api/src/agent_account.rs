@@ -95,9 +95,9 @@ impl DiscordApi {
 				.await
 				.map(|_| Answer::Done),
 			Action::LoadCommands { channel, .. } => self
-				.application_commands(*channel, Some(guild))
+				.application_commands(*channel, Some(guild), true)
 				.await
-				.map(|commands| Answer::Commands(commands.into())),
+				.map(|(commands, _)| Answer::Commands(commands.into())),
 			Action::RunCommand {
 				channel,
 				invocation,

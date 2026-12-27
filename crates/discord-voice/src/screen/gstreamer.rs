@@ -726,6 +726,7 @@ mod tests {
 			height: 720,
 			fps,
 			cursor: true,
+			audio_filter: Default::default(),
 			audio: false,
 			max_bit_rate: None,
 			bound: None,
@@ -818,7 +819,10 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: false,
+			audio_filter: Default::default(),
 			audio: false,
+			max_bit_rate: None,
+			bound: None,
 		};
 		let deadline = Instant::now() + Duration::from_secs(10);
 		let mut preview = None;
@@ -1010,7 +1014,10 @@ mod tests {
 			height: 64,
 			fps: selected,
 			cursor: false,
+			audio_filter: Default::default(),
 			audio: false,
+			max_bit_rate: None,
+			bound: None,
 		};
 		let (scale, _) = scale(Mode::Nvidia, &settings);
 		let description = format!(
@@ -1144,6 +1151,7 @@ mod tests {
 				height,
 				fps: 30,
 				cursor: false,
+				audio_filter: Default::default(),
 				audio: false,
 				max_bit_rate: None,
 				bound: None,
