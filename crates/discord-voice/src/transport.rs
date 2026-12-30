@@ -11,7 +11,7 @@ use crate::{
 };
 use client_core::voice::VoiceConnection;
 use futures_util::{SinkExt, StreamExt};
-use opus2::{Application, Bitrate, Channels, Encoder, SoftClip};
+use opus2::{Application, Channels, Encoder, SoftClip};
 use serde_json::{Value, json};
 use std::{
 	net::{IpAddr, SocketAddr},
@@ -456,6 +456,8 @@ pub async fn run(
 	stream_audio: Option<Receiver<crate::PlaybackFrame>>,
 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
 ) -> Result<(), &'static str> {
+	let mut sources = crate::stream_playout::Sources::default();
+	sources[0] = stream_audio;
 	run_with_identity(
 		credentials,
 		capture,
@@ -463,7 +465,7 @@ pub async fn run(
 		controls,
 		camera,
 		remote_video,
-		[stream_audio, None],
+		sources,
 		emit,
 		Identity::generate(),
 	)
@@ -818,7 +820,10 @@ async fn run_inner(
 							   video.announced=true;
 						   }
 						   let normalized=crate::video_sps::normalize(&frame.data)?;
+<<<<<<< HEAD
 						   crate::tap::push_own(crate::tap::Source::Camera,credentials.user.0,"h264",frame.timestamp,None,frame.keyframe,&normalized);
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 						   if transport_only {
 							   video.packetize(&normalized,frame.timestamp,encryption.as_mut().ok_or("Missing camera transport key")?)?;
 						   } else {
@@ -862,6 +867,7 @@ async fn run_inner(
 							   }
 							   soft_clip.apply(&mut stereo);
 							   let length=encoder.encode_float(&stereo,&mut encoded).map_err(|_|"Opus encoding failed")?;
+<<<<<<< HEAD
 							   crate::tap::push_own(crate::tap::Source::Voice,credentials.user.0,"opus",timestamp,Some(sequence),false,&encoded[..length]);
 							   if transport_only {
 								   encoded[..length].to_vec()
@@ -869,6 +875,14 @@ async fn run_inner(
 								   dave.session.encrypt_opus(&encoded[..length]).map_err(|_|"DAVE audio encryption failed")?.into_owned()
 							   }
 						   } else {crate::tap::push_own(crate::tap::Source::Voice,credentials.user.0,"opus",timestamp,Some(sequence),false,&davey::OPUS_SILENCE_PACKET);davey::OPUS_SILENCE_PACKET.to_vec()};
+=======
+								   if transport_only {
+									   encoded[..length].to_vec()
+								   } else {
+									   dave.session.encrypt_opus(&encoded[..length]).map_err(|_|"DAVE audio encryption failed")?.into_owned()
+								   }
+							   } else {davey::OPUS_SILENCE_PACKET.to_vec()};
+>>>>>>> v1.0.0-nightly.20261230.151
 						   let mut header=[0;12];header[0]=0x80;header[1]=120;header[2..4].copy_from_slice(&sequence.to_be_bytes());header[4..8].copy_from_slice(&timestamp.to_be_bytes());header[8..12].copy_from_slice(&ssrc.to_be_bytes());
 						   let wire=encryption.as_mut().ok_or("Missing voice transport key")?.seal(&header,&data)?;
 						   metrics.finish(crate::diagnostics::Stage::Encode, start);
@@ -882,7 +896,7 @@ async fn run_inner(
 						   if stalled {mixer.clear();output.reset();}
 						   let start = metrics.start();
 						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
-		let extra=stream_playout.frames(&stream_audio,control.stream_volume,stalled);
+		let extra=stream_playout.frames(&stream_audio,control.stream_gains,stalled);
 		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
 		let frame=output.process(crate::PlaybackFrame::mix(frame,extra),control.output_volume);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
@@ -907,6 +921,7 @@ async fn run_inner(
 					   let length=match result {Ok(length)=>length,Err(error) if transient_receive(&error)=>continue,Err(_)=>return Err("Voice UDP receive failed")};
 					   if length>MAX_PACKET {continue;}
 					   if discovering {
+<<<<<<< HEAD
 						   let (address,port)=discovery(&packet[..length],ssrc)?;
 						   json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":if video_capable{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120}),json!({"name":"H264","type":"video","priority":1000,"payload_type":101,"rtx_payload_type":102,"encode":camera.is_some(),"decode":decoder.is_some()})]}else{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120})]},"rtc_connection_id":rtc_id,"experiments":[]}})).await?;
 						   client_core::parity::event("SelectProtocol", json!({
@@ -914,6 +929,12 @@ async fn run_inner(
 							   "experiments":0,"codecs":if video_capable {2} else {1},
 							   "codec_names":if video_capable {vec!["opus","H264"]} else {vec!["opus"]},
 						   }));
+=======
+						   // Media or a stale reply can beat discovery on this socket.
+						   // Keep waiting under the original deadline.
+						   let Ok((address,port))=discovery(&packet[..length],ssrc) else {continue;};
+						   json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":if video_capable{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120}),json!({"name":"H264","type":"video","priority":1000,"payload_type":101,"rtx_payload_type":102,"encode":camera.is_some(),"decode":decoder.is_some()})]}else{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120})]}}})).await?;
+>>>>>>> v1.0.0-nightly.20261230.151
 						   discovering=false;continue;
 					   }
 					   let Some(crypto)=&encryption else{continue;};
@@ -952,14 +973,21 @@ async fn run_inner(
 					   if rtp.payload_type!=120 {continue;}
 					   let (source,seq,frame)=(rtp.ssrc,rtp.sequence,rtp.payload);
 					   let Some(user)=mixer.user(source) else{continue;};
+<<<<<<< HEAD
 					   if !media_ready || (!transport_only && (!dave.ready || !dave.contains(user))) || controls.borrow().deafened {continue;}
+=======
+					   if !media_ready || (!transport_only && !dave.contains(user)) || controls.borrow().deafened {continue;}
+>>>>>>> v1.0.0-nightly.20261230.151
 					   let opus=if transport_only {
 						   frame
 					   } else {
 						   let Ok(opus)=dave.session.decrypt(user,davey::MediaType::AUDIO,&frame) else{continue;};
 						   opus
 					   };
+<<<<<<< HEAD
 					   if crate::tap::enabled() {crate::tap::push(crate::tap::Packet{source:crate::tap::Source::Voice,user,codec:"opus",received:std::time::Instant::now(),rtp_timestamp:rtp.timestamp,sequence:Some(seq),keyframe:false,own:false,data:opus.clone()});}
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 					   mixer.push(source,seq,opus);
 					   metrics.finish(crate::diagnostics::Stage::Receive, start);
 				   },
@@ -1249,6 +1277,16 @@ struct StreamAudio {
 	last_tick: Instant,
 }
 impl StreamAudio {
+	fn new(encoder: Encoder) -> Self {
+		Self {
+			encoder,
+			pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
+			epoch: 0,
+			speaking: false,
+			last_tick: Instant::now(),
+		}
+	}
+
 	fn clear(&mut self) {
 		self.pending.clear();
 		self.speaking = false;
@@ -1350,7 +1388,10 @@ fn decrypt_video(
 	dave: Option<&mut Dave>,
 	metrics: &mut crate::diagnostics::Metrics,
 	received: &crate::video_receive::Received,
+<<<<<<< HEAD
 	tapped: (crate::tap::Source, u32),
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 ) -> Option<Encoded> {
 	let (user, codec) = (received.user, received.codec);
 	let start = metrics.start();
@@ -1430,6 +1471,7 @@ fn receive_video(
 ) -> Result<(), &'static str> {
 	while let Some(received) = first.take().or_else(|| receivers.pop_timed()) {
 		let user = received.user;
+<<<<<<< HEAD
 		let Some(frame) = decrypt_video(
 			receivers,
 			dave.as_deref_mut(),
@@ -1437,6 +1479,9 @@ fn receive_video(
 			&received,
 			(crate::tap::Source::Camera, received.timestamp),
 		) else {
+=======
+		let Some(frame) = decrypt_video(receivers, dave.as_deref_mut(), metrics, &received) else {
+>>>>>>> v1.0.0-nightly.20261230.151
 			continue;
 		};
 		if !offer(decoder, frame)? {
@@ -1456,6 +1501,7 @@ fn receive_stream_video(
 	mut first: Option<crate::video_receive::Received>,
 ) {
 	while let Some(received) = first.take().or_else(|| receivers.pop_timed()) {
+<<<<<<< HEAD
 		let Some(frame) = decrypt_video(
 			receivers,
 			dave.as_deref_mut(),
@@ -1463,6 +1509,9 @@ fn receive_stream_video(
 			&received,
 			(crate::tap::Source::Screen, received.timestamp),
 		) else {
+=======
+		let Some(frame) = decrypt_video(receivers, dave.as_deref_mut(), metrics, &received) else {
+>>>>>>> v1.0.0-nightly.20261230.151
 			continue;
 		};
 		let timed = crate::video_playout::Timed {
@@ -1571,6 +1620,27 @@ impl VideoWatch {
 	}
 }
 
+/// Each native capture timestamps its own frames from zero. Rebase only at a
+/// handoff so a long pause or a private preview cannot rewind the RTP clock.
+#[derive(Default)]
+struct StreamClock {
+	last: Option<(Instant, u32)>,
+	offset: Option<u32>,
+}
+impl StreamClock {
+	fn stamp(&mut self, raw: u32, now: Instant) -> u32 {
+		let offset = self.offset.get_or_insert_with(|| {
+			self.last.map_or(0, |(at, previous)| {
+				let elapsed = (now.saturating_duration_since(at).as_micros() * 90 / 1000) as u32;
+				previous.wrapping_add(elapsed.max(1)).wrapping_sub(raw)
+			})
+		});
+		let timestamp = raw.wrapping_add(*offset);
+		self.last = Some((now, timestamp));
+		timestamp
+	}
+}
+
 fn invalidate_stream(video: &mut Option<crate::screen::Video>, audio: &mut Option<StreamAudio>) {
 	if let Some(audio) = audio {
 		audio.clear();
@@ -1587,6 +1657,61 @@ fn invalidate_stream(video: &mut Option<crate::screen::Video>, audio: &mut Optio
 				let _ = source.try_recv();
 			}
 		}
+	}
+}
+
+// Keep the successor's control channel even on refusal so Resume can queue another source.
+fn admit_replacement(
+	source: &mut crate::screen::Video,
+	(next, encoder): crate::screen::Replacement,
+) -> Option<Option<opus2::Encoder>> {
+	*source = next;
+	if source.frames.is_closed() || source.state.paused.load(Ordering::Acquire) {
+		source.state.paused.store(true, Ordering::Release);
+		return None;
+	}
+	Some(encoder)
+}
+
+// A paused stream must never fall through to the retired capture, even when
+// a black keyframe cannot be encoded. Signaling can still adopt a replacement.
+enum PausedVideo {
+	Black(Vec<u8>, Instant, Instant),
+	Silent,
+}
+
+impl PausedVideo {
+	fn new(data: Option<Vec<u8>>) -> Self {
+		let now = Instant::now();
+		match data {
+			Some(data) => Self::Black(data, now, now),
+			None => Self::Silent,
+		}
+	}
+}
+
+async fn next_stream_frame(
+	video: Option<&mut crate::screen::Video>,
+	paused: Option<&mut PausedVideo>,
+) -> Option<crate::screen::EncodedFrame> {
+	match (video, paused) {
+		(Some(video), Some(PausedVideo::Black(data, origin, deadline)))
+			if video.ready.load(Ordering::Acquire) =>
+		{
+			if !video.keyframe.load(Ordering::Acquire) {
+				tokio::time::sleep_until(*deadline).await;
+			}
+			video.keyframe.store(false, Ordering::Release);
+			*deadline = Instant::now() + Duration::from_secs(1);
+			Some(crate::screen::EncodedFrame {
+				data: data.clone(),
+				timestamp: (origin.elapsed().as_micros() * 90 / 1000) as u32,
+				keyframe: true,
+				settings: None,
+			})
+		}
+		(Some(video), None) => video.frames.recv().await,
+		_ => std::future::pending().await,
 	}
 }
 
@@ -1681,6 +1806,7 @@ async fn run_stream_inner(
 	url: String,
 	local_test: bool,
 ) -> Result<(), &'static str> {
+	let watch_request = credentials.request;
 	let (decoder, lost) = match sink.map(spawn_decoder).transpose()? {
 		Some((decoder, lost)) => (Some(decoder), Some(lost)),
 		None => (None, None),
@@ -1710,6 +1836,7 @@ async fn run_stream_inner(
 	let mut watch = VideoWatch::new();
 	let mut receive_tick = Instant::now();
 	// Shared system audio: 20 ms stereo Opus frames on the stream's own audio SSRC.
+<<<<<<< HEAD
 	let mut share_audio = match video.as_ref().and_then(|video| video.audio.as_ref()) {
 		Some(_) => {
 			let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio)
@@ -1726,6 +1853,12 @@ async fn run_stream_inner(
 			})
 		}
 		None => None,
+=======
+	let mut share_audio = if video.as_ref().is_some_and(|source| source.audio.is_some()) {
+		Some(StreamAudio::new(crate::screen::audio_encoder()?))
+	} else {
+		None
+>>>>>>> v1.0.0-nightly.20261230.151
 	};
 	// Audio has its own RTP sequence space; the video SSRC keeps `sequence`.
 	let mut audio_encoded = [0u8; 1275];
@@ -1740,7 +1873,7 @@ async fn run_stream_inner(
 		.checked_sub(1)
 		.filter(|id| *id != 0)
 		.ok_or("Unsupported Discord stream media-session identifier")?;
-	let _ready = video
+	let mut _ready = video
 		.as_ref()
 		.map(|video| StreamReady::new(video.ready.clone()));
 	emit(Status::Connecting).map_err(|_| "Stream interface closed")?;
@@ -1833,12 +1966,64 @@ async fn run_stream_inner(
 	let mut playout = crate::video_playout::Playout::default();
 	let mut outgoing_keyframe = false;
 	let mut outgoing_dropped = false;
+<<<<<<< HEAD
+=======
+	let mut privacy = None;
+	let mut clock = StreamClock::default();
+>>>>>>> v1.0.0-nightly.20261230.151
 	let mut signal_window = Instant::now();
 	let mut signal_count = 0u16;
 	let mut packet = [0u8; MAX_PACKET + 1];
 	let mut tick = tokio::time::interval(Duration::from_millis(20));
 	tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 	loop {
+		// Pause closes the native channels. Keep signaling and encryption alive
+		// while sending only a synthetic image, never the last desktop frame.
+		if let Some(source) = video.as_mut()
+			&& source.state.paused.load(Ordering::Acquire)
+		{
+			let next = match source.replacement.try_recv() {
+				Ok(next) => Some(next),
+				Err(tokio::sync::mpsc::error::TryRecvError::Empty) => None,
+				Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => return Ok(()),
+			};
+			if next.is_some() || privacy.is_none() {
+				// No old samples, predictions or retransmissions may cross this boundary.
+				source.ready.store(false, Ordering::Release);
+				outgoing.clear();
+				history.clear();
+				outgoing_keyframe = false;
+				awaiting_keyframe = true;
+				if announced && share_audio.is_some() {
+					json_send(
+						&mut ws,
+						json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":audio_ssrc}}),
+					)
+					.await?;
+				}
+				announced = false;
+				clock.offset = None;
+				if let Some(encoder) = next.and_then(|next| admit_replacement(source, next)) {
+					share_audio = encoder.map(StreamAudio::new);
+					rate.set_maximum(source.max_bitrate);
+					source.bitrate.store(rate.target, Ordering::Release);
+					privacy = None;
+				} else {
+					share_audio = None;
+					source.audio = None;
+					source.ready = Arc::new(AtomicBool::new(false));
+					source.keyframe = Arc::new(AtomicBool::new(true));
+					let data = tokio::task::spawn_blocking(crate::screen::privacy_frame)
+						.await
+						.ok()
+						.and_then(Result::ok);
+					privacy = Some(PausedVideo::new(data));
+				}
+				_ready = Some(StreamReady::new(source.ready.clone()));
+				source.state.pending.store(false, Ordering::Release);
+				continue;
+			}
+		}
 		// A transition must discard the rest of an access unit encrypted with the old
 		// epoch before any further packet is sent, including between paced batches.
 		let transport_only = security.is_transport_only();
@@ -1880,6 +2065,7 @@ async fn run_stream_inner(
 		}
 		tokio::select! {
 			_=tokio::time::sleep_until(outgoing.deadline), if !outgoing.is_empty() || history.has_pending()=>{
+				if video.as_ref().is_some_and(|source| !source.ready.load(Ordering::Acquire)) {continue;}
 				let crypto=encryption.as_mut().ok_or("Missing stream transport key")?;
 				let socket=udp.as_ref().ok_or("Missing stream UDP socket")?;
 				let start=metrics.start();
@@ -2009,7 +2195,8 @@ async fn run_stream_inner(
 					receive_tick=now;
 					if secure {
 						let start=metrics.start();
-						if let Some(frame)=mixer.pop_timed(&mut sync,now.into_std()) {
+						if let Some(mut frame)=mixer.pop_timed(&mut sync,now.into_std()) {
+							frame.watch_request = watch_request;
 							if let Some(stamp)=&frame.presentation {
 								metrics.video_max(Video::AvDeviceOffsetMs,stamp.deadline(now.into_std()).saturating_duration_since(stamp.at).as_millis() as u64);
 							}
@@ -2097,9 +2284,13 @@ async fn run_stream_inner(
 						json_send(&mut ws,json!({"op":5,"d":{"speaking":2,"delay":0,"ssrc":audio_ssrc}})).await?;
 						shared.speaking=true;
 					}
+					if !video.ready.load(Ordering::Acquire) {continue;}
 					let start=metrics.start();
 					let length=shared.encoder.encode_float(&frame,&mut audio_encoded).map_err(|_|"Stream audio encoding failed")?;
+<<<<<<< HEAD
 					crate::tap::push_own(crate::tap::Source::ScreenAudio,credentials.user.0,"opus",audio_timestamp,Some(audio_sequence),false,&audio_encoded[..length]);
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 					let data=if transport_only {
 						audio_encoded[..length].to_vec()
 					} else {
@@ -2115,8 +2306,10 @@ async fn run_stream_inner(
 				audio_timestamp=audio_timestamp.wrapping_add(960);
 				metrics.poll(false,0,false,0);
 			},
-			frame=async {match video.as_mut() {Some(video)=>video.frames.recv().await,None=>std::future::pending().await}}, if outgoing.is_empty()=>{
-				let Some(frame)=frame else {return Ok(());};
+			frame=next_stream_frame(video.as_mut(), privacy.as_mut()), if outgoing.is_empty()=>{
+				if privacy.is_none() && video.as_ref().is_some_and(|source|source.state.paused.load(Ordering::Acquire)) {continue;}
+				let Some(mut frame)=frame else {return Ok(());};
+				frame.timestamp = clock.stamp(frame.timestamp, Instant::now());
 				if frame.data.len()>2*1024*1024 {return Err("Encoded stream frame exceeds the sharing limit");}
 				let transport_only=security.is_transport_only();
 				let secure=announced && (transport_only || (dave.ready && dave.session.is_ready() && !dave.transitioning())) && encryption.is_some() && !discovering && video.as_ref().is_some_and(|video|video.ready.load(Ordering::Acquire));
@@ -2138,12 +2331,20 @@ async fn run_stream_inner(
 				if awaiting_keyframe && !frame.keyframe {continue;}
 				let start=metrics.start();
 				let normalized=crate::video_sps::normalize(&frame.data)?;
+<<<<<<< HEAD
 				crate::tap::push_own(crate::tap::Source::Screen,credentials.user.0,"h264",frame.timestamp,None,frame.keyframe,&normalized);
 				let packets=if transport_only {
 					crate::video::packetize_ext(&normalized,&mut sequence,frame.timestamp,video_ssrc,&mut twcc_sequence)?
 				} else {
 					let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE H264 encryption failed")?;
 					crate::video::packetize_ext(&encrypted,&mut sequence,frame.timestamp,video_ssrc,&mut twcc_sequence)?
+=======
+				let packets=if transport_only {
+					crate::video::packetize(&normalized,&mut sequence,frame.timestamp,video_ssrc)?
+				} else {
+					let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE H264 encryption failed")?;
+					crate::video::packetize(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?
+>>>>>>> v1.0.0-nightly.20261230.151
 				};
 				outgoing.queue(packets,Instant::now());outgoing_dropped=false;
 				outgoing_keyframe=frame.keyframe;
@@ -2153,6 +2354,7 @@ async fn run_stream_inner(
 				let length=match result {Ok(length)=>length,Err(error) if transient_receive(&error)=>continue,Err(_)=>return Err("Stream UDP receive failed")};
 				let received_at=Instant::now().into_std();
 				if discovering {
+<<<<<<< HEAD
 					let (address,port)=discovery(&packet[..length],audio_ssrc)?;
 					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1),"rtc_connection_id":stream_rtc_id,"experiments":[]}})).await?;
 					client_core::parity::event("SelectProtocol", json!({
@@ -2160,6 +2362,10 @@ async fn run_stream_inner(
 						"experiments":0,"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1).len(),
 						"codec_names":stream_codec_names(video.is_some(),decoder.is_some(),hevc,av1),
 					}));
+=======
+					let Ok((address,port))=discovery(&packet[..length],audio_ssrc) else {continue;};
+					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1)}})).await?;
+>>>>>>> v1.0.0-nightly.20261230.151
 					discovering=false;
 					continue;
 				}
@@ -2214,7 +2420,10 @@ async fn run_stream_inner(
 						let Ok(opus)=dave.session.decrypt(user,davey::MediaType::AUDIO,&rtp.payload) else {metrics.poll(false,1,false,0);continue;};
 						opus
 					};
+<<<<<<< HEAD
 					if crate::tap::enabled() {crate::tap::push(crate::tap::Packet{source:crate::tap::Source::ScreenAudio,user,codec:"opus",received:std::time::Instant::now(),rtp_timestamp:rtp.timestamp,sequence:Some(rtp.sequence),keyframe:false,own:false,data:opus.clone()});}
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 					metrics.finish(crate::diagnostics::Stage::Receive,start);
 					mixer.push(rtp.ssrc,rtp.sequence,rtp.timestamp,opus,&mut sync,Instant::now().into_std());
 					continue;
@@ -2298,6 +2507,7 @@ async fn run_stream_inner(
 								if !security.is_transport_only() {
 									emit(Status::Securing).map_err(|_|"Stream interface closed")?;
 								}
+<<<<<<< HEAD
 							},
 							15=>{
 								if let Some(counts)=data.get("pixelCounts").and_then(|v|v.as_object()) {
@@ -2312,6 +2522,8 @@ async fn run_stream_inner(
 										if changed { viewer_pixels=Some(wanted); }
 									}
 								}
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 							},
 							14=>{
 								if encryption.is_none() {return Err("Stream codec update preceded session description");}
@@ -3167,6 +3379,77 @@ mod tests {
 		}
 	}
 	#[test]
+	fn failed_privacy_encode_neither_reads_retired_frames_nor_ends_the_share() {
+		use futures_util::FutureExt;
+		let (worker, mut source) =
+			crate::screen::Worker::synthetic_preview(crate::screen::Settings {
+				source: crate::screen::SourceId::Display(1),
+				width: 1280,
+				height: 720,
+				fps: 30,
+				cursor: true,
+				audio: false,
+				audio_filter: Default::default(),
+			});
+		worker.pause();
+		source.frames.close();
+		source.ready.store(true, Ordering::Release);
+		let mut paused = PausedVideo::new(None);
+		assert!(
+			next_stream_frame(Some(&mut source), Some(&mut paused))
+				.now_or_never()
+				.is_none()
+		);
+		let (next, video) = crate::screen::Worker::synthetic_preview(source.settings);
+		worker.replace_with(video).unwrap();
+		let (mut candidate, encoder) = source.replacement.try_recv().unwrap();
+		candidate.frames.close();
+		assert!(admit_replacement(&mut source, (candidate, encoder)).is_none());
+		source.state.pending.store(false, Ordering::Release);
+		assert!(next.paused());
+		let (_retry, video) = crate::screen::Worker::synthetic_preview(source.settings);
+		next.replace_with(video).unwrap();
+		let retry = source.replacement.try_recv().unwrap();
+		assert!(admit_replacement(&mut source, retry).is_some());
+	}
+
+	#[test]
+	fn queued_source_switch_stays_pending_until_transport_adoption() {
+		let settings = crate::screen::Settings {
+			source: crate::screen::SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio: false,
+			audio_filter: Default::default(),
+		};
+		let (old, mut source) = crate::screen::Worker::synthetic_preview(settings);
+		let (_failed, mut unprepared) = crate::screen::Worker::synthetic_preview(settings);
+		unprepared.audio = Some(tokio::sync::mpsc::channel(1).1);
+		assert!(old.replace_with(unprepared).is_err());
+		assert!(!old.paused() && source.replacement.is_empty());
+
+		let (next, mut video) = crate::screen::Worker::synthetic_preview(settings);
+		video.audio = Some(tokio::sync::mpsc::channel(1).1);
+		let (send, prepared) = tokio::sync::oneshot::channel();
+		assert!(send.send(crate::screen::audio_encoder().unwrap()).is_ok());
+		video.prepared_audio = Some(prepared);
+		old.replace_with(video).unwrap();
+		assert!(old.paused() && next.awaiting_adoption());
+		let (replacement, encoder) = source.replacement.try_recv().unwrap();
+		assert!(encoder.is_some());
+		assert!(next.awaiting_adoption());
+		let (_worker, another) = crate::screen::Worker::synthetic_preview(settings);
+		assert!(next.replace_with(another).is_err());
+		drop(replacement);
+		assert!(
+			next.awaiting_adoption(),
+			"a failed handoff cannot acknowledge the new settings"
+		);
+	}
+
+	#[test]
 	fn stream_audio_is_bounded_paced_and_cleared_on_rekey_or_stall() {
 		let start = Instant::now();
 		let mut shared = StreamAudio {
@@ -3276,6 +3559,9 @@ mod tests {
 		enqueue(vec![0.75; STREAM_AUDIO_FRAME]);
 		let (_, frames) = tokio::sync::mpsc::channel(3);
 		let mut video = Some(crate::screen::Video {
+			prepared_audio: None,
+			state: Arc::default(),
+			replacement: tokio::sync::mpsc::channel(1).1,
 			settings: crate::screen::Settings {
 				source: crate::screen::SourceId::Display(1),
 				width: 1280,
@@ -3283,8 +3569,12 @@ mod tests {
 				fps: 30,
 				cursor: true,
 				audio: true,
+<<<<<<< HEAD
 				max_bit_rate: None,
 				bound: None,
+=======
+				audio_filter: Default::default(),
+>>>>>>> v1.0.0-nightly.20261230.151
 			},
 			max_bitrate: 4_000_000,
 			frames,
@@ -3508,6 +3798,8 @@ mod tests {
 			let (n, client) = udp.recv_from(&mut probe).await.unwrap();
 			assert_eq!(n, 74);
 			if guild && terminal_code == 4014 {
+				// An unrelated datagram must not abort negotiation or cancel the retry.
+				udp.send_to(&[0x80, 120, 0, 1], client).await.unwrap();
 				let first_probe: [u8; 74] = probe[..n].try_into().unwrap();
 				let (retry_len, retry_client) = udp.recv_from(&mut probe).await.unwrap();
 				assert_eq!(retry_client, client);

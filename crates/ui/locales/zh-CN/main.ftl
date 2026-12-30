@@ -51,7 +51,7 @@ general-open-at-startup = 电脑启动时打开 Serein
 general-open-at-startup-description = Serein 会在背景登入并连接。
 general-start-minimized = 最小化启动
 general-start-minimized-description = 在背景启动，不占用你的屏幕。
-general-startup-unavailable = 自动启动仅支持 Windows 和 macOS。
+general-startup-unavailable = Windows、macOS 和 Linux 均支持自动启动。
 general-window = 窗口
 general-hide-decorations = 无标题栏
 general-hide-decorations-description = 适用于平铺式窗口管理器：移除所有标题栏与边框，包括 Serein 自己的标题栏。请用窗口管理器移动、调整大小或关闭 Serein。
@@ -752,6 +752,7 @@ channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-chan
 channel-permissions-targets-add-role-or-member = 新增身份组或成员
 # Context: targets
 channel-permissions-targets-member = 成员
+<<<<<<< HEAD
 channel-permissions-targets-member-id = 成员 ID
 channel-permissions-targets-role = 身份组
 # Context: targets
@@ -759,6 +760,13 @@ channel-permissions-targets-role = 身份组
 # Context: targets
 channel-permissions-targets-roles-members = 身份组/成员
 # Context: targets
+=======
+# Context: targets
+# Context: targets
+# Context: targets
+channel-permissions-targets-roles-members = 身份组/成员
+# Context: targets
+>>>>>>> v1.0.0-nightly.20261230.151
 channel-access-title = 谁可以访问此频道？
 channel-access-category = 谁可以访问此分类？
 channel-access-add = 添加成员或身份组
@@ -799,7 +807,6 @@ components-show-component-reveal-spoiler-media = 显示剧透媒体
 # Context: show_component
 components-show-component-submit-selection = 送出选取
 # Context: show_component
-components-show-component-unsupported-component-type = 不支持的组件类型
 # Context: show_media
 components-show-media-open-media = 开启媒体
 # Context: show_media
@@ -865,6 +872,7 @@ dialog-module-this-cannot-be-undone = 这无法还原。
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 不支持其他嵌入内容
 embeds-gallery-of = ／
 # Context: gallery
 embeds-gallery-open-embed-image = 开启嵌入图片
@@ -875,7 +883,6 @@ embeds-image-preview-image-actions = 图片操作
 # Context: link
 embeds-link-open-link = 开启链接…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = 不支持其他嵌入内容
 # Context: poll_result
 embeds-poll-result-winning-answer = 获胜答案
 # Context: poll_result
@@ -2267,8 +2274,11 @@ profiles-activity-verb-playing = 正在玩
 profiles-activity-verb-streaming = 正在直播
 # Context: activity_verb
 profiles-activity-verb-watching = 正在看
+<<<<<<< HEAD
 profiles-more-menu-add-friend-nickname = 新增朋友昵称
 profiles-more-menu-block = 屏蔽
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 # Context: more_menu
@@ -2305,7 +2315,11 @@ profiles-more-menu-mute = 静音
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-remove-friend = 移除朋友
+<<<<<<< HEAD
 profiles-more-menu-unblock = 解除屏蔽
+=======
+# Context: more_menu
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-unmute = 取消静音
@@ -4198,6 +4212,29 @@ toasts-show-dismiss = 关闭
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = 最上层
+# Host-owned updater status
+updates-not-checked = 尚未检查更新。
+updates-status-channel-not-checked = 尚未检查此频道的更新。
+updates-status-demo-available = 测试预览：Serein 99.0.0 已可用。未发送网络请求。
+updates-status-demo-ready = 测试预览：更新已准备就绪，可以重启。未下载任何文件。
+updates-status-demo-restart = 测试预览：已模拟重启。安装未发生更改。
+updates-status-preferences-required = 请加载更新偏好设置或选择更新设置以启用检查。
+updates-status-downloaded = 更新已下载并验证。请在方便时重启。
+updates-status-ready = 更新已准备就绪。请关闭 Serein 以安装并重启。
+updates-status-newer-copy = 将被替换的 Serein 副本比此更新版本新。请退出当前副本，打开已安装的副本。
+updates-status-version-check = 无法将此更新与已安装的 Serein 副本进行比较。
+updates-status-worker-stopped = 更新进程已停止。请重试。
+updates-status-preparing = 正在准备重启…
+updates-status-downloading = 正在下载 Serein { $version }…
+updates-status-rate-limited = 请间隔一分钟再检查更新。
+updates-status-checking = 正在检查更新…
+updates-status-up-to-date = Serein 在此频道已是最新版本。
+updates-status-available-flatpak = Serein { $version } 已可用。请使用 `{ $command }` 或软件中心更新。
+updates-status-available-nix = Serein { $version } 已可用。请通过 Nix 更新。
+updates-status-available-command = Serein { $version } 已可用。请运行 `{ $command }` 更新。
+updates-status-available = Serein { $version } 已可用。
+updates-status-failed = 更新失败：{ $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = 重启以更新
 # Context: shows_update_banner
@@ -4280,6 +4317,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = 在此更新中
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 调试版已禁用更新检查。
+
+updates-helper-exited-with-code = 更新助手在准备就绪前已退出（退出代码 { $code }）。Serein 将保持打开。
+updates-helper-exited = 更新助手在准备就绪前已退出。Serein 将保持打开。
+updates-helper-did-not-start-within-seconds = 更新助手未在 { $seconds } 秒内启动。Serein 将保持打开。
+updates-helper-output = 助手输出：{ $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5531,6 +5573,7 @@ timeline-folded-messages-show = 显示消息
 # Context: folded_messages
 timeline-folded-messages-hide = 隐藏消息
 
+<<<<<<< HEAD
 
 extensions-ui-consent-network-warning = 此扩展能读取的任何内容都可能被发送到 { $hosts }。
 extensions-ui-connections-title = 扩展之间的连接
@@ -5622,6 +5665,8 @@ timeline-alternate-show-sent = 显示发送时的内容
 timeline-alternate-show = 显示{ $label }
 timeline-plugin-deleted = 已删除 · 由 { $plugin } 保留
 timeline-plugin-deleted-at = 于 { $time } 删除 · 由 { $plugin } 保留
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 voice-stream-preview = 直播预览
 voice-streaming-now = 正在直播
 voice-preview-hidden-or-unavailable = 预览已隐藏或不可用
@@ -5693,6 +5738,10 @@ voice-turn-on-noise-suppression = 开启噪音抑制
 voice-noise-suppression-detail = 噪音抑制会在本地减少键盘声、呼吸声和风扇声。
 voice-noise-suppression-unavailable = 此版本或预览中无法使用噪音抑制。
 voice-fullscreen = 全屏
+<<<<<<< HEAD
+=======
+voice-view-fullscreen = 全屏查看视频
+>>>>>>> v1.0.0-nightly.20261230.151
 voice-view-screen-share-fullscreen = 全屏查看此屏幕共享
 voice-exit-fullscreen = 退出全屏
 voice-exit-fullscreen-esc = 退出全屏（Esc）
@@ -5817,10 +5866,45 @@ markdown-emoji-details = 显示表情符号详情：{ $name }
 mentions-role-label = @{ $name }，身份组
 mentions-emoji-from-server = 来自 { $server } 的 { $name }
 timeline-earlier-message-view-original = 较早的消息 · 查看原文
+<<<<<<< HEAD
 timeline-unsupported-message-type = 不支持的消息类型 { $kind } · 预览不可用
 timeline-poll-preview-unavailable = 投票 · 预览不可用
 timeline-sticker-preview-unavailable = 贴纸 · 预览不可用
 timeline-components-preview-unavailable = 组件 · 预览不可用
+=======
+timeline-unavailable-content = 无法预览此消息。
+hub-start = 新一轮排行榜竞赛已开始。
+hub-winner = { $actor }赢得了排行榜竞赛 · { $score }
+hub-change = { $actor }超越{ $target }，登上排行榜首位 · { $score }
+hub-lead = { $actor }登上了排行榜首位 · { $score }
+hub-song = 新登顶歌曲 · { $value }
+hub-artist = 新登顶艺人 · { $value }
+hub-listener = { $actor }成为了收听最多的用户。
+hub-time = 游戏时间 { $hours } 小时 { $minutes } 分钟
+hub-days = 游戏天数 · { $count }
+hub-games = 不同游戏数 · { $count }
+timeline-preview-integration-added = 已添加集成
+timeline-preview-integration-removed = 已移除集成
+timeline-preview-referral = Nitro 推荐
+timeline-preview-prompt = 聊天话题
+timeline-preview-gift = 礼物
+timeline-preview-stats = 游戏统计
+timeline-preview-voice-invite = 语音聊天邀请
+timeline-preview-changelog = 版本说明
+timeline-preview-nitro = Nitro 通知
+timeline-preview-lobby = 频道已关联至大厅
+timeline-preview-gift-prompt = 礼物建议
+timeline-preview-in-game = 游戏内消息
+timeline-preview-join-accepted = 加入申请已通过
+timeline-preview-join-declined = 加入申请已拒绝
+timeline-preview-join-withdrawn = 加入申请已撤回
+timeline-preview-wallpaper-set = 已设置聊天壁纸
+timeline-preview-wallpaper-removed = 已移除聊天壁纸
+timeline-preview-emoji-added = 已添加表情符号
+timeline-preview-premium-invite = 高级群组邀请
+timeline-preview-media-mention = 媒体提及
+timeline-preview-hub = 服务器中心动态
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-unassigned = 未分配
 local-time-a-few-seconds = 几秒
 local-time-a-minute = 1 分钟
@@ -6404,6 +6488,7 @@ stage-accept-invite = 接受并发言
 stage-decline-invite = 拒绝
 # Context: stage
 stage-audience-more = 还有 { $count } 人
+<<<<<<< HEAD
 agent-access-enable = 允许代理连接
 agent-access-enable-description = 在 Serein 打开并登录期间运行 MCP 服务器。只有这台电脑上的程序可以访问。
 agent-access-risk = Discord 禁止自动化用户账号，并可能暂停或终止账号。代理会通过你的账号操作，因此请只连接你信任的代理。
@@ -6503,6 +6588,8 @@ agent-access-run-command = 运行机器人命令
 agent-access-command = 命令
 agent-access-press-button = 按下按钮
 agent-access-button = 按钮
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 
 guild-tag-loading = 正在加载服务器信息…
 guild-tag-open-server = 打开服务器
@@ -6631,6 +6718,12 @@ voice-camera-not-found = 未找到摄像头。检查连接或虚拟摄像头安�
 voice-camera-loaded = 摄像头列表已加载
 voice-camera-discovery-stopped = 摄像头查找已停止
 voice-camera-discovery-failed = 摄像头查找失败
+<<<<<<< HEAD
+=======
+voice-camera-portal-unavailable = 使用默认摄像头需要桌面摄像头门户和 PipeWire。
+voice-camera-pipewire-failed = 无法通过 PipeWire 启动摄像头。
+voice-camera-portal-denied = 摄像头访问请求已被拒绝或取消。
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-status-ready = 全局语音快捷键已启用。
 keybinds-status-disabled = 全局快捷键已关闭。Serein 窗口获得焦点时可用。
 keybinds-status-wayland-pending = 请在桌面对话框中批准全局语音快捷键。
@@ -6726,6 +6819,7 @@ settings-storage-status-cleared = 历史记录缓存已清除；已保存的草�
 settings-storage-status-cleared-disabled = 请求的历史记录清理已完成；发生存储故障后，历史记录缓存将停用至重启
 settings-storage-status-drafts-restored = 已恢复保存的草稿；重新发送恢复的文本前，请检查会话
 
+<<<<<<< HEAD
 extensions-capability-clock = 读取当前日期和时间
 extensions-capability-random = 生成随机数，例如唯一 ID
 extensions-capability-database = 在此设备上保存私有数据库（最多 64 MiB）
@@ -6745,6 +6839,8 @@ extensions-capability-notifications = 查看每一条桌面通知（包括消息
 extensions-capability-message-journal = 接收所有对话中的每条消息、编辑和删除，包括已编辑和已删除消息的先前文本
 extension-app-apply-switch-on-here = 应用：在此开启
 extension-app-apply-switch-off-here = 应用：在此关闭
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 slash-commands-permission-channel = 你没有在此频道使用此命令的权限。
 slash-commands-unavailable-here = 此对话中无法使用应用命令
 slash-commands-finish-interaction = 请先完成当前的应用交互
@@ -7115,7 +7211,11 @@ channels-roles-new = 新
 channels-roles-choose-all = 选择所有适用项。
 channels-roles-none = 此服务器没有需要回答的问题。
 channels-roles-tip-title = 选择你的频道
+<<<<<<< HEAD
 channels-roles-tip-body = 自定义频道列表，只看你关心的内容。
+=======
+channels-roles-tip-body = 自定义频道列表，只显示你需要的频道。
+>>>>>>> v1.0.0-nightly.20261230.151
 channels-roles-active = { $ago }活跃
 channels-roles-no-match = 没有符合搜索的频道。
 onboarding-step = 第 { $current } 个问题，共 { $total } 个
@@ -7207,6 +7307,37 @@ role-permissions-voice-messages = 发送语音消息
 role-permissions-voice-messages-detail = 成员可以发送语音消息。
 role-permissions-voice-status = 设置语音频道状态
 role-permissions-voice-status-detail = 成员可以创建和更改语音频道的状态。
+<<<<<<< HEAD
+=======
+
+watch-controls = 直播控制
+watch-rate = 显示帧率（fps）
+watch-stats = 直播统计
+watch-dropped = 丢帧数
+watch-fit = 适应窗口
+watch-detached = 在独立窗口中打开
+watch-floating = 画中画
+watch-theater = 影院模式
+watch-fullscreen = 全屏
+
+screen-audio-default = 默认
+screen-audio-apps = 所选应用
+screen-audio-process-tree = 还会共享所选应用的子进程音频，包括之后启动的子进程。
+screen-audio-no-apps = 未找到应用。请开始播放并刷新。
+screen-audio-select-all = 选择列表中的所有应用
+screen-audio-share = 共享声音
+
+screen-private-preview = 私密预览
+screen-private-paused = 共享已暂停
+screen-replacement-refused = 无法共享新来源。共享仍处于暂停状态。
+screen-private-resume = 继续共享
+screen-private-current = 仍在共享
+screen-private-silent = 不共享音频
+screen-private-back = 返回
+screen-private-motion = 动作流畅
+screen-private-detail = 文字清晰
+
+>>>>>>> v1.0.0-nightly.20261230.151
 active-threads-none = 此服务器没有活跃的帖子。
 channel-menu-context-move-to = 移动到…
 channel-menu-context-no-category = 无分类
@@ -7267,4 +7398,28 @@ server-file-image-prepare-error = 无法准备图像。
 server-file-manage-denied = 你已无权管理此服务器。
 server-guide-response-invalid = 服务器指南的响应无效。
 server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
+<<<<<<< HEAD
 server-members-ban-partial-error = Discord 未能封禁部分所选成员。
+=======
+server-guide-history-full = 本次会话已达到安全历史记录上限，指南任务的自动完成已暂停。请在官方客户端中查看进度。
+server-members-ban-partial-error = Discord 未能封禁部分所选成员。
+
+channels-roles-discard = 放弃更改
+channels-roles-preview = 所选答案可能授予的身份组
+channels-roles-unknown = 身份组信息不可用
+channels-roles-default = 默认频道
+channels-roles-cache-full = 请在其他服务器中保存或放弃更改，以打开这些详情。所有未保存的草稿都会保留。
+
+# Native Inbox
+inbox-title = 收件箱
+inbox-empty = 没有可显示的项目。
+inbox-open-mention = 打开已观察到的提及
+inbox-open-conversation = 打开会话
+inbox-preview-unavailable = 暂无消息预览
+inbox-unavailable = 该项目已不可用。
+inbox-read-failed = 无法确认标记为已读。未读标记可能未更新。
+inbox-mentions = 提及
+inbox-mention-count = { $count } 次提及
+inbox-unreads = 未读
+inbox-mark-visible-read = 将可见项目标为已读
+>>>>>>> v1.0.0-nightly.20261230.151

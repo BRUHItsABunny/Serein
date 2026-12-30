@@ -51,7 +51,7 @@ general-open-at-startup = 컴퓨터를 시작할 때 Serein 실행
 general-open-at-startup-description = Serein이 백그라운드에서 로그인하고 연결합니다.
 general-start-minimized = 최소화 상태로 시작
 general-start-minimized-description = 작업을 방해하지 않도록 백그라운드에서 시작합니다.
-general-startup-unavailable = 자동 시작은 Windows와 macOS에서 지원됩니다.
+general-startup-unavailable = 자동 시작은 Windows, macOS, Linux에서 사용할 수 있습니다.
 general-window = 창
 general-hide-decorations = 제목 표시줄 사용 안 함
 general-hide-decorations-description = 타일링 창 관리자용: Serein 자체 제목 표시줄을 포함한 모든 제목 표시줄과 테두리를 제거합니다. 창 관리자로 Serein을 이동하고, 크기를 조절하고, 닫으세요.
@@ -758,8 +758,13 @@ channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-chan
 channel-permissions-targets-add-role-or-member = 역할 또는 멤버 추가
 # Context: targets
 channel-permissions-targets-member = 멤버
+<<<<<<< HEAD
 channel-permissions-targets-member-id = 멤버 ID
 channel-permissions-targets-role = 역할
+=======
+# Context: targets
+# Context: targets
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: targets
 # Context: targets
 # Context: targets
@@ -805,7 +810,6 @@ components-show-component-reveal-spoiler-media = 스포일러 미디어 표시
 # Context: show_component
 components-show-component-submit-selection = 선택 사항 제출
 # Context: show_component
-components-show-component-unsupported-component-type = 지원하지 않는 구성 요소 유형
 # Context: show_media
 components-show-media-open-media = 미디어 열기
 # Context: show_media
@@ -871,6 +875,7 @@ dialog-module-this-cannot-be-undone = 이 작업은 되돌릴 수 없습니다.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 추가 임베드 콘텐츠는 지원하지 않습니다
 embeds-gallery-of = /
 # Context: gallery
 embeds-gallery-open-embed-image = 임베드 이미지 열기
@@ -881,7 +886,6 @@ embeds-image-preview-image-actions = 이미지 작업
 # Context: link
 embeds-link-open-link = 링크 열기…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = 추가 임베드 콘텐츠는 지원하지 않습니다
 # Context: poll_result
 embeds-poll-result-winning-answer = 최다 득표 답변
 # Context: poll_result
@@ -2235,8 +2239,11 @@ profiles-activity-verb-playing = 플레이 중
 profiles-activity-verb-streaming = 방송 중
 # Context: activity_verb
 profiles-activity-verb-watching = 보는 중
+<<<<<<< HEAD
 profiles-more-menu-add-friend-nickname = 친구 별명 추가
 profiles-more-menu-block = 차단
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 # Context: more_menu
@@ -2263,7 +2270,11 @@ profiles-more-menu-mute = 알림 끄기
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-remove-friend = 친구 삭제
+<<<<<<< HEAD
 profiles-more-menu-unblock = 차단 해제
+=======
+# Context: more_menu
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-unmute = 알림 켜기
@@ -4133,6 +4144,29 @@ toasts-show-dismiss = 닫기
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = 맨 위
+# Host-owned updater status
+updates-not-checked = 아직 업데이트를 확인하지 않았습니다.
+updates-status-channel-not-checked = 이 채널에서는 아직 업데이트를 확인하지 않았습니다.
+updates-status-demo-available = 테스트 미리 보기: Serein 99.0.0을 사용할 수 있습니다. 네트워크 요청을 보내지 않았습니다.
+updates-status-demo-ready = 테스트 미리 보기: 업데이트를 위해 다시 시작할 준비가 되었습니다. 다운로드된 파일은 없습니다.
+updates-status-demo-restart = 테스트 미리 보기: 다시 시작을 시뮬레이션했습니다. 설치는 변경되지 않았습니다.
+updates-status-preferences-required = 업데이트 확인을 활성화하려면 업데이트 기본 설정을 불러오거나 설정을 선택하세요.
+updates-status-downloaded = 업데이트를 다운로드하고 검증했습니다. 준비되면 다시 시작하세요.
+updates-status-ready = 업데이트 준비가 완료되었습니다. 설치하고 다시 시작하려면 Serein을 종료하세요.
+updates-status-newer-copy = 교체하려는 Serein 사본이 이 업데이트보다 최신입니다. 이 사본을 종료하고 설치된 사본을 여세요.
+updates-status-version-check = 업데이트를 설치된 Serein 사본과 비교할 수 없습니다.
+updates-status-worker-stopped = 업데이트 작업이 중단되었습니다. 다시 시도하세요.
+updates-status-preparing = 다시 시작 준비 중…
+updates-status-downloading = Serein { $version } 다운로드 중…
+updates-status-rate-limited = 업데이트를 다시 확인하기 전에 1분 동안 기다리세요.
+updates-status-checking = 업데이트 확인 중…
+updates-status-up-to-date = 이 채널의 Serein은 최신 버전입니다.
+updates-status-available-flatpak = Serein { $version }을 사용할 수 있습니다. `{ $command }` 또는 소프트웨어 센터로 업데이트하세요.
+updates-status-available-nix = Serein { $version }을 사용할 수 있습니다. Nix를 통해 업데이트하세요.
+updates-status-available-command = Serein { $version }을 사용할 수 있습니다. `{ $command }`를 실행해 업데이트하세요.
+updates-status-available = Serein { $version }을 사용할 수 있습니다.
+updates-status-failed = 업데이트 실패: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = 다시 시작해 업데이트
 # Context: shows_update_banner
@@ -4215,6 +4249,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = 이 업데이트
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 디버그 빌드에서는 업데이트 확인이 비활성화됩니다.
+
+updates-helper-exited-with-code = 업데이트 도우미가 준비되기 전에 종료되었습니다(종료 코드 { $code }). Serein은 열린 상태로 유지됩니다.
+updates-helper-exited = 업데이트 도우미가 준비되기 전에 종료되었습니다. Serein은 열린 상태로 유지됩니다.
+updates-helper-did-not-start-within-seconds = 업데이트 도우미가 { $seconds }초 이내에 시작되지 않았습니다. Serein은 열린 상태로 유지됩니다.
+updates-helper-output = 도우미 출력: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5620,6 +5659,10 @@ voice-turn-on-noise-suppression = 소음 억제 켜기
 voice-noise-suppression-detail = 소음 억제는 키보드, 숨소리, 팬 소음을 로컬에서 줄입니다.
 voice-noise-suppression-unavailable = 이 빌드나 미리보기에서는 소음 억제를 사용할 수 없습니다.
 voice-fullscreen = 전체 화면
+<<<<<<< HEAD
+=======
+voice-view-fullscreen = 영상을 전체 화면으로 보기
+>>>>>>> v1.0.0-nightly.20261230.151
 voice-view-screen-share-fullscreen = 이 화면 공유를 전체 화면으로 보기
 voice-exit-fullscreen = 전체 화면 종료
 voice-exit-fullscreen-esc = 전체 화면 종료 (Esc)
@@ -5827,10 +5870,45 @@ markdown-emoji-details = 이모지 세부 정보 보기: { $name }
 mentions-role-label = @{ $name }, 역할
 mentions-emoji-from-server = { $server }의 { $name }
 timeline-earlier-message-view-original = 이전 메시지 · 원본 보기
+<<<<<<< HEAD
 timeline-unsupported-message-type = 지원되지 않는 메시지 유형 { $kind } · 미리 보기를 사용할 수 없음
 timeline-poll-preview-unavailable = 투표 · 미리 보기를 사용할 수 없음
 timeline-sticker-preview-unavailable = 스티커 · 미리 보기를 사용할 수 없음
 timeline-components-preview-unavailable = 구성 요소 · 미리 보기를 사용할 수 없음
+=======
+timeline-unavailable-content = 이 메시지는 미리 볼 수 없어요.
+hub-start = 새 순위 경쟁이 시작됐어요.
+hub-winner = { $actor } 님이 순위 경쟁에서 우승했어요 · { $score }
+hub-change = { $actor } 님이 { $target } 님을 제치고 순위표 1위에 올랐어요 · { $score }
+hub-lead = { $actor } 님이 순위표 1위에 올랐어요 · { $score }
+hub-song = 새 인기곡 · { $value }
+hub-artist = 새 인기 아티스트 · { $value }
+hub-listener = { $actor } 님이 가장 많이 들은 사람이 됐어요.
+hub-time = 게임 시간 { $hours }시간 { $minutes }분
+hub-days = 플레이한 일수 · { $count }
+hub-games = 서로 다른 게임 수 · { $count }
+timeline-preview-integration-added = 연동 추가됨
+timeline-preview-integration-removed = 연동 삭제됨
+timeline-preview-referral = Nitro 추천
+timeline-preview-prompt = 대화 주제
+timeline-preview-gift = 선물
+timeline-preview-stats = 게임 통계
+timeline-preview-voice-invite = 음성 채팅 초대
+timeline-preview-changelog = 출시 정보
+timeline-preview-nitro = Nitro 알림
+timeline-preview-lobby = 채널을 로비에 연결함
+timeline-preview-gift-prompt = 선물 추천
+timeline-preview-in-game = 게임 내 메시지
+timeline-preview-join-accepted = 가입 요청 승인됨
+timeline-preview-join-declined = 가입 요청 거절됨
+timeline-preview-join-withdrawn = 가입 요청 취소됨
+timeline-preview-wallpaper-set = 채팅 배경 설정됨
+timeline-preview-wallpaper-removed = 채팅 배경 삭제됨
+timeline-preview-emoji-added = 이모지 추가됨
+timeline-preview-premium-invite = 프리미엄 그룹 초대
+timeline-preview-media-mention = 미디어 멘션
+timeline-preview-hub = 서버 허브 소식
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-unassigned = 미지정
 local-time-a-few-seconds = 몇 초
 local-time-a-minute = 1분
@@ -6415,6 +6493,7 @@ stage-accept-invite = 수락하고 발언하기
 stage-decline-invite = 거절
 # Context: stage
 stage-audience-more = 외 { $count }명
+<<<<<<< HEAD
 agent-access-enable = 에이전트 연결 허용
 agent-access-enable-description = Serein이 열려 있고 로그인된 동안 MCP 서버를 실행합니다. 이 컴퓨터의 프로그램만 접근할 수 있습니다.
 agent-access-risk = Discord는 사용자 계정 자동화를 금지하며 계정을 정지하거나 해지할 수 있습니다. 에이전트는 내 계정을 통해 작동하므로 신뢰하는 에이전트만 연결하세요.
@@ -6514,6 +6593,8 @@ agent-access-run-command = 봇 명령어 실행
 agent-access-command = 명령어
 agent-access-press-button = 버튼 누르기
 agent-access-button = 버튼
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 
 guild-tag-loading = 서버 정보 불러오는 중…
 guild-tag-open-server = 서버 열기
@@ -6642,6 +6723,12 @@ voice-camera-not-found = 카메라를 찾지 못했습니다. 연결 또는 가�
 voice-camera-loaded = 카메라 목록을 불러왔습니다
 voice-camera-discovery-stopped = 카메라 검색이 중지되었습니다
 voice-camera-discovery-failed = 카메라 검색 실패
+<<<<<<< HEAD
+=======
+voice-camera-portal-unavailable = 기본 카메라를 사용하려면 데스크톱 카메라 포털과 PipeWire가 필요합니다.
+voice-camera-pipewire-failed = PipeWire를 통해 카메라를 시작하지 못했습니다.
+voice-camera-portal-denied = 카메라 액세스가 거부되었거나 취소되었습니다.
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-status-ready = 전역 음성 단축키가 활성화되었습니다.
 keybinds-status-disabled = 전역 단축키가 꺼져 있습니다. Serein 창이 활성화되면 작동합니다.
 keybinds-status-wayland-pending = 데스크톱 대화 상자에서 전역 음성 단축키를 승인하세요.
@@ -6737,6 +6824,7 @@ settings-storage-status-cleared = 캐시된 기록을 삭제했습니다. 저장
 settings-storage-status-cleared-disabled = 요청한 기록 삭제가 완료되었습니다. 저장소 오류로 인해 다시 시작할 때까지 기록 캐시가 비활성화됩니다
 settings-storage-status-drafts-restored = 저장된 초안을 복원했습니다. 복원된 텍스트를 다시 보내기 전에 대화를 확인하세요
 
+<<<<<<< HEAD
 extensions-capability-clock = 현재 날짜와 시간 읽기
 extensions-capability-random = 고유 ID 같은 난수 생성
 extensions-capability-database = 이 기기에 비공개 데이터베이스 유지(최대 64 MiB)
@@ -6756,6 +6844,8 @@ extensions-capability-notifications = 메시지 미리보기를 포함한 모든
 extensions-capability-message-journal = 모든 대화의 모든 메시지, 편집, 삭제 받기(편집 및 삭제된 메시지의 이전 텍스트 포함)
 extension-app-apply-switch-on-here = 적용: 여기서 켜기
 extension-app-apply-switch-off-here = 적용: 여기서 끄기
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 slash-commands-permission-channel = 이 채널에서 이 명령어를 사용할 권한이 없습니다.
 slash-commands-unavailable-here = 이 대화에서는 앱 명령어를 사용할 수 없습니다
 slash-commands-finish-interaction = 먼저 진행 중인 앱 상호작용을 완료하세요
@@ -7126,7 +7216,11 @@ channels-roles-new = 신규
 channels-roles-choose-all = 해당하는 항목을 모두 선택하세요.
 channels-roles-none = 이 서버에는 답할 질문이 없어요.
 channels-roles-tip-title = 채널 선택하기
+<<<<<<< HEAD
 channels-roles-tip-body = 관심 있는 것만 보이도록 채널 목록을 맞춤 설정하세요.
+=======
+channels-roles-tip-body = 필요한 채널만 표시되도록 채널 목록을 맞춤 설정하세요.
+>>>>>>> v1.0.0-nightly.20261230.151
 channels-roles-active = { $ago } 활동
 channels-roles-no-match = 검색과 일치하는 채널이 없어요.
 onboarding-step = 질문 { $current }/{ $total }
@@ -7218,6 +7312,37 @@ role-permissions-voice-messages = 음성 메시지 보내기
 role-permissions-voice-messages-detail = 멤버가 음성 메시지를 보낼 수 있습니다.
 role-permissions-voice-status = 음성 채널 상태 설정하기
 role-permissions-voice-status-detail = 멤버가 음성 채널의 상태를 만들고 변경할 수 있습니다.
+<<<<<<< HEAD
+=======
+
+watch-controls = 방송 제어
+watch-rate = 표시 프레임 속도(fps)
+watch-stats = 방송 통계
+watch-dropped = 누락된 프레임
+watch-fit = 창에 맞추기
+watch-detached = 별도 창에서 열기
+watch-floating = 화면 속 화면
+watch-theater = 영화관 모드
+watch-fullscreen = 전체 화면
+
+screen-audio-default = 기본값
+screen-audio-apps = 선택한 앱
+screen-audio-process-tree = 선택한 앱의 하위 프로세스 소리도 공유됩니다. 나중에 시작되는 하위 프로세스도 포함됩니다.
+screen-audio-no-apps = 앱이 없습니다. 재생을 시작하고 새로 고치세요.
+screen-audio-select-all = 목록의 모든 앱 선택
+screen-audio-share = 소리 공유
+
+screen-private-preview = 비공개 미리보기
+screen-private-paused = 공유 일시 중지됨
+screen-replacement-refused = 새 소스를 공유할 수 없습니다. 공유는 일시 중지 상태로 유지됩니다.
+screen-private-resume = 다시 시작
+screen-private-current = 현재 공유 중
+screen-private-silent = 오디오 공유 안 함
+screen-private-back = 뒤로
+screen-private-motion = 부드러운 동작
+screen-private-detail = 선명한 텍스트
+
+>>>>>>> v1.0.0-nightly.20261230.151
 active-threads-none = 이 서버에 활성 스레드가 없습니다.
 channel-menu-context-move-to = 다음으로 이동…
 channel-menu-context-no-category = 카테고리 없음
@@ -7278,4 +7403,28 @@ server-file-image-prepare-error = 이미지를 준비할 수 없습니다.
 server-file-manage-denied = 더 이상 이 서버를 관리할 권한이 없습니다.
 server-guide-response-invalid = 서버 가이드에 대한 응답이 올바르지 않습니다.
 server-guide-queue-error = 서버 가이드 요청을 대기열에 추가할 수 없습니다. 다시 시도하세요.
+<<<<<<< HEAD
 server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.
+=======
+server-guide-history-full = 이 세션의 안전한 기록 한도에 도달하여 가이드 작업 자동 완료가 일시 중지되었습니다. 공식 클라이언트에서 진행 상황을 확인하세요.
+server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.
+
+channels-roles-discard = 변경 사항 취소
+channels-roles-preview = 선택한 답변으로 받을 수 있는 역할
+channels-roles-unknown = 역할 정보를 사용할 수 없음
+channels-roles-default = 기본 채널
+channels-roles-cache-full = 이 세부 정보를 열려면 다른 서버에서 변경 사항을 저장하거나 취소하세요. 저장하지 않은 모든 초안이 유지됩니다.
+
+# Native Inbox
+inbox-title = 받은 편지함
+inbox-empty = 표시할 항목이 없습니다.
+inbox-open-mention = 확인된 멘션 열기
+inbox-open-conversation = 대화 열기
+inbox-preview-unavailable = 메시지 미리보기가 없습니다
+inbox-unavailable = 항목을 더 이상 사용할 수 없습니다.
+inbox-read-failed = 읽음 표시를 확인하지 못했습니다. 읽지 않음 표시가 최신 상태가 아닐 수 있습니다.
+inbox-mentions = 멘션
+inbox-mention-count = 멘션 { $count }개
+inbox-unreads = 읽지 않음
+inbox-mark-visible-read = 보이는 항목을 읽음으로 표시
+>>>>>>> v1.0.0-nightly.20261230.151

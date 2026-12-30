@@ -51,7 +51,7 @@ general-open-at-startup = Bilgisayarınız başladığında Serein'i açın
 general-open-at-startup-description = Serein arka planda oturum açar ve bağlantı kurar.
 general-start-minimized = Küçültülmüş başlangıç
 general-start-minimized-description = Arka planda başlayın, yolunuzdan çekilin.
-general-startup-unavailable = Otomatik başlatma Windows ve macOS'ta mevcuttur.
+general-startup-unavailable = Otomatik başlatma Windows, macOS ve Linux'ta kullanılabilir.
 general-window = Pencere
 general-hide-decorations = Başlık çubuğu yok
 general-hide-decorations-description = Döşemeli pencere yöneticileri için: Serein'in kendi başlık çubuğu dahil tüm başlık çubuklarını ve kenarlıkları kaldırır. Serein'i taşımak, yeniden boyutlandırmak veya kapatmak için pencere yöneticinizi kullanın.
@@ -752,6 +752,7 @@ channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-chan
 channel-permissions-targets-add-role-or-member = Rol veya üye ekle
 # Context: targets
 channel-permissions-targets-member = Üye
+<<<<<<< HEAD
 channel-permissions-targets-member-id = Üye kimliği
 channel-permissions-targets-role = Rol
 # Context: targets
@@ -759,6 +760,13 @@ channel-permissions-targets-role = Rol
 # Context: targets
 channel-permissions-targets-roles-members = Roller/Üyeler
 # Context: targets
+=======
+# Context: targets
+# Context: targets
+# Context: targets
+channel-permissions-targets-roles-members = Roller/Üyeler
+# Context: targets
+>>>>>>> v1.0.0-nightly.20261230.151
 channel-access-title = Bu kanala kimler erişebilir?
 channel-access-category = Bu kategoriye kimler erişebilir?
 channel-access-add = Üye veya rol ekleyin
@@ -799,7 +807,6 @@ components-show-component-reveal-spoiler-media = Spoiler medyasını açığa ç
 # Context: show_component
 components-show-component-submit-selection = Seçimi gönder
 # Context: show_component
-components-show-component-unsupported-component-type = Desteklenmeyen bileşen türü
 # Context: show_media
 components-show-media-open-media = Medyayı aç
 # Context: show_media
@@ -865,6 +872,7 @@ dialog-module-this-cannot-be-undone = Bu geri alınamaz.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Ek yerleştirme içeriği desteklenmiyor
 embeds-gallery-of = ile ilgili
 # Context: gallery
 embeds-gallery-open-embed-image = Yerleştirilmiş resmi aç
@@ -875,7 +883,6 @@ embeds-image-preview-image-actions = Resim eylemleri
 # Context: link
 embeds-link-open-link = Bağlantıyı aç…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Ek yerleştirme içeriği desteklenmiyor
 embeds-poll-result-winning-answer = Kazanan yanıt
 embeds-poll-result-tie = Kazanan çıkmadı
 embeds-poll-result-no-votes = Kimse oy vermedi
@@ -2261,8 +2268,11 @@ profiles-activity-verb-playing = Oynanıyor
 profiles-activity-verb-streaming = Akış
 # Context: activity_verb
 profiles-activity-verb-watching = izliyorum
+<<<<<<< HEAD
 profiles-more-menu-add-friend-nickname = Arkadaş Takma Adını Ekle
 profiles-more-menu-block = Engellemek
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 # Context: more_menu
@@ -2288,7 +2298,11 @@ profiles-more-menu-mute = Sesini kapatmak
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-remove-friend = Arkadaşı Kaldır
+<<<<<<< HEAD
 profiles-more-menu-unblock = Engellemeyi kaldır
+=======
+# Context: more_menu
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-unmute = Sesini açmak
@@ -4172,6 +4186,29 @@ toasts-show-dismiss = Kapat
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = üstte
+# Host-owned updater status
+updates-not-checked = Henüz güncelleme denetlenmedi.
+updates-status-channel-not-checked = Bu kanalda henüz güncelleme denetlenmedi.
+updates-status-demo-available = Test önizlemesi: Serein 99.0.0 mevcut. Ağ isteği gönderilmedi.
+updates-status-demo-ready = Test önizlemesi: güncelleme yeniden başlatmaya hazır. Hiçbir dosya indirilmedi.
+updates-status-demo-restart = Test önizlemesi: yeniden başlatma simüle edildi. Kurulum değiştirilmedi.
+updates-status-preferences-required = Denetimi etkinleştirmek için güncelleme tercihlerini yükleyin veya güncelleme ayarlarını seçin.
+updates-status-downloaded = Güncelleme indirildi ve doğrulandı. Hazır olduğunuzda yeniden başlatın.
+updates-status-ready = Güncelleme hazır. Yüklemek ve yeniden başlatmak için Serein’i kapatın.
+updates-status-newer-copy = Değiştirilecek Serein kopyası bu güncellemeden daha yeni. Bu kopyadan çıkın ve yüklü olanı açın.
+updates-status-version-check = Güncelleme, yüklü Serein kopyasıyla karşılaştırılamadı.
+updates-status-worker-stopped = Güncelleme işlemi durdu. Lütfen tekrar deneyin.
+updates-status-preparing = Yeniden başlatma hazırlanıyor…
+updates-status-downloading = Serein { $version } indiriliyor…
+updates-status-rate-limited = Güncelleme denetimleri arasında bir dakika bekleyin.
+updates-status-checking = Güncellemeler denetleniyor…
+updates-status-up-to-date = Serein bu kanalda güncel.
+updates-status-available-flatpak = Serein { $version } mevcut. `{ $command }` veya yazılım merkezinizle güncelleyin.
+updates-status-available-nix = Serein { $version } mevcut. Nix aracılığıyla güncelleyin.
+updates-status-available-command = Serein { $version } mevcut. Güncellemek için `{ $command }` komutunu çalıştırın.
+updates-status-available = Serein { $version } mevcut.
+updates-status-failed = Güncelleme başarısız oldu: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Güncellemek için yeniden başlatın
 # Context: shows_update_banner
@@ -4254,6 +4291,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = Bu güncellemede
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Hata ayıklama yapılarında güncelleme kontrolleri devre dışı bırakılır.
+
+updates-helper-exited-with-code = Güncelleme yardımcısı hazır olmadan çıktı (çıkış kodu { $code }). Serein açık kalacak.
+updates-helper-exited = Güncelleme yardımcısı hazır olmadan çıktı. Serein açık kalacak.
+updates-helper-did-not-start-within-seconds = Güncelleme yardımcısı { $seconds } saniye içinde başlamadı. Serein açık kalacak.
+updates-helper-output = Yardımcı çıktısı: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5668,6 +5710,10 @@ voice-turn-on-noise-suppression = Gürültü bastırmayı aç
 voice-noise-suppression-detail = Gürültü bastırma klavye, nefes ve fan seslerini yerel olarak azaltır.
 voice-noise-suppression-unavailable = Gürültü bastırma bu sürümde veya önizlemede kullanılamıyor.
 voice-fullscreen = Tam ekran
+<<<<<<< HEAD
+=======
+voice-view-fullscreen = Videoyu tam ekran görüntüleyin
+>>>>>>> v1.0.0-nightly.20261230.151
 voice-view-screen-share-fullscreen = Bu ekran paylaşımını tam ekran görüntüle
 voice-exit-fullscreen = Tam ekrandan çık
 voice-exit-fullscreen-esc = Tam ekrandan çık (Esc)
@@ -5792,10 +5838,45 @@ markdown-emoji-details = Emoji ayrıntılarını göster: { $name }
 mentions-role-label = @{ $name }, rol
 mentions-emoji-from-server = { $server } sunucusundan { $name }
 timeline-earlier-message-view-original = Önceki mesaj · Orijinali görüntüle
+<<<<<<< HEAD
 timeline-unsupported-message-type = Desteklenmeyen mesaj türü { $kind } · Önizleme kullanılamıyor
 timeline-poll-preview-unavailable = Anket · Önizleme kullanılamıyor
 timeline-sticker-preview-unavailable = Çıkartma · Önizleme kullanılamıyor
 timeline-components-preview-unavailable = Bileşenler · Önizleme kullanılamıyor
+=======
+timeline-unavailable-content = Bu mesaj önizlenemiyor.
+hub-start = Yeni bir sıralama yarışması başladı.
+hub-winner = Yarışmayı { $actor } kazandı · { $score }
+hub-change = { $actor }, { $target } adlı oyuncuyu geçerek sıralamada birinci oldu · { $score }
+hub-lead = { $actor } sıralamada birinci oldu · { $score }
+hub-song = En çok dinlenen yeni şarkı · { $value }
+hub-artist = En çok dinlenen yeni sanatçı · { $value }
+hub-listener = En çok müzik dinleyen artık { $actor }.
+hub-time = { $hours } sa. { $minutes } dk. oyun süresi
+hub-days = Oynanan gün sayısı · { $count }
+hub-games = Farklı oyun sayısı · { $count }
+timeline-preview-integration-added = Entegrasyon eklendi
+timeline-preview-integration-removed = Entegrasyon kaldırıldı
+timeline-preview-referral = Nitro daveti
+timeline-preview-prompt = Sohbet konusu
+timeline-preview-gift = Hediye
+timeline-preview-stats = Oyun istatistikleri
+timeline-preview-voice-invite = Sesli sohbet daveti
+timeline-preview-changelog = Sürüm notları
+timeline-preview-nitro = Nitro bildirimi
+timeline-preview-lobby = Kanal lobiye bağlandı
+timeline-preview-gift-prompt = Hediye önerisi
+timeline-preview-in-game = Oyun içi mesajlar
+timeline-preview-join-accepted = Katılma isteği kabul edildi
+timeline-preview-join-declined = Katılma isteği reddedildi
+timeline-preview-join-withdrawn = Katılma isteği geri çekildi
+timeline-preview-wallpaper-set = Sohbet duvar kâğıdı ayarlandı
+timeline-preview-wallpaper-removed = Sohbet duvar kâğıdı kaldırıldı
+timeline-preview-emoji-added = Emoji eklendi
+timeline-preview-premium-invite = Premium grup daveti
+timeline-preview-media-mention = Medya bahsi
+timeline-preview-hub = Sunucu merkezi güncellemesi
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-unassigned = Atanmamış
 local-time-a-few-seconds = birkaç saniye
 local-time-a-minute = bir dakika
@@ -6379,6 +6460,7 @@ stage-accept-invite = Kabul Et ve Konuş
 stage-decline-invite = Reddet
 # Context: stage
 stage-audience-more = +{ $count } kişi daha
+<<<<<<< HEAD
 agent-access-enable = Aracıların bağlanmasına izin ver
 agent-access-enable-description = Serein açık ve oturum açılmışken bir MCP sunucusu çalıştırır. Yalnızca bu bilgisayardaki programlar erişebilir.
 agent-access-risk = Discord, kullanıcı hesaplarının otomatikleştirilmesini yasaklar ve hesapları askıya alabilir veya kapatabilir. Aracılar sizin hesabınız üzerinden işlem yapar; yalnızca güvendiklerinizi bağlayın.
@@ -6478,6 +6560,8 @@ agent-access-run-command = Bot komutunu çalıştır
 agent-access-command = Komut
 agent-access-press-button = Düğmeye bas
 agent-access-button = Düğme
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 
 guild-tag-loading = Sunucu bilgileri yükleniyor…
 guild-tag-open-server = Sunucuyu aç
@@ -6606,6 +6690,12 @@ voice-camera-not-found = Kamera bulunamadı. Bağlantıyı veya sanal kamera kur
 voice-camera-loaded = Kameralar yüklendi
 voice-camera-discovery-stopped = Kamera araması durdu
 voice-camera-discovery-failed = Kamera araması başarısız
+<<<<<<< HEAD
+=======
+voice-camera-portal-unavailable = Varsayılan kamerayı kullanmak için masaüstü kamera portalı ve PipeWire gerekir.
+voice-camera-pipewire-failed = Kamera PipeWire üzerinden başlatılamadı.
+voice-camera-portal-denied = Kameraya erişim reddedildi veya iptal edildi.
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-status-ready = Genel ses kısayolları etkin.
 keybinds-status-disabled = Genel kısayollar kapalı. Serein odaktayken çalışırlar.
 keybinds-status-wayland-pending = Masaüstü iletişim kutusunda genel ses kısayollarını onayla.
@@ -6701,6 +6791,7 @@ settings-storage-status-cleared = Önbellekteki geçmiş temizlendi; kayıtlı t
 settings-storage-status-cleared-disabled = İstenen geçmiş temizliği tamamlandı; depolama hatası nedeniyle geçmiş önbelleği yeniden başlatılana kadar devre dışı kalacak
 settings-storage-status-drafts-restored = Kayıtlı taslaklar geri yüklendi; kurtarılan metni yeniden göndermeden önce konuşmayı kontrol edin
 
+<<<<<<< HEAD
 extensions-capability-clock = Geçerli tarih ve saati oku
 extensions-capability-random = Benzersiz kimlikler gibi rastgele sayılar üret
 extensions-capability-database = Bu cihazda özel bir veritabanı tut (64 MiB’a kadar)
@@ -6720,6 +6811,8 @@ extensions-capability-notifications = Mesaj önizlemesi dahil her masaüstü bil
 extensions-capability-message-journal = Tüm konuşmalarındaki her mesaj, düzenleme ve silmeyi al; düzenlenmiş ve silinmiş mesajların önceki metni dahil
 extension-app-apply-switch-on-here = Uygula: Burada aç
 extension-app-apply-switch-off-here = Uygula: Burada kapat
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 slash-commands-permission-channel = Bu kanalda bu komutu kullanma izniniz yok.
 slash-commands-unavailable-here = Bu sohbette uygulama komutları kullanılamıyor
 slash-commands-finish-interaction = Önce uygulamayla devam eden etkileşimi tamamlayın
@@ -7092,7 +7185,11 @@ channels-roles-new = Yeni
 channels-roles-choose-all = Uygun olanların hepsini seç.
 channels-roles-none = Bu sunucuda yanıtlanacak soru yok.
 channels-roles-tip-title = Kanallarını Seç
+<<<<<<< HEAD
 channels-roles-tip-body = Kanal listeni özelleştir, yalnızca ilgilendiğin şeyleri gör.
+=======
+channels-roles-tip-body = Yalnızca ihtiyacın olan kanalları göstermek için kanal listeni özelleştir.
+>>>>>>> v1.0.0-nightly.20261230.151
 channels-roles-active = Etkinlik: { $ago }
 channels-roles-no-match = Aramanla eşleşen kanal yok.
 onboarding-step = Soru { $current }/{ $total }
@@ -7200,6 +7297,37 @@ role-permissions-voice-messages = Sesli mesaj gönder
 role-permissions-voice-messages-detail = Üyelerin sesli mesaj göndermesine izin verir.
 role-permissions-voice-status = Ses kanalı durumunu ayarla
 role-permissions-voice-status-detail = Üyelerin bir ses kanalının durumunu oluşturmasına ve değiştirmesine izin verir.
+<<<<<<< HEAD
+=======
+
+watch-controls = Yayın kontrolleri
+watch-rate = Görüntü kare hızı (fps)
+watch-stats = Yayın istatistikleri
+watch-dropped = Atlanan kareler
+watch-fit = Pencereye sığdırın
+watch-detached = Ayrı pencerede açın
+watch-floating = Resim içinde resim
+watch-theater = Sinema modu
+watch-fullscreen = Tam ekran
+
+screen-audio-default = Varsayılan
+screen-audio-apps = Seçili uygulamalar
+screen-audio-process-tree = Seçilen uygulamaların daha sonra başlatılanlar da dahil olmak üzere alt süreçlerinin sesleri de paylaşılır.
+screen-audio-no-apps = Uygulama bulunamadı. Ses çalmaya başlayıp yenileyin.
+screen-audio-select-all = Listedeki tüm uygulamaları seçin
+screen-audio-share = Sesi paylaşın
+
+screen-private-preview = Özel önizleme
+screen-private-paused = Paylaşım duraklatıldı
+screen-replacement-refused = Yeni kaynak paylaşılamadı. Paylaşım duraklatılmış durumda.
+screen-private-resume = Sürdürün
+screen-private-current = Paylaşım devam ediyor
+screen-private-silent = Ses paylaşılmıyor
+screen-private-back = Geri
+screen-private-motion = Akıcı hareket
+screen-private-detail = Net metin
+
+>>>>>>> v1.0.0-nightly.20261230.151
 active-threads-none = Bu sunucuda aktif konu yok.
 channel-menu-context-move-to = Şuraya taşı…
 channel-menu-context-no-category = Kategori yok
@@ -7260,4 +7388,28 @@ server-file-image-prepare-error = Resim hazırlanamadı.
 server-file-manage-denied = Artık bu sunucuyu yönetme izniniz yok.
 server-guide-response-invalid = Sunucu rehberiyle ilgili yanıt geçersizdi.
 server-guide-queue-error = Sunucu rehberi isteği kuyruğa eklenemedi. Tekrar deneyin.
+<<<<<<< HEAD
 server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.
+=======
+server-guide-history-full = Bu oturum güvenli geçmiş sınırına ulaştığı için rehber görevlerinin otomatik tamamlanması duraklatıldı. İlerlemenizi resmî istemciden kontrol edin.
+server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.
+
+channels-roles-discard = Değişiklikleri at
+channels-roles-preview = Seçilen yanıtlara göre olası roller
+channels-roles-unknown = Rol bilgisi kullanılamıyor
+channels-roles-default = Varsayılan kanal
+channels-roles-cache-full = Bu ayrıntıları açmak için başka bir sunucudaki değişikliklerinizi kaydedin veya atın. Kaydedilmemiş tüm taslaklar korunur.
+
+# Native Inbox
+inbox-title = Gelen kutusu
+inbox-empty = Gösterilecek öğe yok.
+inbox-open-mention = Gözlemlenen bahsetmeyi açın
+inbox-open-conversation = Sohbeti aç
+inbox-preview-unavailable = Mesaj önizlemesi kullanılamıyor
+inbox-unavailable = Öğe artık kullanılamıyor.
+inbox-read-failed = Okundu olarak işaretleme doğrulanamadı. Okunmamış mesaj göstergeleri güncel olmayabilir.
+inbox-mentions = Bahsedilmeler
+inbox-mention-count = { $count } bahsedilme
+inbox-unreads = Okunmamışlar
+inbox-mark-visible-read = Görünenleri okundu olarak işaretle
+>>>>>>> v1.0.0-nightly.20261230.151

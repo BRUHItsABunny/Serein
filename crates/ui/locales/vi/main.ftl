@@ -51,7 +51,7 @@ general-open-at-startup = Mở Serein khi máy tính của bạn khởi động
 general-open-at-startup-description = Serein đăng nhập và kết nối ở chế độ nền.
 general-start-minimized = Bắt đầu thu nhỏ
 general-start-minimized-description = Bắt đầu ở chế độ nền, tránh xa bạn.
-general-startup-unavailable = Tự động khởi động có sẵn trên Windows và macOS.
+general-startup-unavailable = Tự động khởi động khả dụng trên Windows, macOS và Linux.
 general-window = Cửa sổ
 general-hide-decorations = Không có thanh tiêu đề
 general-hide-decorations-description = Đối với trình quản lý cửa sổ xếp kề: xóa mọi thanh tiêu đề và đường viền, bao gồm cả thanh tiêu đề và đường viền của Serein. Di chuyển, thay đổi kích thước và đóng Serein bằng trình quản lý cửa sổ của bạn.
@@ -758,6 +758,7 @@ channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-chan
 channel-permissions-targets-add-role-or-member = Thêm vai trò hoặc thành viên
 # Context: targets
 channel-permissions-targets-member = Thành viên
+<<<<<<< HEAD
 channel-permissions-targets-member-id = ID thành viên
 channel-permissions-targets-role = Vai trò
 # Context: targets
@@ -765,6 +766,13 @@ channel-permissions-targets-role = Vai trò
 # Context: targets
 channel-permissions-targets-roles-members = Vai trò/Thành viên
 # Context: targets
+=======
+# Context: targets
+# Context: targets
+# Context: targets
+channel-permissions-targets-roles-members = Vai trò/Thành viên
+# Context: targets
+>>>>>>> v1.0.0-nightly.20261230.151
 channel-access-title = Ai có thể truy cập kênh này?
 channel-access-category = Ai có thể truy cập danh mục này?
 channel-access-add = Thêm thành viên hoặc vai trò
@@ -805,7 +813,6 @@ components-show-component-reveal-spoiler-media = Tiết lộ phương tiện tru
 # Context: show_component
 components-show-component-submit-selection = Gửi lựa chọn
 # Context: show_component
-components-show-component-unsupported-component-type = Loại thành phần không được hỗ trợ
 # Context: show_media
 components-show-media-open-media = Mở phương tiện
 # Context: show_media
@@ -871,6 +878,7 @@ dialog-module-this-cannot-be-undone = Điều này không thể hoàn tác đư�
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Nội dung nhúng bổ sung không được hỗ trợ
 embeds-gallery-of = của
 # Context: gallery
 embeds-gallery-open-embed-image = Mở hình ảnh nhúng
@@ -881,7 +889,6 @@ embeds-image-preview-image-actions = Hành động hình ảnh
 # Context: link
 embeds-link-open-link = Mở liên kết…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Nội dung nhúng bổ sung không được hỗ trợ
 # Context: poll_result
 embeds-poll-result-winning-answer = Câu trả lời chiến thắng
 # Context: poll_result
@@ -2402,8 +2409,11 @@ profiles-activity-verb-playing = Đang chơi
 profiles-activity-verb-streaming = Truyền phát
 # Context: activity_verb
 profiles-activity-verb-watching = Đang xem
+<<<<<<< HEAD
 profiles-more-menu-add-friend-nickname = Thêm biệt danh bạn bè
 profiles-more-menu-block = Chặn
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 # Context: more_menu
@@ -2430,7 +2440,11 @@ profiles-more-menu-mute = Tắt thông báo
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-remove-friend = Xóa bạn bè
+<<<<<<< HEAD
 profiles-more-menu-unblock = Bỏ chặn
+=======
+# Context: more_menu
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-unmute = Bật tiếng
@@ -4327,6 +4341,29 @@ toasts-show-dismiss = Loại bỏ
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = trên cùng
+# Host-owned updater status
+updates-not-checked = Chưa kiểm tra bản cập nhật.
+updates-status-channel-not-checked = Chưa kiểm tra bản cập nhật trên kênh này.
+updates-status-demo-available = Bản xem trước thử nghiệm: đã có Serein 99.0.0. Không gửi yêu cầu mạng nào.
+updates-status-demo-ready = Bản xem trước thử nghiệm: bản cập nhật đã sẵn sàng để khởi động lại. Không tải xuống tệp nào.
+updates-status-demo-restart = Bản xem trước thử nghiệm: đã mô phỏng khởi động lại. Bản cài đặt không thay đổi.
+updates-status-preferences-required = Tải tùy chọn cập nhật hoặc chọn thiết lập cập nhật để bật kiểm tra.
+updates-status-downloaded = Đã tải xuống và xác minh bản cập nhật. Hãy khởi động lại khi bạn sẵn sàng.
+updates-status-ready = Bản cập nhật đã sẵn sàng. Đóng Serein để cài đặt và khởi động lại.
+updates-status-newer-copy = Bản Serein sắp bị thay thế mới hơn bản cập nhật này. Hãy thoát bản này và mở bản đã cài đặt.
+updates-status-version-check = Không thể so sánh bản cập nhật với bản Serein đã cài đặt.
+updates-status-worker-stopped = Tiến trình cập nhật đã dừng. Vui lòng thử lại.
+updates-status-preparing = Đang chuẩn bị khởi động lại…
+updates-status-downloading = Đang tải xuống Serein { $version }…
+updates-status-rate-limited = Vui lòng đợi một phút giữa các lần kiểm tra cập nhật.
+updates-status-checking = Đang kiểm tra bản cập nhật…
+updates-status-up-to-date = Serein đã là phiên bản mới nhất trên kênh này.
+updates-status-available-flatpak = Đã có Serein { $version }. Hãy cập nhật bằng `{ $command }` hoặc trung tâm phần mềm.
+updates-status-available-nix = Đã có Serein { $version }. Hãy cập nhật qua Nix.
+updates-status-available-command = Đã có Serein { $version }. Chạy `{ $command }` để cập nhật.
+updates-status-available = Đã có Serein { $version }.
+updates-status-failed = Cập nhật thất bại: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Khởi động lại để cập nhật
 # Context: shows_update_banner
@@ -4409,6 +4446,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = Trong bản cập nhật này
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kiểm tra cập nhật bị vô hiệu hóa trong bản dựng gỡ lỗi.
+
+updates-helper-exited-with-code = Trình trợ giúp cập nhật đã thoát trước khi sẵn sàng (mã thoát { $code }). Serein sẽ vẫn mở.
+updates-helper-exited = Trình trợ giúp cập nhật đã thoát trước khi sẵn sàng. Serein sẽ vẫn mở.
+updates-helper-did-not-start-within-seconds = Trình trợ giúp cập nhật không khởi động trong { $seconds } giây. Serein sẽ vẫn mở.
+updates-helper-output = Đầu ra của trình trợ giúp: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5656,6 +5698,10 @@ voice-turn-on-noise-suppression = Bật khử tiếng ồn
 voice-noise-suppression-detail = Khử tiếng ồn giảm tiếng bàn phím, hơi thở và quạt ngay trên máy.
 voice-noise-suppression-unavailable = Khử tiếng ồn không khả dụng trong bản dựng hoặc bản xem trước này.
 voice-fullscreen = Toàn màn hình
+<<<<<<< HEAD
+=======
+voice-view-fullscreen = Xem video ở chế độ toàn màn hình
+>>>>>>> v1.0.0-nightly.20261230.151
 voice-view-screen-share-fullscreen = Xem màn hình chia sẻ này ở chế độ toàn màn hình
 voice-exit-fullscreen = Thoát toàn màn hình
 voice-exit-fullscreen-esc = Thoát toàn màn hình (Esc)
@@ -5863,10 +5909,45 @@ markdown-emoji-details = Xem chi tiết biểu tượng cảm xúc: { $name }
 mentions-role-label = @{ $name }, vai trò
 mentions-emoji-from-server = { $name } từ { $server }
 timeline-earlier-message-view-original = Tin nhắn trước đó · Xem bản gốc
+<<<<<<< HEAD
 timeline-unsupported-message-type = Loại tin nhắn không được hỗ trợ { $kind } · Không có bản xem trước
 timeline-poll-preview-unavailable = Cuộc thăm dò · Không có bản xem trước
 timeline-sticker-preview-unavailable = Nhãn dán · Không có bản xem trước
 timeline-components-preview-unavailable = Thành phần · Không có bản xem trước
+=======
+timeline-unavailable-content = Không thể xem trước tin nhắn này.
+hub-start = Cuộc thi xếp hạng mới đã bắt đầu.
+hub-winner = { $actor } đã thắng cuộc thi xếp hạng · { $score }
+hub-change = { $actor } đã vượt qua { $target } để đứng đầu bảng xếp hạng · { $score }
+hub-lead = { $actor } đã đứng đầu bảng xếp hạng · { $score }
+hub-song = Bài hát mới đứng đầu · { $value }
+hub-artist = Nghệ sĩ mới đứng đầu · { $value }
+hub-listener = { $actor } hiện là người nghe nhiều nhất.
+hub-time = { $hours } giờ { $minutes } phút chơi game
+hub-days = Số ngày chơi · { $count }
+hub-games = Số trò chơi khác nhau · { $count }
+timeline-preview-integration-added = Đã thêm tích hợp
+timeline-preview-integration-removed = Đã xóa tích hợp
+timeline-preview-referral = Giới thiệu Nitro
+timeline-preview-prompt = Gợi ý trò chuyện
+timeline-preview-gift = Quà tặng
+timeline-preview-stats = Thống kê chơi game
+timeline-preview-voice-invite = Lời mời trò chuyện thoại
+timeline-preview-changelog = Ghi chú phát hành
+timeline-preview-nitro = Thông báo Nitro
+timeline-preview-lobby = Đã liên kết kênh với phòng chờ
+timeline-preview-gift-prompt = Gợi ý quà tặng
+timeline-preview-in-game = Tin nhắn trong game
+timeline-preview-join-accepted = Đã chấp nhận yêu cầu tham gia
+timeline-preview-join-declined = Đã từ chối yêu cầu tham gia
+timeline-preview-join-withdrawn = Đã rút yêu cầu tham gia
+timeline-preview-wallpaper-set = Đã đặt hình nền trò chuyện
+timeline-preview-wallpaper-removed = Đã xóa hình nền trò chuyện
+timeline-preview-emoji-added = Đã thêm emoji
+timeline-preview-premium-invite = Lời mời vào nhóm cao cấp
+timeline-preview-media-mention = Lượt nhắc trong nội dung đa phương tiện
+timeline-preview-hub = Tin mới từ trung tâm máy chủ
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-unassigned = Chưa gán
 local-time-a-few-seconds = vài giây
 local-time-a-minute = một phút
@@ -6451,6 +6532,7 @@ stage-accept-invite = Chấp nhận và phát biểu
 stage-decline-invite = Từ chối
 # Context: stage
 stage-audience-more = +{ $count } người khác
+<<<<<<< HEAD
 agent-access-enable = Cho phép tác nhân kết nối
 agent-access-enable-description = Chạy một máy chủ MCP khi Serein đang mở và đã đăng nhập. Chỉ các chương trình trên máy tính này mới truy cập được.
 agent-access-risk = Discord cấm tự động hóa tài khoản người dùng và có thể đình chỉ hoặc chấm dứt chúng. Tác nhân hoạt động qua tài khoản của bạn, vì vậy chỉ kết nối những tác nhân bạn tin tưởng.
@@ -6550,6 +6632,8 @@ agent-access-run-command = Chạy lệnh bot
 agent-access-command = Lệnh
 agent-access-press-button = Nhấn nút
 agent-access-button = Nút
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 
 guild-tag-loading = Đang tải thông tin máy chủ…
 guild-tag-open-server = Mở máy chủ
@@ -6678,6 +6762,12 @@ voice-camera-not-found = Không tìm thấy camera. Kiểm tra kết nối hoặ
 voice-camera-loaded = Đã tải danh sách camera
 voice-camera-discovery-stopped = Đã dừng tìm camera
 voice-camera-discovery-failed = Tìm camera thất bại
+<<<<<<< HEAD
+=======
+voice-camera-portal-unavailable = Để dùng camera mặc định, cần có cổng truy cập camera của môi trường máy tính để bàn và PipeWire.
+voice-camera-pipewire-failed = Không thể khởi động camera qua PipeWire.
+voice-camera-portal-denied = Quyền truy cập camera đã bị từ chối hoặc yêu cầu đã bị hủy.
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-status-ready = Đã bật phím tắt giọng nói toàn cục.
 keybinds-status-disabled = Đã tắt phím tắt toàn cục. Chúng hoạt động khi cửa sổ Serein có tiêu điểm.
 keybinds-status-wayland-pending = Phê duyệt phím tắt giọng nói toàn cục trong hộp thoại desktop.
@@ -6773,6 +6863,7 @@ settings-storage-status-cleared = Đã xóa lịch sử trong bộ nhớ đệm;
 settings-storage-status-cleared-disabled = Đã hoàn tất yêu cầu xóa lịch sử; sau lỗi lưu trữ, bộ nhớ đệm lịch sử vẫn bị tắt cho đến khi khởi động lại
 settings-storage-status-drafts-restored = Đã khôi phục bản nháp đã lưu; kiểm tra cuộc trò chuyện trước khi gửi lại văn bản đã khôi phục
 
+<<<<<<< HEAD
 extensions-capability-clock = Đọc ngày và giờ hiện tại
 extensions-capability-random = Tạo số ngẫu nhiên, như ID duy nhất
 extensions-capability-database = Giữ cơ sở dữ liệu riêng trên thiết bị này (tối đa 64 MiB)
@@ -6792,6 +6883,8 @@ extensions-capability-notifications = Xem mọi thông báo trên màn hình, k�
 extensions-capability-message-journal = Nhận mọi tin nhắn, chỉnh sửa và xóa trong tất cả cuộc trò chuyện, kể cả văn bản trước đó của tin nhắn đã sửa và xóa
 extension-app-apply-switch-on-here = Áp dụng: Bật tại đây
 extension-app-apply-switch-off-here = Áp dụng: Tắt tại đây
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 slash-commands-permission-channel = Bạn không có quyền dùng lệnh này trong kênh này.
 slash-commands-unavailable-here = Không thể dùng lệnh ứng dụng trong cuộc trò chuyện này
 slash-commands-finish-interaction = Hãy hoàn tất tương tác hiện tại với ứng dụng trước
@@ -7162,7 +7255,11 @@ channels-roles-new = Mới
 channels-roles-choose-all = Chọn tất cả mục phù hợp.
 channels-roles-none = Máy chủ này không có câu hỏi nào cần trả lời.
 channels-roles-tip-title = Chọn kênh của bạn
+<<<<<<< HEAD
 channels-roles-tip-body = Tùy chỉnh danh sách kênh để chỉ thấy những gì bạn quan tâm.
+=======
+channels-roles-tip-body = Tùy chỉnh danh sách kênh để chỉ hiển thị những kênh bạn cần.
+>>>>>>> v1.0.0-nightly.20261230.151
 channels-roles-active = Hoạt động { $ago }
 channels-roles-no-match = Không có kênh nào khớp với tìm kiếm.
 onboarding-step = Câu hỏi { $current } trên { $total }
@@ -7254,6 +7351,37 @@ role-permissions-voice-messages = Gửi tin nhắn thoại
 role-permissions-voice-messages-detail = Cho phép thành viên gửi tin nhắn thoại.
 role-permissions-voice-status = Đặt trạng thái kênh thoại
 role-permissions-voice-status-detail = Cho phép thành viên tạo và thay đổi trạng thái của kênh thoại.
+<<<<<<< HEAD
+=======
+
+watch-controls = Điều khiển luồng phát
+watch-rate = Tốc độ khung hình hiển thị (fps)
+watch-stats = Thống kê luồng phát
+watch-dropped = Khung hình bị mất
+watch-fit = Vừa với cửa sổ
+watch-detached = Mở trong cửa sổ riêng
+watch-floating = Hình trong hình
+watch-theater = Chế độ rạp phim
+watch-fullscreen = Toàn màn hình
+
+screen-audio-default = Mặc định
+screen-audio-apps = Ứng dụng đã chọn
+screen-audio-process-tree = Âm thanh bao gồm cả các tiến trình con của ứng dụng đã chọn, kể cả những tiến trình khởi chạy sau.
+screen-audio-no-apps = Không tìm thấy ứng dụng. Hãy phát âm thanh rồi làm mới.
+screen-audio-select-all = Chọn tất cả ứng dụng trong danh sách
+screen-audio-share = Chia sẻ âm thanh
+
+screen-private-preview = Xem trước riêng tư
+screen-private-paused = Đã tạm dừng chia sẻ
+screen-replacement-refused = Không thể chia sẻ nguồn mới. Phiên chia sẻ vẫn đang tạm dừng.
+screen-private-resume = Tiếp tục
+screen-private-current = Vẫn đang chia sẻ
+screen-private-silent = Không chia sẻ âm thanh
+screen-private-back = Quay lại
+screen-private-motion = Chuyển động mượt
+screen-private-detail = Chữ rõ nét
+
+>>>>>>> v1.0.0-nightly.20261230.151
 active-threads-none = Máy chủ này không có chủ đề nào đang hoạt động.
 channel-menu-context-move-to = Chuyển đến…
 channel-menu-context-no-category = Không có danh mục
@@ -7314,4 +7442,28 @@ server-file-image-prepare-error = Không thể chuẩn bị ảnh.
 server-file-manage-denied = Bạn không còn quyền quản lý máy chủ này.
 server-guide-response-invalid = Phản hồi về hướng dẫn máy chủ không hợp lệ.
 server-guide-queue-error = Không thể đưa yêu cầu về hướng dẫn máy chủ vào hàng đợi. Hãy thử lại.
+<<<<<<< HEAD
 server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.
+=======
+server-guide-history-full = Tự động hoàn thành nhiệm vụ hướng dẫn đã tạm dừng vì phiên này đạt giới hạn lịch sử an toàn. Hãy kiểm tra tiến độ trong ứng dụng chính thức.
+server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.
+
+channels-roles-discard = Hủy thay đổi
+channels-roles-preview = Vai trò có thể nhận từ câu trả lời đã chọn
+channels-roles-unknown = Không có thông tin vai trò
+channels-roles-default = Kênh mặc định
+channels-roles-cache-full = Lưu hoặc hủy thay đổi ở máy chủ khác để mở các chi tiết này. Mọi bản nháp chưa lưu đều được giữ lại.
+
+# Native Inbox
+inbox-title = Hộp thư đến
+inbox-empty = Không có mục nào.
+inbox-open-mention = Mở lượt nhắc đến đã ghi nhận
+inbox-open-conversation = Mở cuộc trò chuyện
+inbox-preview-unavailable = Không có bản xem trước tin nhắn
+inbox-unavailable = Mục này không còn khả dụng.
+inbox-read-failed = Không thể xác nhận đánh dấu đã đọc. Chỉ báo chưa đọc có thể đã lỗi thời.
+inbox-mentions = Lượt nhắc đến
+inbox-mention-count = { $count } lượt nhắc đến
+inbox-unreads = Chưa đọc
+inbox-mark-visible-read = Đánh dấu mục hiển thị là đã đọc
+>>>>>>> v1.0.0-nightly.20261230.151

@@ -51,7 +51,7 @@ general-open-at-startup = Открывать Serein при запуске ком
 general-open-at-startup-description = Serein входит в аккаунт и подключается в фоновом режиме.
 general-start-minimized = Запускать свёрнутым
 general-start-minimized-description = Запускаться в фоне, чтобы не мешать.
-general-startup-unavailable = Автоматический запуск доступен в Windows и macOS.
+general-startup-unavailable = Автоматический запуск доступен в Windows, macOS и Linux.
 general-window = Окно
 general-hide-decorations = Без заголовка окна
 general-hide-decorations-description = Для тайловых оконных менеджеров: убирает все заголовки и рамки, включая собственный заголовок Serein. Перемещайте, изменяйте размер и закрывайте Serein средствами оконного менеджера.
@@ -761,6 +761,7 @@ channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-chan
 channel-permissions-targets-add-role-or-member = Добавить роль или участника
 # Context: targets
 channel-permissions-targets-member = Участник
+<<<<<<< HEAD
 channel-permissions-targets-member-id = ID участника
 channel-permissions-targets-role = Роль
 # Context: targets
@@ -768,6 +769,13 @@ channel-permissions-targets-role = Роль
 # Context: targets
 channel-permissions-targets-roles-members = Роли/участники
 # Context: targets
+=======
+# Context: targets
+# Context: targets
+# Context: targets
+channel-permissions-targets-roles-members = Роли/участники
+# Context: targets
+>>>>>>> v1.0.0-nightly.20261230.151
 channel-access-title = Кто имеет доступ к этому каналу?
 channel-access-category = Кто имеет доступ к этой категории?
 channel-access-add = Добавить участников или роли
@@ -808,7 +816,6 @@ components-show-component-reveal-spoiler-media = Показать медиа п�
 # Context: show_component
 components-show-component-submit-selection = Отправить выбор
 # Context: show_component
-components-show-component-unsupported-component-type = Неподдерживаемый тип компонента
 # Context: show_media
 components-show-media-open-media = Открыть медиа
 # Context: show_media
@@ -874,6 +881,7 @@ dialog-module-this-cannot-be-undone = Это действие нельзя от�
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Дополнительное содержимое встраивания не поддерживается
 embeds-gallery-of = из
 # Context: gallery
 embeds-gallery-open-embed-image = Открыть изображение из встраивания
@@ -884,7 +892,6 @@ embeds-image-preview-image-actions = Действия с изображение�
 # Context: link
 embeds-link-open-link = Открыть ссылку…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Дополнительное содержимое встраивания не поддерживается
 embeds-poll-result-winning-answer = Победивший ответ
 embeds-poll-result-tie = Победителя нет
 embeds-poll-result-no-votes = Никто не проголосовал
@@ -2295,8 +2302,11 @@ profiles-activity-verb-playing = Играет в
 profiles-activity-verb-streaming = Стримит
 # Context: activity_verb
 profiles-activity-verb-watching = Смотрит
+<<<<<<< HEAD
 profiles-more-menu-add-friend-nickname = Добавить никнейм друга
 profiles-more-menu-block = Заблокировать
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 # Context: more_menu
@@ -2323,7 +2333,11 @@ profiles-more-menu-mute = Заглушить
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-remove-friend = Удалить друга
+<<<<<<< HEAD
 profiles-more-menu-unblock = Разблокировать
+=======
+# Context: more_menu
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-unmute = Включить уведомления
@@ -4219,6 +4233,29 @@ toasts-show-dismiss = Закрыть
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = сверху
+# Host-owned updater status
+updates-not-checked = Проверка обновлений ещё не выполнялась.
+updates-status-channel-not-checked = Проверка обновлений в этом канале ещё не выполнялась.
+updates-status-demo-available = Тестовый предпросмотр: доступен Serein 99.0.0. Сетевой запрос не отправлялся.
+updates-status-demo-ready = Тестовый предпросмотр: обновление готово к перезапуску. Файлы не скачивались.
+updates-status-demo-restart = Тестовый предпросмотр: перезапуск имитирован. Установка не изменена.
+updates-status-preferences-required = Загрузите параметры обновления или выберите настройки, чтобы включить проверку.
+updates-status-downloaded = Обновление скачано и проверено. Перезапустите приложение, когда вам будет удобно.
+updates-status-ready = Обновление готово. Закройте Serein для установки и перезапуска.
+updates-status-newer-copy = Заменяемая копия Serein новее этого обновления. Закройте эту копию и откройте установленную.
+updates-status-version-check = Не удалось сравнить обновление с установленной копией Serein.
+updates-status-worker-stopped = Процесс обновления остановился. Попробуйте снова.
+updates-status-preparing = Подготовка к перезапуску…
+updates-status-downloading = Загрузка Serein { $version }…
+updates-status-rate-limited = Подождите минуту между проверками обновлений.
+updates-status-checking = Проверка обновлений…
+updates-status-up-to-date = В этом канале установлена актуальная версия Serein.
+updates-status-available-flatpak = Доступен Serein { $version }. Обновите с помощью `{ $command }` или центра приложений.
+updates-status-available-nix = Доступен Serein { $version }. Обновите его через Nix.
+updates-status-available-command = Доступен Serein { $version }. Для обновления выполните `{ $command }`.
+updates-status-available = Доступен Serein { $version }.
+updates-status-failed = Не удалось обновить приложение: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Перезапустить для обновления
 # Context: shows_update_banner
@@ -4301,6 +4338,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = В этом обновлении
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Проверки обновлений отключены в отладочных сборках.
+
+updates-helper-exited-with-code = Помощник обновления завершился до готовности (код выхода { $code }). Serein останется открытым.
+updates-helper-exited = Помощник обновления завершился до готовности. Serein останется открытым.
+updates-helper-did-not-start-within-seconds = Помощник обновления не запустился за { $seconds } секунд. Serein останется открытым.
+updates-helper-output = Вывод помощника: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5544,6 +5586,10 @@ voice-turn-on-noise-suppression = Включить шумоподавление
 voice-noise-suppression-detail = Шумоподавление локально убирает шум клавиатуры, дыхания и вентиляторов.
 voice-noise-suppression-unavailable = Шумоподавление недоступно в этой сборке или в превью.
 voice-fullscreen = Во весь экран
+<<<<<<< HEAD
+=======
+voice-view-fullscreen = Открыть видео во весь экран
+>>>>>>> v1.0.0-nightly.20261230.151
 voice-view-screen-share-fullscreen = Открыть трансляцию экрана во весь экран
 voice-exit-fullscreen = Выйти из полноэкранного режима
 voice-exit-fullscreen-esc = Выйти из полноэкранного режима (Esc)
@@ -5793,10 +5839,45 @@ markdown-emoji-details = Подробнее об эмодзи: { $name }
 mentions-role-label = @{ $name }, роль
 mentions-emoji-from-server = { $name } с сервера { $server }
 timeline-earlier-message-view-original = Предыдущее сообщение · Открыть оригинал
+<<<<<<< HEAD
 timeline-unsupported-message-type = Неподдерживаемый тип сообщения { $kind } · Предпросмотр недоступен
 timeline-poll-preview-unavailable = Опрос · Предпросмотр недоступен
 timeline-sticker-preview-unavailable = Стикер · Предпросмотр недоступен
 timeline-components-preview-unavailable = Компоненты · Предпросмотр недоступен
+=======
+timeline-unavailable-content = Предпросмотр сообщения недоступен.
+hub-start = Началось новое соревнование за первое место в рейтинге.
+hub-winner = Победитель соревнования — { $actor } · { $score }
+hub-change = { $actor } обходит { $target } и занимает первое место в рейтинге · { $score }
+hub-lead = { $actor } занимает первое место в рейтинге · { $score }
+hub-song = Новая самая популярная песня · { $value }
+hub-artist = Новый самый популярный исполнитель · { $value }
+hub-listener = Теперь больше всех слушает музыку { $actor }.
+hub-time = Время игры — { $hours } ч { $minutes } мин
+hub-days = Дней в игре · { $count }
+hub-games = Разных игр · { $count }
+timeline-preview-integration-added = Интеграция добавлена
+timeline-preview-integration-removed = Интеграция удалена
+timeline-preview-referral = Приглашение в Nitro
+timeline-preview-prompt = Тема для беседы
+timeline-preview-gift = Подарок
+timeline-preview-stats = Игровая статистика
+timeline-preview-voice-invite = Приглашение в голосовой чат
+timeline-preview-changelog = Описание обновления
+timeline-preview-nitro = Уведомление Nitro
+timeline-preview-lobby = Канал связан с лобби
+timeline-preview-gift-prompt = Идея подарка
+timeline-preview-in-game = Сообщения в игре
+timeline-preview-join-accepted = Заявка на вступление одобрена
+timeline-preview-join-declined = Заявка на вступление отклонена
+timeline-preview-join-withdrawn = Заявка на вступление отозвана
+timeline-preview-wallpaper-set = Обои чата установлены
+timeline-preview-wallpaper-removed = Обои чата удалены
+timeline-preview-emoji-added = Эмодзи добавлен
+timeline-preview-premium-invite = Приглашение в премиум-группу
+timeline-preview-media-mention = Упоминание в медиа
+timeline-preview-hub = Новости сервера
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-unassigned = Не назначено
 local-time-a-few-seconds = несколько секунд
 local-time-a-minute = минуту
@@ -6538,6 +6619,7 @@ stage-accept-invite = Принять и выступить
 stage-decline-invite = Отклонить
 # Context: stage
 stage-audience-more = Ещё { $count }
+<<<<<<< HEAD
 agent-access-enable = Разрешить агентам подключаться
 agent-access-enable-description = Запускает сервер MCP, пока Serein открыт и выполнен вход. Доступ к нему есть только у программ на этом компьютере.
 agent-access-risk = Discord запрещает автоматизацию пользовательских аккаунтов и может заблокировать или удалить их. Агенты действуют через ваш аккаунт, поэтому подключайте только тех, кому доверяете.
@@ -6637,6 +6719,8 @@ agent-access-run-command = Выполнить команду бота
 agent-access-command = Команда
 agent-access-press-button = Нажать кнопку
 agent-access-button = Кнопка
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 
 guild-tag-loading = Загрузка информации о сервере…
 guild-tag-open-server = Открыть сервер
@@ -6771,6 +6855,12 @@ voice-camera-not-found = Камеры не найдены. Проверьте п
 voice-camera-loaded = Список камер загружен
 voice-camera-discovery-stopped = Поиск камер остановлен
 voice-camera-discovery-failed = Ошибка поиска камер
+<<<<<<< HEAD
+=======
+voice-camera-portal-unavailable = Для использования камеры по умолчанию нужны портал камеры рабочего стола и PipeWire.
+voice-camera-pipewire-failed = Не удалось запустить камеру через PipeWire.
+voice-camera-portal-denied = Доступ к камере отклонён или отменён.
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-status-ready = Глобальные голосовые сочетания клавиш включены.
 keybinds-status-disabled = Глобальные сочетания выключены. Они работают, когда окно Serein активно.
 keybinds-status-wayland-pending = Одобрите глобальные голосовые сочетания в диалоге рабочего стола.
@@ -6866,6 +6956,7 @@ settings-storage-status-cleared = Кэш истории очищен; сохра
 settings-storage-status-cleared-disabled = Запрошенная очистка истории завершена; после ошибки хранилища кэш истории останется отключённым до перезапуска
 settings-storage-status-drafts-restored = Сохранённые черновики восстановлены; проверьте переписку перед повторной отправкой восстановленного текста
 
+<<<<<<< HEAD
 extensions-capability-clock = Читать текущую дату и время
 extensions-capability-random = Генерировать случайные числа, например уникальные идентификаторы
 extensions-capability-database = Хранить приватную базу данных на этом устройстве (до 64 МиБ)
@@ -6885,6 +6976,8 @@ extensions-capability-notifications = Видеть каждое системно
 extensions-capability-message-journal = Получать каждое сообщение, изменение и удаление во всех моих беседах, включая прежний текст изменённых и удалённых сообщений
 extension-app-apply-switch-on-here = Применить: включить здесь
 extension-app-apply-switch-off-here = Применить: выключить здесь
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 slash-commands-permission-channel = У вас нет права использовать эту команду в этом канале.
 slash-commands-unavailable-here = В этой беседе команды приложений недоступны
 slash-commands-finish-interaction = Сначала завершите текущее взаимодействие с приложением
@@ -7259,7 +7352,11 @@ channels-roles-new = Новое
 channels-roles-choose-all = Выберите всё подходящее.
 channels-roles-none = На этом сервере нет вопросов.
 channels-roles-tip-title = Выберите свои каналы
+<<<<<<< HEAD
 channels-roles-tip-body = Настройте список каналов, чтобы видеть только то, что вам интересно.
+=======
+channels-roles-tip-body = Настройте список каналов, чтобы видеть только нужные вам каналы.
+>>>>>>> v1.0.0-nightly.20261230.151
 channels-roles-active = Активность: { $ago }
 channels-roles-no-match = Подходящих каналов не найдено.
 onboarding-step = Вопрос { $current } из { $total }
@@ -7375,6 +7472,37 @@ role-permissions-voice-messages = Отправлять голосовые соо
 role-permissions-voice-messages-detail = Позволяет участникам отправлять голосовые сообщения.
 role-permissions-voice-status = Менять статус голосового канала
 role-permissions-voice-status-detail = Позволяет участникам создавать и менять статус голосового канала.
+<<<<<<< HEAD
+=======
+
+watch-controls = Управление трансляцией
+watch-rate = Частота отображения (кадр/с)
+watch-stats = Статистика трансляции
+watch-dropped = Пропущено кадров
+watch-fit = По размеру окна
+watch-detached = Открыть в отдельном окне
+watch-floating = Картинка в картинке
+watch-theater = Режим кинотеатра
+watch-fullscreen = На весь экран
+
+screen-audio-default = По умолчанию
+screen-audio-apps = Выбранные приложения
+screen-audio-process-tree = Передаётся и звук дочерних процессов выбранных приложений, даже если они запущены позже.
+screen-audio-no-apps = Приложения не найдены. Запустите воспроизведение и обновите список.
+screen-audio-select-all = Выбрать все приложения из списка
+screen-audio-share = Передавать звук
+
+screen-private-preview = Личный предпросмотр
+screen-private-paused = Трансляция приостановлена
+screen-replacement-refused = Не удалось начать трансляцию нового источника. Трансляция остаётся на паузе.
+screen-private-resume = Возобновить
+screen-private-current = Трансляция продолжается
+screen-private-silent = Без звука
+screen-private-back = Назад
+screen-private-motion = Плавное движение
+screen-private-detail = Чёткий текст
+
+>>>>>>> v1.0.0-nightly.20261230.151
 active-threads-none = На этом сервере нет активных веток.
 channel-menu-context-move-to = Переместить в…
 channel-menu-context-no-category = Без категории
@@ -7435,4 +7563,34 @@ server-file-image-prepare-error = Не удалось подготовить и�
 server-file-manage-denied = У вас больше нет прав на управление этим сервером.
 server-guide-response-invalid = Получен некорректный ответ на запрос о путеводителе по серверу.
 server-guide-queue-error = Не удалось поставить в очередь запрос о путеводителе по серверу. Попробуйте ещё раз.
+<<<<<<< HEAD
 server-members-ban-partial-error = Не удалось забанить некоторых из выбранных участников в Discord.
+=======
+server-guide-history-full = Автоматическое завершение заданий руководства приостановлено: в этом сеансе достигнут безопасный лимит истории. Проверьте свой прогресс в официальном клиенте.
+server-members-ban-partial-error = Не удалось забанить некоторых из выбранных участников в Discord.
+
+channels-roles-discard = Отменить изменения
+channels-roles-preview = Возможные роли по выбранным ответам
+channels-roles-unknown = Информация о ролях недоступна
+channels-roles-default = Канал по умолчанию
+channels-roles-cache-full = Сохраните или отмените изменения на другом сервере, чтобы открыть эти сведения. Все несохранённые черновики сохраняются.
+
+# Native Inbox
+inbox-title = Входящие
+inbox-empty = Нет элементов.
+inbox-open-mention = Открыть замеченное упоминание
+inbox-open-conversation = Открыть беседу
+inbox-preview-unavailable = Предпросмотр сообщения недоступен
+inbox-unavailable = Элемент больше недоступен.
+inbox-read-failed = Не удалось подтвердить отметку о прочтении. Индикаторы непрочитанных сообщений могут быть устаревшими.
+inbox-mentions = Упоминания
+inbox-mention-count =
+    { $count ->
+        [one] { $count } упоминание
+        [few] { $count } упоминания
+        [many] { $count } упоминаний
+       *[other] { $count } упоминания
+    }
+inbox-unreads = Непрочитанные
+inbox-mark-visible-read = Отметить видимые как прочитанные
+>>>>>>> v1.0.0-nightly.20261230.151

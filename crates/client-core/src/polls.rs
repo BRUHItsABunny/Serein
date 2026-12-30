@@ -99,7 +99,128 @@ impl State {
 			&& !message.forwarded
 			&& !message.ephemeral
 			&& !self.timeline.is_deleted(message.id)
-			&& message.poll.as_ref().is_some_and(|p| !p.ended(now_ms()))
+			&& message
+				.poll
+				.as_ref()
+				.is_some_and(|p| p.layout == 1 && !p.ended(now_ms()))
+	}
+	/// The open conversation's poll whose voters may be listed. An open list closes without it.
+	pub fn poll_voters_source(&self, message: Id) -> Option<&Message> {
+		let channel = self.selected?;
+		self.timeline.get(message).filter(|source| {
+			source.poll.as_ref().is_some_and(|p| p.layout == 1)
+				&& source.channel == channel
+				&& !source.forwarded
+				&& !source.ephemeral
+				&& !self.timeline.is_deleted(source.id)
+				&& self.can_read_history(channel)
+		})
+	}
+	/// The same poll, but only while the session can also read a page of its voters.
+	pub fn readable_poll_voters_source(&self, message: Id) -> Option<&Message> {
+		if self.auth != AuthState::Authenticated
+			|| !self.gateway_connected
+			|| self.freshness != Freshness::Fresh
+		{
+			return None;
+		}
+		self.poll_voters_source(message)
+	}
+	pub fn request_poll_voters(&mut self, message: Id, answer: u32) -> Option<crate::Command> {
+		let source = self.readable_poll_voters_source(message)?;
+		let channel = source.channel;
+		let poll = source.poll.as_ref()?;
+		if !poll.results_known || !poll.answers.iter().any(|a| a.id == answer && a.votes > 0) {
+			return None;
+		}
+		if self
+			.polls
+			.voters
+			.as_ref()
+			.is_some_and(|v| v.message == message && v.answer == answer)
+		{
+			return None;
+		}
+		self.polls.sequence = self.polls.sequence.wrapping_add(1);
+		let request = self.polls.sequence;
+		self.polls.voters = Some(Voters {
+			channel,
+			message,
+			answer,
+			users: Vec::new(),
+			loading: true,
+			exhausted: false,
+			limited: false,
+			error: None,
+			bytes: 0,
+			request,
+		});
+		Some(crate::Command::PollVoters(VotersRequest {
+			channel,
+			message,
+			answer,
+			after: None,
+			request,
+		}))
+	}
+	pub fn next_poll_voters_page(&mut self) -> Option<crate::Command> {
+		let message = self.polls.voters.as_ref()?.message;
+		self.readable_poll_voters_source(message)?;
+		let voters = self.polls.voters.as_mut()?;
+		if voters.loading || voters.exhausted || voters.users.len() >= MAX_REACTION_USERS {
+			return None;
+		}
+		voters.loading = true;
+		voters.error = None;
+		self.polls.sequence = self.polls.sequence.wrapping_add(1);
+		voters.request = self.polls.sequence;
+		Some(crate::Command::PollVoters(VotersRequest {
+			channel: voters.channel,
+			message: voters.message,
+			answer: voters.answer,
+			after: voters.users.last().map(|user| user.id),
+			request: voters.request,
+		}))
+	}
+	pub fn close_poll_voters(&mut self) {
+		self.polls.voters = None;
+	}
+	pub(crate) fn apply_poll_voters(&mut self, page: VotersPage) -> Result<(), &'static str> {
+		let Some(voters) = &mut self.polls.voters else {
+			return Ok(());
+		};
+		if voters.channel != page.channel
+			|| voters.message != page.message
+			|| voters.answer != page.answer
+			|| voters.request != page.request
+		{
+			return Ok(());
+		}
+		voters.loading = false;
+		match page.result {
+			Ok(users) => {
+				if users.len() > REACTION_USER_PAGE || users.iter().any(|user| user.id.0 == 0) {
+					// Returning an error here would clear the conversation's history.
+					voters.error = Some(Failure::Protocol.label());
+					return Ok(());
+				}
+				let end = merge_user_page(&mut voters.users, &mut voters.bytes, users);
+				voters.exhausted |= end != PageEnd::More;
+				voters.limited |= end == PageEnd::Limit;
+			}
+			Err(failure) => {
+				// An oversized reply fails only this read. The label of `Capacity` would
+				// claim that the connection stopped.
+				voters.error = Some(match failure {
+					Failure::Capacity => Failure::Protocol.label(),
+					other => other.label(),
+				});
+				if failure.ends_session() && failure != Failure::Capacity {
+					self.fail(failure);
+				}
+			}
+		}
+		Ok(())
 	}
 	/// The open conversation's poll whose voters may be listed. An open list closes without it.
 	pub fn poll_voters_source(&self, message: Id) -> Option<&Message> {
@@ -231,7 +352,8 @@ impl State {
 			_ => {
 				let source = self.timeline.get(message?)?;
 				let poll = source.poll.as_ref()?;
-				if source.channel != channel
+				if poll.layout != 1
+					|| source.channel != channel
 					|| source.forwarded
 					|| source.ephemeral
 					|| self.timeline.is_deleted(source.id)
@@ -384,7 +506,11 @@ pub(crate) fn voted_poll(
 	let mut poll = message
 		.poll
 		.clone()
+<<<<<<< HEAD
 		.filter(|p| !message.forwarded && p.results_known && !p.finalized)?;
+=======
+		.filter(|p| p.layout == 1 && !message.forwarded && p.results_known && !p.finalized)?;
+>>>>>>> v1.0.0-nightly.20261230.151
 	let option = poll.answers.iter_mut().find(|a| a.id == answer)?;
 	// An own vote already counted arrives again as its Gateway echo.
 	if own && option.me == add {
@@ -455,7 +581,21 @@ mod tests {
 			freshness: Freshness::Fresh,
 			..State::default()
 		};
+<<<<<<< HEAD
 		state.timeline.insert(message, false, false).unwrap();
+=======
+		let mut preview = message.clone();
+		preview.poll.as_mut().unwrap().layout = 9;
+		state.timeline.insert(preview, false, false).unwrap();
+		assert!(state.request_poll_voters(id, 1).is_none());
+		assert!(
+			state
+				.prepare_poll(Some(id), Action::Vote(vec![1]))
+				.is_none()
+		);
+		assert!(state.prepare_poll(Some(id), Action::End).is_none());
+		state.timeline.insert(message, true, false).unwrap();
+>>>>>>> v1.0.0-nightly.20261230.151
 		let user = |id| User {
 			username: None,
 			primary_guild: None,

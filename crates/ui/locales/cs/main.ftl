@@ -51,7 +51,7 @@ general-open-at-startup = Otevřít Serein při spuštění počítače
 general-open-at-startup-description = Serein se přihlásí a připojí na pozadí.
 general-start-minimized = Spustit minimalizovaně
 general-start-minimized-description = Spustí se na pozadí, aby vám nepřekážel.
-general-startup-unavailable = Automatické spuštění je dostupné ve Windows a macOS.
+general-startup-unavailable = Automatické spuštění je dostupné na Windows, macOS a Linuxu.
 general-window = Okno
 general-hide-decorations = Bez záhlaví okna
 general-hide-decorations-description = Pro dlaždicové správce oken: odebere všechna záhlaví a okraje včetně záhlaví Serein. K přesunu, změně velikosti nebo zavření použijte správce oken.
@@ -767,6 +767,7 @@ channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-chan
 channel-permissions-targets-add-role-or-member = Přidat roli nebo člena
 # Context: targets
 channel-permissions-targets-member = Člen
+<<<<<<< HEAD
 channel-permissions-targets-member-id = ID člena
 channel-permissions-targets-role = Role
 # Context: targets
@@ -774,6 +775,13 @@ channel-permissions-targets-role = Role
 # Context: targets
 channel-permissions-targets-roles-members = Role/členové
 # Context: targets
+=======
+# Context: targets
+# Context: targets
+# Context: targets
+channel-permissions-targets-roles-members = Role/členové
+# Context: targets
+>>>>>>> v1.0.0-nightly.20261230.151
 channel-access-title = Kdo má přístup k tomuto kanálu?
 channel-access-category = Kdo má přístup k této kategorii?
 channel-access-add = Přidat členy nebo role
@@ -814,7 +822,6 @@ components-show-component-reveal-spoiler-media = Odhalte spoilerová média
 # Context: show_component
 components-show-component-submit-selection = Odeslat výběr
 # Context: show_component
-components-show-component-unsupported-component-type = Nepodporovaný typ součásti
 # Context: show_media
 components-show-media-open-media = Otevřete médium
 # Context: show_media
@@ -880,6 +887,7 @@ dialog-module-this-cannot-be-undone = Toto nelze vrátit zpět.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Další vložený obsah není podporován
 embeds-gallery-of = z
 # Context: gallery
 embeds-gallery-open-embed-image = Otevřít vložený obrázek
@@ -890,7 +898,6 @@ embeds-image-preview-image-actions = Akce s obrázky
 # Context: link
 embeds-link-open-link = Otevřít odkaz…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Další vložený obsah není podporován
 # Context: poll_result
 embeds-poll-result-winning-answer = Vítězná odpověď
 # Context: poll_result
@@ -2279,8 +2286,11 @@ profiles-activity-verb-playing = Hraje
 profiles-activity-verb-streaming = Streamuje
 # Context: activity_verb
 profiles-activity-verb-watching = Sleduje
+<<<<<<< HEAD
 profiles-more-menu-add-friend-nickname = Přidat přezdívku přítele
 profiles-more-menu-block = Blok
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 # Context: more_menu
@@ -2306,7 +2316,11 @@ profiles-more-menu-mute = Ztlumit
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-remove-friend = Odebrat přítele
+<<<<<<< HEAD
 profiles-more-menu-unblock = Odblokovat
+=======
+# Context: more_menu
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-unmute = Zrušit ztlumení
@@ -4201,6 +4215,29 @@ toasts-show-dismiss = Zavřít
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = nahoře
+# Host-owned updater status
+updates-not-checked = Aktualizace zatím nebyly zkontrolovány.
+updates-status-channel-not-checked = Aktualizace v tomto kanálu zatím nebyly zkontrolovány.
+updates-status-demo-available = Zkušební náhled: Serein 99.0.0 je k dispozici. Nebyl odeslán žádný síťový požadavek.
+updates-status-demo-ready = Zkušební náhled: aktualizace je připravena k restartu. Nebyly staženy žádné soubory.
+updates-status-demo-restart = Zkušební náhled: restart byl simulován. Instalace se nezměnila.
+updates-status-preferences-required = Načtěte předvolby aktualizací nebo zvolte nastavení aktualizací, abyste povolili kontrolu.
+updates-status-downloaded = Aktualizace byla stažena a ověřena. Restartujte, až vám to bude vyhovovat.
+updates-status-ready = Aktualizace je připravena. Ukončete Serein a nainstalujte ji restartem.
+updates-status-newer-copy = Kopie Sereinu, která by se nahradila, je novější než tato aktualizace. Ukončete tuto kopii a otevřete tu nainstalovanou.
+updates-status-version-check = Aktualizaci se nepodařilo porovnat s nainstalovanou kopií Sereinu.
+updates-status-worker-stopped = Proces aktualizace se zastavil. Zkuste to znovu.
+updates-status-preparing = Příprava na restart…
+updates-status-downloading = Stahování Sereinu { $version }…
+updates-status-rate-limited = Mezi kontrolami aktualizací počkejte jednu minutu.
+updates-status-checking = Kontrola aktualizací…
+updates-status-up-to-date = Serein je v tomto kanálu aktuální.
+updates-status-available-flatpak = Serein { $version } je k dispozici. Aktualizujte příkazem `{ $command }` nebo pomocí správce softwaru.
+updates-status-available-nix = Serein { $version } je k dispozici. Aktualizujte jej pomocí Nixu.
+updates-status-available-command = Serein { $version } je k dispozici. Aktualizujte příkazem `{ $command }`.
+updates-status-available = Serein { $version } je k dispozici.
+updates-status-failed = Aktualizace selhala: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Pro aktualizaci restartujte
 # Context: shows_update_banner
@@ -4283,6 +4320,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = V této aktualizaci
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kontroly aktualizací jsou v ladicích sestaveních zakázány.
+
+updates-helper-exited-with-code = Pomocný program aktualizace skončil před připraveností (kód ukončení { $code }). Serein zůstane otevřený.
+updates-helper-exited = Pomocný program aktualizace skončil před připraveností. Serein zůstane otevřený.
+updates-helper-did-not-start-within-seconds = Pomocný program aktualizace se nespustil do { $seconds } sekund. Serein zůstane otevřený.
+updates-helper-output = Výstup pomocného programu: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5720,6 +5762,10 @@ voice-turn-on-noise-suppression = Zapnout potlačení šumu
 voice-noise-suppression-detail = Potlačení šumu lokálně omezuje zvuky klávesnice, dýchání a ventilátorů.
 voice-noise-suppression-unavailable = Potlačení šumu není v tomto sestavení nebo náhledu dostupné.
 voice-fullscreen = Celá obrazovka
+<<<<<<< HEAD
+=======
+voice-view-fullscreen = Zobrazit video na celé obrazovce
+>>>>>>> v1.0.0-nightly.20261230.151
 voice-view-screen-share-fullscreen = Zobrazit tuto sdílenou obrazovku na celé obrazovce
 voice-exit-fullscreen = Ukončit celou obrazovku
 voice-exit-fullscreen-esc = Ukončit celou obrazovku (Esc)
@@ -5868,10 +5914,45 @@ markdown-emoji-details = Zobrazit podrobnosti emoji: { $name }
 mentions-role-label = @{ $name }, role
 mentions-emoji-from-server = { $name } ze serveru { $server }
 timeline-earlier-message-view-original = Dřívější zpráva · Zobrazit originál
+<<<<<<< HEAD
 timeline-unsupported-message-type = Nepodporovaný typ zprávy { $kind } · Náhled není dostupný
 timeline-poll-preview-unavailable = Anketa · Náhled není dostupný
 timeline-sticker-preview-unavailable = Nálepka · Náhled není dostupný
 timeline-components-preview-unavailable = Komponenty · Náhled není dostupný
+=======
+timeline-unavailable-content = Náhled zprávy není dostupný.
+hub-start = Začala nová soutěž v žebříčku.
+hub-winner = První místo v soutěži získává { $actor } · { $score }
+hub-change = { $actor } přebírá první místo v žebříčku po { $target } · { $score }
+hub-lead = První místo v žebříčku získává { $actor } · { $score }
+hub-song = Nová nejoblíbenější skladba · { $value }
+hub-artist = Nový nejoblíbenější interpret · { $value }
+hub-listener = Nejvíc teď poslouchá { $actor }.
+hub-time = { $hours } h { $minutes } min hraní
+hub-days = Odehrané dny · { $count }
+hub-games = Různé hry · { $count }
+timeline-preview-integration-added = Integrace přidána
+timeline-preview-integration-removed = Integrace odebrána
+timeline-preview-referral = Doporučení Nitra
+timeline-preview-prompt = Podnět ke konverzaci
+timeline-preview-gift = Dárek
+timeline-preview-stats = Herní statistiky
+timeline-preview-voice-invite = Pozvánka k hlasovému chatu
+timeline-preview-changelog = Poznámky k vydání
+timeline-preview-nitro = Oznámení Nitra
+timeline-preview-lobby = Kanál propojen s lobby
+timeline-preview-gift-prompt = Tip na dárek
+timeline-preview-in-game = Zprávy ve hře
+timeline-preview-join-accepted = Žádost o vstup přijata
+timeline-preview-join-declined = Žádost o vstup zamítnuta
+timeline-preview-join-withdrawn = Žádost o vstup stažena
+timeline-preview-wallpaper-set = Pozadí chatu nastaveno
+timeline-preview-wallpaper-removed = Pozadí chatu odstraněno
+timeline-preview-emoji-added = Emoji přidáno
+timeline-preview-premium-invite = Pozvánka do prémiové skupiny
+timeline-preview-media-mention = Zmínka v médiích
+timeline-preview-hub = Aktualizace centra serveru
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-unassigned = Nepřiřazeno
 local-time-a-few-seconds = několik sekund
 local-time-a-minute = minutu
@@ -6505,6 +6586,7 @@ stage-accept-invite = Přijmout a mluvit
 stage-decline-invite = Odmítnout
 # Context: stage
 stage-audience-more = +{ $count } dalších
+<<<<<<< HEAD
 agent-access-enable = Povolit připojení agentů
 agent-access-enable-description = Spustí server MCP, dokud je Serein otevřený a přihlášený. Dostanou se k němu jen programy v tomto počítači.
 agent-access-risk = Discord zakazuje automatizaci uživatelských účtů a může je pozastavit nebo zrušit. Agenti jednají přes váš účet, proto připojujte jen ty, kterým důvěřujete.
@@ -6604,6 +6686,8 @@ agent-access-run-command = Spustit příkaz bota
 agent-access-command = Příkaz
 agent-access-press-button = Stisknout tlačítko
 agent-access-button = Tlačítko
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 
 guild-tag-loading = Načítání informací o serveru…
 guild-tag-open-server = Otevřít server
@@ -6737,6 +6821,12 @@ voice-camera-not-found = Nenalezeny žádné kamery. Zkontrolujte připojení ne
 voice-camera-loaded = Kamery načteny
 voice-camera-discovery-stopped = Hledání kamer bylo zastaveno
 voice-camera-discovery-failed = Hledání kamer selhalo
+<<<<<<< HEAD
+=======
+voice-camera-portal-unavailable = Pro použití výchozí kamery je potřeba systémový portál pro kameru a PipeWire.
+voice-camera-pipewire-failed = Kameru se nepodařilo spustit přes PipeWire.
+voice-camera-portal-denied = Přístup ke kameře byl zamítnut nebo zrušen.
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-status-ready = Globální hlasové zkratky jsou povoleny.
 keybinds-status-disabled = Globální zkratky jsou vypnuty. Fungují, když je Serein aktivní.
 keybinds-status-wayland-pending = Schvalte globální hlasové zkratky v dialogu prostředí.
@@ -6832,6 +6922,7 @@ settings-storage-status-cleared = Historie z mezipaměti byla vymazána; uložen
 settings-storage-status-cleared-disabled = Požadované vymazání historie dokončeno; po chybě úložiště zůstane mezipaměť historie vypnutá až do restartu
 settings-storage-status-drafts-restored = Uložené koncepty obnoveny; před opětovným odesláním obnoveného textu zkontrolujte konverzaci
 
+<<<<<<< HEAD
 extensions-capability-clock = Číst aktuální datum a čas
 extensions-capability-random = Generovat náhodná čísla, například jedinečná ID
 extensions-capability-database = Uchovávat soukromou databázi na tomto zařízení (až 64 MiB)
@@ -6851,6 +6942,8 @@ extensions-capability-notifications = Vidět každé oznámení na ploše včetn
 extensions-capability-message-journal = Přijímat každou zprávu, úpravu a smazání ve všech vašich konverzacích včetně dřívějšího textu upravených a smazaných zpráv
 extension-app-apply-switch-on-here = Použít: Zapnout zde
 extension-app-apply-switch-off-here = Použít: Vypnout zde
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 slash-commands-permission-channel = Na tomto kanálu nemáte oprávnění použít tento příkaz.
 slash-commands-unavailable-here = V této konverzaci nejsou příkazy aplikací dostupné
 slash-commands-finish-interaction = Nejdřív dokončete probíhající interakci s aplikací
@@ -7225,7 +7318,11 @@ channels-roles-new = Nové
 channels-roles-choose-all = Vyber vše, co se hodí.
 channels-roles-none = Tento server nemá žádné otázky k zodpovězení.
 channels-roles-tip-title = Vyber si své kanály
+<<<<<<< HEAD
 channels-roles-tip-body = Uprav si seznam kanálů tak, aby v něm bylo jen to, co tě zajímá.
+=======
+channels-roles-tip-body = Přizpůsob si seznam kanálů tak, aby zobrazoval jen ty, které potřebuješ.
+>>>>>>> v1.0.0-nightly.20261230.151
 channels-roles-active = Aktivita { $ago }
 channels-roles-no-match = Hledání neodpovídá žádný kanál.
 onboarding-step = Otázka { $current } z { $total }
@@ -7337,6 +7434,37 @@ role-permissions-voice-messages = Posílat hlasové zprávy
 role-permissions-voice-messages-detail = Umožňuje členům posílat hlasové zprávy.
 role-permissions-voice-status = Nastavovat stav hlasového kanálu
 role-permissions-voice-status-detail = Umožňuje členům vytvořit a měnit stav hlasového kanálu.
+<<<<<<< HEAD
+=======
+
+watch-controls = Ovládání přenosu
+watch-rate = Snímková frekvence zobrazení (fps)
+watch-stats = Statistiky přenosu
+watch-dropped = Vynechané snímky
+watch-fit = Přizpůsobit oknu
+watch-detached = Otevřít v samostatném okně
+watch-floating = Obraz v obraze
+watch-theater = Režim kina
+watch-fullscreen = Celá obrazovka
+
+screen-audio-default = Výchozí
+screen-audio-apps = Vybrané aplikace
+screen-audio-process-tree = Zvuk zahrnuje i podřízené procesy vybraných aplikací, včetně těch spuštěných později.
+screen-audio-no-apps = Žádné aplikace. Spusťte přehrávání a obnovte seznam.
+screen-audio-select-all = Vybrat všechny uvedené aplikace
+screen-audio-share = Sdílet zvuk
+
+screen-private-preview = Soukromý náhled
+screen-private-paused = Sdílení pozastaveno
+screen-replacement-refused = Nový zdroj se nepodařilo sdílet. Sdílení zůstává pozastavené.
+screen-private-resume = Pokračovat
+screen-private-current = Stále sdílíte
+screen-private-silent = Bez sdíleného zvuku
+screen-private-back = Zpět
+screen-private-motion = Plynulý pohyb
+screen-private-detail = Ostrý text
+
+>>>>>>> v1.0.0-nightly.20261230.151
 active-threads-none = Na tomto serveru nejsou žádná aktivní vlákna.
 channel-menu-context-move-to = Přesunout do…
 channel-menu-context-no-category = Bez kategorie
@@ -7397,4 +7525,33 @@ server-file-image-prepare-error = Obrázek se nepodařilo připravit.
 server-file-manage-denied = Tento server už nemůžete spravovat.
 server-guide-response-invalid = Odpověď týkající se průvodce serverem byla neplatná.
 server-guide-queue-error = Požadavek týkající se průvodce serverem se nepodařilo zařadit do fronty. Zkuste to znovu.
+<<<<<<< HEAD
 server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.
+=======
+server-guide-history-full = Automatické dokončování úkolů průvodce je pozastaveno, protože tato relace dosáhla bezpečného limitu historie. Zkontrolujte svůj postup v oficiálním klientovi.
+server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.
+
+channels-roles-discard = Zahodit
+channels-roles-preview = Možné role podle zvolených odpovědí
+channels-roles-unknown = Informace o rolích nejsou dostupné
+channels-roles-default = Výchozí kanál
+channels-roles-cache-full = Pro zobrazení těchto podrobností uložte nebo zahoďte změny na jiném serveru. Všechny neuložené návrhy zůstanou zachovány.
+
+# Native Inbox
+inbox-title = Doručená pošta
+inbox-empty = Žádné položky.
+inbox-open-mention = Otevřít zaznamenanou zmínku
+inbox-open-conversation = Otevřít konverzaci
+inbox-preview-unavailable = Náhled zprávy není dostupný
+inbox-unavailable = Položka již není dostupná.
+inbox-read-failed = Akci označení jako přečtené se nepodařilo potvrdit. Ukazatele nepřečtených zpráv mohou být zastaralé.
+inbox-mentions = Zmínky
+inbox-mention-count =
+    { $count ->
+        [one] { $count } zmínka
+        [few] { $count } zmínky
+       *[other] { $count } zmínek
+    }
+inbox-unreads = Nepřečtené
+inbox-mark-visible-read = Označit viditelné jako přečtené
+>>>>>>> v1.0.0-nightly.20261230.151

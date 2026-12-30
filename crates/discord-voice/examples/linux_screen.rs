@@ -77,6 +77,7 @@ fn nvenc_exit() {
 		height: 720,
 		fps: 30,
 		cursor: true,
+		audio_filter: Default::default(),
 		audio: false,
 		max_bit_rate: None,
 		bound: None,
@@ -169,7 +170,11 @@ fn main() {
 		assert!(!x11.property::<bool>("use-damage"));
 		assert_eq!(x11.property::<u64>("xid"), 0, "explicit whole-desktop source");
 		drop(x11);
+<<<<<<< HEAD
 		let settings = Settings { source: SourceId::Display(1), width: 1280, height: 720, fps: 30, cursor: true, audio: false, max_bit_rate: None, bound: None };
+=======
+		let settings = Settings { source: SourceId::Display(1), width: 1280, height: 720, fps: 30, cursor: true, audio_filter: Default::default(), audio: false };
+>>>>>>> v1.0.0-nightly.20261230.151
 		let stop = Arc::new(AtomicBool::new(false));
 		let ready = Arc::new(AtomicBool::new(false));
 		let keyframe = Arc::new(AtomicBool::new(true));
@@ -251,7 +256,11 @@ fn main() {
 		audio_linux::check_isolation();
 		stop.store(true, Ordering::Release);
 		drop(pipeline);
+<<<<<<< HEAD
 		let mut cancelled = audio_linux::Worker::start(send, stop.clone(), ready.clone(), epoch, None).unwrap();
+=======
+		let mut cancelled = audio_linux::Worker::start(send, stop.clone(), ready.clone(), epoch, None, Default::default()).unwrap();
+>>>>>>> v1.0.0-nightly.20261230.151
 		let deadline = Instant::now() + Duration::from_secs(3);
 		loop {
 			if let Some(result) = cancelled.result() { result.unwrap(); break; }

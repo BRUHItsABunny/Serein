@@ -133,13 +133,18 @@ impl Mode {
 /// advertise a variable rate (framerate 0/1 plus maxFramerate, e.g. Niri 26.04's
 /// DMA-BUF-only screencast). videorate bounds the rate with max-rate instead; the GL
 /// mixer handles the variable rate specially in `fix_variable_rate`.
+<<<<<<< HEAD
 fn scale(mode: Mode, settings: &Settings) -> (String, String) {
+=======
+fn scale(mode: Mode, settings: &Settings, zero_borders: bool) -> (String, String) {
+>>>>>>> v1.0.0-nightly.20261230.151
 	let size = format!(
 		"width={},height={},pixel-aspect-ratio=1/1",
 		settings.width, settings.height
 	);
 	let preview_size = format!("width={},height={}", settings.width, settings.height);
 	match mode {
+<<<<<<< HEAD
 		// Some drivers (Mesa radeonsi) ignore the border colour and leave the padding
 		// zeroed, which is green in NV12. Zero is black in RGB, so pad there and convert
 		// to NV12 in a second pass without borders; both stay in GPU memory.
@@ -149,6 +154,28 @@ fn scale(mode: Mode, settings: &Settings) -> (String, String) {
 			),
 			format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
 		),
+=======
+		Mode::Va if zero_borders => {
+			// Some drivers (Mesa radeonsi) ignore the border colour and leave the padding
+			// zeroed, which is green in NV12. Zero is black in RGB, so pad there and convert
+			// to NV12 in a second pass without borders; both stay in GPU memory.
+			(
+				format!(
+					"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=BGRx,{size} ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12,{size}"
+				),
+				format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
+			)
+		}
+		Mode::Va => {
+			// Intel's VA driver honours the border colour, so one pass suffices.
+			(
+				format!(
+					"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=NV12,{size}"
+				),
+				format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
+			)
+		}
+>>>>>>> v1.0.0-nightly.20261230.151
 		Mode::Nvidia => (
 			format!(
 				"glupload ! glcolorconvert ! glvideomixer name=fit background=black sink_0::sizing-policy=keep-aspect-ratio sink_0::width={width} sink_0::height={height} ! video/x-raw(memory:GLMemory),format=RGBA,{size}",
@@ -214,7 +241,15 @@ impl Capture {
 			return Err(INVALID);
 		}
 		let bitrate = bitrate.clamp(250_000, settings.bit_rate());
+<<<<<<< HEAD
 		let (scale, preview_scale) = scale(mode, &settings);
+=======
+		let zero_borders = match &mode {
+			Mode::Va => super::linux::amd_gpu(),
+			_ => false,
+		};
+		let (scale, preview_scale) = scale(mode, &settings, zero_borders);
+>>>>>>> v1.0.0-nightly.20261230.151
 		let encoder = match mode {
 			Mode::Va | Mode::VaCopy => format!(
 				"vah264enc name=encoder rate-control=cbr bitrate={} key-int-max={} b-frames=0",
@@ -255,6 +290,9 @@ impl Capture {
 			appsink name=preview sync=false async=false max-buffers=1 drop=true enable-last-sample=false wait-on-eos=false",
 			settings.fps, settings.fps
 		);
+		if diagnostics_enabled() {
+			eprintln!("[Serein voice screen] pipeline: {description}");
+		}
 		let bin = gst::parse::bin_from_description(&description, true).map_err(|_| UNAVAILABLE)?;
 		let pipeline = gst::Pipeline::new();
 		// pipewiresrc's clock never advances on some portals (xdg-desktop-portal-hyprland),
@@ -267,6 +305,7 @@ impl Capture {
 			let failed = failed.clone();
 			let changed = changed.clone();
 			move |_, message| {
+				log_bus_message(message);
 				if matches!(
 					message.view(),
 					gst::MessageView::Error(_) | gst::MessageView::Eos(_)
@@ -274,7 +313,8 @@ impl Capture {
 					failed.store(true, Ordering::Release);
 					changed.notify_one();
 				}
-				// Do not retain bus messages or expose native error text/source names.
+				// Do not retain bus messages; native text is only printed by the
+				// diagnostics logger below.
 				gst::BusSyncReply::Drop
 			}
 		});
@@ -416,6 +456,43 @@ impl Capture {
 		(width > 0 && height > 0).then_some((width, height))
 	}
 }
+/// Log bus errors, warnings and EOS when diagnostics are enabled. The sync
+/// handler still drops every message, so native text is never retained or
+/// exposed to the UI; it is printed only for `SEREIN_VOICE_DIAGNOSTICS=1`.
+fn diagnostics_enabled() -> bool {
+	std::env::var_os("SEREIN_VOICE_DIAGNOSTICS").is_some_and(|value| value == "1")
+}
+
+fn log_bus_message(message: &gst::Message) {
+	if !diagnostics_enabled() {
+		return;
+	}
+	let source = message
+		.src()
+		.map(|src| src.property::<String>("name"))
+		.unwrap_or_else(|| "unknown".to_owned());
+	match message.view() {
+		gst::MessageView::Error(error) => eprintln!(
+			"[Serein voice screen] {source} error: {} ({})",
+			error.error(),
+			error
+				.debug()
+				.map(|debug| debug.to_string())
+				.unwrap_or_default(),
+		),
+		gst::MessageView::Warning(warning) => eprintln!(
+			"[Serein voice screen] {source} warning: {} ({})",
+			warning.error(),
+			warning
+				.debug()
+				.map(|debug| debug.to_string())
+				.unwrap_or_default(),
+		),
+		gst::MessageView::Eos(_) => eprintln!("[Serein voice screen] {source} eos"),
+		_ => {}
+	}
+}
+
 fn sink(bin: &gst::Bin, name: &str) -> Result<app::AppSink, &'static str> {
 	bin.by_name(name)
 		.and_then(|element| element.downcast().ok())
@@ -726,6 +803,7 @@ mod tests {
 			height: 720,
 			fps,
 			cursor: true,
+			audio_filter: Default::default(),
 			audio: false,
 			max_bit_rate: None,
 			bound: None,
@@ -818,6 +896,10 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: false,
+<<<<<<< HEAD
+=======
+			audio_filter: Default::default(),
+>>>>>>> v1.0.0-nightly.20261230.151
 			audio: false,
 		};
 		let deadline = Instant::now() + Duration::from_secs(10);
@@ -985,6 +1067,50 @@ mod tests {
 		(frames, previews)
 	}
 
+<<<<<<< HEAD
+=======
+	/// VA scaling pads in one pass when the driver honours the border colour, but needs
+	/// a BGRx pad plus a borderless NV12 conversion when it ignores it (zero padding
+	/// is green in NV12). Both paths must share the preview chain.
+	#[test]
+	fn va_scale_pads_twice_only_when_borders_are_zeroed() {
+		let settings = Settings {
+			source: SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio_filter: Default::default(),
+			audio: false,
+		};
+		let size = "width=1280,height=720,pixel-aspect-ratio=1/1";
+		let preview_size = "width=1280,height=720";
+		let (amd, amd_preview) = scale(Mode::Va, &settings, true);
+		let (intel, intel_preview) = scale(Mode::Va, &settings, false);
+
+		assert_eq!(
+			amd,
+			format!(
+				"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=BGRx,{size} ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12,{size}"
+			)
+		);
+		assert_eq!(
+			intel,
+			format!(
+				"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=NV12,{size}"
+			)
+		);
+		assert_eq!(amd_preview, intel_preview);
+		assert_eq!(
+			amd_preview,
+			format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}")
+		);
+		assert_eq!(amd.matches("vapostproc").count(), 2);
+		assert_eq!(intel.matches("vapostproc").count(), 1);
+		assert!(!intel.contains("format=BGRx"));
+	}
+
+>>>>>>> v1.0.0-nightly.20261230.151
 	/// glvideomixer fixates a variable (0/1) input rate to 25/1. The NVIDIA rate
 	/// rewrite must make its output follow the selected rate while leaving a
 	/// fixed-rate source at its own rate.
@@ -1010,9 +1136,16 @@ mod tests {
 			height: 64,
 			fps: selected,
 			cursor: false,
+<<<<<<< HEAD
 			audio: false,
 		};
 		let (scale, _) = scale(Mode::Nvidia, &settings);
+=======
+			audio_filter: Default::default(),
+			audio: false,
+		};
+		let (scale, _) = scale(Mode::Nvidia, &settings, false);
+>>>>>>> v1.0.0-nightly.20261230.151
 		let description = format!(
 			"appsrc name=src format=time caps=video/x-raw,format=BGRA,width=64,height=64,framerate={}/{} ! \
 			videorate name=source-rate drop-only=true max-rate={selected} ! {scale} ! fakesink sync=false",
@@ -1144,6 +1277,7 @@ mod tests {
 				height,
 				fps: 30,
 				cursor: false,
+				audio_filter: Default::default(),
 				audio: false,
 				max_bit_rate: None,
 				bound: None,

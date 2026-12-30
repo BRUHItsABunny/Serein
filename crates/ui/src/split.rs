@@ -11,7 +11,11 @@ use crate::{
 	timeline::TimelineView,
 };
 use client_core::{Command, State};
+<<<<<<< HEAD
 use egui::{CornerRadius, Stroke, UiBuilder, vec2};
+=======
+use egui::{CornerRadius, Stroke, UiBuilder, containers::panel::PanelState, vec2};
+>>>>>>> v1.0.0-nightly.20261230.151
 use model::Id;
 use std::time::Instant;
 
@@ -61,6 +65,7 @@ impl Split {
 	}
 }
 
+<<<<<<< HEAD
 /// The chat column: its own sheet beside the main one, as wide as the reader left it.
 fn chat_panel(ui: &egui::Ui, id: &'static str, main: f32) -> egui::Panel {
 	let room = ui.available_width();
@@ -70,6 +75,32 @@ fn chat_panel(ui: &egui::Ui, id: &'static str, main: f32) -> egui::Panel {
 	egui::Panel::right(id)
 		.resizable(true)
 		.default_size((room * 0.42).clamp(MIN_CHAT, 480.0).min(most) + design::SEAM)
+=======
+/// Shows the chat column: its own sheet beside the main one, `saved` points wide, or fitted to
+/// the window for 0. Returns the width to remember, which only the reader's own resize changes.
+fn chat_column(
+	ui: &mut egui::Ui,
+	id: &'static str,
+	saved: u16,
+	content: impl FnOnce(&mut egui::Ui),
+) -> u16 {
+	let room = ui.available_width();
+	let most = (room - MIN_MAIN - design::SEAM).max(MIN_CHAT);
+	let wanted = if saved == 0 {
+		(room * 0.42).clamp(MIN_CHAT, 480.0)
+	} else {
+		f32::from(saved)
+	};
+	let shown = wanted.clamp(MIN_CHAT, most) + design::SEAM;
+	// egui would keep the size a narrow window left behind; the remembered width decides instead.
+	let panel_id = ui.scope_id().with(id);
+	ui.ctx()
+		.data_mut(|data| data.remove::<PanelState>(panel_id));
+	let colors = design::window_palette(ui);
+	let panel = egui::Panel::right(id)
+		.resizable(true)
+		.default_size(shown)
+>>>>>>> v1.0.0-nightly.20261230.151
 		.size_range(MIN_CHAT + design::SEAM..=most + design::SEAM)
 		.show_separator_line(false)
 		.frame(
@@ -81,7 +112,57 @@ fn chat_panel(ui: &egui::Ui, id: &'static str, main: f32) -> egui::Panel {
 				})
 				.corner_radius(sheet_radius(ui))
 				.outer_margin(seam_margin()),
+<<<<<<< HEAD
 		)
+=======
+		);
+	let sheet = show_sheet(ui, panel, id, false, |ui| contain(ui, content));
+	let width = sheet.response.rect.width();
+	let handle = panel_id.with("__resize");
+	let ctx = ui.ctx();
+	if ctx.dragged_id() == Some(handle) {
+		// egui forgets where the press began by the time it reports the release.
+		if let Some(origin) = ctx.input(|input| input.pointer.press_origin()) {
+			ctx.data_mut(|data| data.insert_temp(handle, origin.x));
+		}
+		return saved;
+	}
+	if ctx.drag_stopped_id() == Some(handle) {
+		let origin = ctx.data_mut(|data| data.remove_temp::<f32>(handle));
+		let released = ctx.input(|input| {
+			// Raw events still hold an Escape that something else has already used.
+			let cancelled = input.raw.events.iter().any(|event| {
+				matches!(
+					event,
+					egui::Event::Key {
+						key: egui::Key::Escape,
+						pressed: true,
+						..
+					}
+				)
+			});
+			if input.pointer.any_released() && !cancelled {
+				input.pointer.interact_pos()
+			} else {
+				None
+			}
+		});
+		// The panel jumps to the pointer wherever the divider was grabbed, so only the pointer's
+		// own movement counts. Holding still, or Escape, chooses no width.
+		let moved = origin
+			.zip(released)
+			.is_some_and(|(origin, released)| (released.x - origin).abs() >= 0.5);
+		if !moved {
+			return saved;
+		}
+	}
+	// Assistive technologies resize without a drag, so compare instead of waiting for one.
+	if (width - shown).abs() > 0.5 {
+		(width - design::SEAM).round() as u16
+	} else {
+		saved
+	}
+>>>>>>> v1.0.0-nightly.20261230.151
 }
 
 /// Rounds the edge of a sheet that faces the seam on its left.
@@ -112,7 +193,11 @@ pub(super) fn show_sheet<R>(
 	id: &'static str,
 	settled: bool,
 	content: impl FnOnce(&mut egui::Ui) -> R,
+<<<<<<< HEAD
 ) {
+=======
+) -> egui::InnerResponse<R> {
+>>>>>>> v1.0.0-nightly.20261230.151
 	let under = design::window_palette(ui).base;
 	crate::motion::glide(
 		ui,
@@ -121,7 +206,11 @@ pub(super) fn show_sheet<R>(
 		under,
 		settled,
 		|ui| panel.show(ui, content),
+<<<<<<< HEAD
 	);
+=======
+	)
+>>>>>>> v1.0.0-nightly.20261230.151
 }
 
 /// Lays `content` out in exactly the column's width; a wide row is clipped instead of growing
@@ -247,6 +336,7 @@ impl MessagingUi {
 		pair: Pair,
 		commands: &mut Vec<Command>,
 	) {
+<<<<<<< HEAD
 		let panel = chat_panel(ui, "split-chat", MIN_MAIN);
 		show_sheet(ui, panel, "split-chat", false, |ui| {
 			contain(ui, |ui| {
@@ -273,6 +363,32 @@ impl MessagingUi {
 					self.other_column(ui, state, pair.thread, commands);
 				}
 			});
+=======
+		let saved = self.split_chat_widths[0];
+		self.split_chat_widths[0] = chat_column(ui, "split-chat", saved, |ui| {
+			let Some(thread) = state.channel(pair.thread).cloned() else {
+				return;
+			};
+			let mut close = false;
+			header(ui, "split-chat-header", |ui| {
+				ui.spacing_mut().item_spacing.x = 8.0;
+				if !pair.forum {
+					icons::inline(ui, Icon::Thread, 20.0, design::palette(ui).muted);
+				}
+				close = self.split_title(ui, state, &thread);
+			});
+			if close {
+				if let Some(command) = state.select(pair.parent) {
+					commands.push(command);
+				}
+				return;
+			}
+			if pair.open == pair.thread {
+				self.conversation(ui, state, pair.thread, commands, None);
+			} else {
+				self.other_column(ui, state, pair.thread, commands);
+			}
+>>>>>>> v1.0.0-nightly.20261230.151
 		});
 	}
 
@@ -311,6 +427,7 @@ impl MessagingUi {
 		channel: Id,
 		commands: &mut Vec<Command>,
 	) {
+<<<<<<< HEAD
 		let panel = chat_panel(ui, "voice-chat", MIN_MAIN);
 		show_sheet(ui, panel, "voice-chat", false, |ui| {
 			contain(ui, |ui| {
@@ -329,6 +446,24 @@ impl MessagingUi {
 				});
 				self.conversation(ui, state, channel, commands, None);
 			});
+=======
+		let saved = self.split_chat_widths[1];
+		self.split_chat_widths[1] = chat_column(ui, "voice-chat", saved, |ui| {
+			let name = state
+				.channel(channel)
+				.map(|channel| channel.name.clone())
+				.unwrap_or_default();
+			header(ui, "voice-chat-header", |ui| {
+				ui.spacing_mut().item_spacing.x = 8.0;
+				icons::inline(ui, Icon::Bubble, 20.0, design::palette(ui).muted);
+				title_row(ui, &name, |ui| {
+					if icons::button(ui, Icon::Close, 28.0, "split-close-chat").clicked() {
+						self.voice_chat_open = false;
+					}
+				});
+			});
+			self.conversation(ui, state, channel, commands, None);
+>>>>>>> v1.0.0-nightly.20261230.151
 		});
 	}
 
