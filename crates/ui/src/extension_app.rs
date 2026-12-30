@@ -985,12 +985,15 @@ pub(crate) fn effect_button(effect: &HostEffect) -> &'static str {
 		HostEffect::SetLocalSettings { .. } => "extension-app-apply-change-settings",
 		HostEffect::SetNotificationSettings { .. } => "extension-app-apply-change-notifications",
 		HostEffect::Search { .. } => "extension-app-apply-search",
+<<<<<<< HEAD
 		HostEffect::SetChannelHooks {
 			notes: false,
 			send: None,
 			..
 		} => "extension-app-apply-switch-off-here",
 		HostEffect::SetChannelHooks { .. } => "extension-app-apply-switch-on-here",
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 		_ => "extension-app-apply-open-view",
 	}
 }
@@ -2077,7 +2080,8 @@ mod tests {
 		let ctx = egui::Context::default();
 		let mut state = test_support::call_demo_state();
 		let mut view = view(Capability::AudioSettings);
-		state.voice.active.as_mut().unwrap().watching = [Some(Id(301)), Some(Id(302))];
+		state.voice.active.as_mut().unwrap().watching[..2]
+			.copy_from_slice(&[Some(Id(301)), Some(Id(302))]);
 		let effect = proposal(
 			&state,
 			HostEffect::AppAction {

@@ -62,6 +62,7 @@ global-hotkey = "=0.8.0"
 unsafe_code = "forbid"
 # openh264-sys2's prebuilt Windows library bundles duplicate objects (MSVC LNK4255); targets linking discord-voice would otherwise repeat that benign linker warning.
 linker_messages = "allow"
+<<<<<<< HEAD
 
 # Local test build: same opt-level=3 codegen as release, but thin parallel LTO + incremental
 # relinks (~30-60s instead of ~12m fat LTO). Use --release for the shipped binary.
@@ -72,6 +73,8 @@ codegen-units = 16
 incremental = true
 debug = 0
 strip = "debuginfo"
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 
 [profile.release]
 # Fat LTO inlines across the bundled C libraries (libopus, sqlite, sonora) and drops their

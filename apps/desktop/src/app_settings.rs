@@ -119,6 +119,10 @@ impl Settings {
 			username_display: ui.username_display,
 			reduce_motion: ui.reduce_motion,
 			dm_call_heights: ui.dm_call_heights,
+<<<<<<< HEAD
+=======
+			split_chat_widths: ui.split_chat_widths,
+>>>>>>> v1.0.0-nightly.20261230.151
 			show_device_indicator: ui.show_device_indicator,
 			hide_blocked_messages: ui.hide_blocked_messages,
 			hide_ignored_messages: ui.hide_ignored_messages,
@@ -197,6 +201,10 @@ impl Settings {
 		ui.username_display = value.username_display;
 		ui.reduce_motion = value.reduce_motion;
 		ui.dm_call_heights = value.dm_call_heights;
+<<<<<<< HEAD
+=======
+		ui.split_chat_widths = value.split_chat_widths;
+>>>>>>> v1.0.0-nightly.20261230.151
 		ui.show_device_indicator = value.show_device_indicator;
 		ui.hide_blocked_messages = value.hide_blocked_messages;
 		ui.hide_ignored_messages = value.hide_ignored_messages;
@@ -891,7 +899,7 @@ mod tests {
 	}
 
 	#[test]
-	fn hidden_server_list_restores_and_tracks_user_changes() {
+	fn layout_choices_restore_and_track_user_changes() {
 		let mut settings = Settings {
 			loaded: true,
 			..Default::default()
@@ -901,8 +909,10 @@ mod tests {
 		settings.apply(&mut ui);
 		assert!(!ui.hide_server_list);
 		settings.current.show_server_list = false;
+		settings.current.split_chat_widths = [480, 400];
 		settings.apply(&mut ui);
 		assert!(ui.hide_server_list);
+		assert_eq!(ui.split_chat_widths, [480, 400]);
 		settings.observe(&ui);
 		assert!(!settings.state.dirty);
 

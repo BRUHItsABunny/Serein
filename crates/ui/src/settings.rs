@@ -83,13 +83,20 @@ enum Page {
 }
 impl Page {
 	/// Every page in sidebar order; the narrow-window page picker lists them the same way.
+<<<<<<< HEAD
 	const ALL: [Self; 19] = [
+=======
+	const ALL: [Self; 18] = [
+>>>>>>> v1.0.0-nightly.20261230.151
 		Self::Quick,
 		Self::Account,
 		Self::Profile,
 		Self::Storage,
 		Self::MessagingPermissions,
+<<<<<<< HEAD
 		Self::AgentAccess,
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 		Self::Notifications,
 		Self::Voice,
 		Self::Appearance,
@@ -116,7 +123,10 @@ impl Page {
 				Self::Profile,
 				Self::Storage,
 				Self::MessagingPermissions,
+<<<<<<< HEAD
 				Self::AgentAccess,
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 				Self::Notifications,
 			],
 		),
@@ -148,7 +158,10 @@ impl Page {
 			Self::Profile => Icon::Pencil,
 			Self::Storage => Icon::Shield,
 			Self::MessagingPermissions => Icon::Envelope,
+<<<<<<< HEAD
 			Self::AgentAccess => Icon::Link,
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 			Self::Notifications => Icon::Bell,
 			Self::Voice => Icon::Microphone,
 			Self::Appearance => Icon::Palette,
@@ -837,10 +850,13 @@ impl MessagingUi {
 				self.activity_settings(ui, state);
 				&[]
 			}
+<<<<<<< HEAD
 			Page::AgentAccess => {
 				self.agent_access.settings(ui, state);
 				&[]
 			}
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 			Page::Voice => {
 				self.voice_settings_content(ui, state.demo, state.voice.active.is_some(), false);
 				&[Page::Notifications]

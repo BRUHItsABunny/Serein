@@ -17,7 +17,7 @@ page-notifications = Notificaciones
 page-registered-games = Juegos registrados
 page-agent-access = Acceso de agentes
 page-voice = Voz y vídeo
-page-keybinds = combinaciones de teclas
+page-keybinds = Atajos de teclado
 page-storage = Datos y privacidad
 page-updates = Actualizaciones
 page-extensions = Extensiones
@@ -51,7 +51,7 @@ general-open-at-startup = Abra Serein cuando se inicie su computadora
 general-open-at-startup-description = Serein inicia sesión y se conecta en segundo plano.
 general-start-minimized = Empezar minimizado
 general-start-minimized-description = Comience en segundo plano, fuera de su camino.
-general-startup-unavailable = El inicio automático está disponible en Windows y macOS.
+general-startup-unavailable = El inicio automático está disponible en Windows, macOS y Linux.
 general-window = Ventana
 general-hide-decorations = Sin barra de título
 general-hide-decorations-description = Para gestores de ventanas en mosaico: elimina todas las barras de título y bordes, incluida la propia de Serein. Mueve, cambia el tamaño o cierra Serein con tu gestor de ventanas.
@@ -755,6 +755,7 @@ channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-chan
 channel-permissions-targets-add-role-or-member = Agregar rol o miembro
 # Context: targets
 channel-permissions-targets-member = Miembro
+<<<<<<< HEAD
 channel-permissions-targets-member-id = ID de miembro
 channel-permissions-targets-role = Role
 # Context: targets
@@ -762,6 +763,13 @@ channel-permissions-targets-role = Role
 # Context: targets
 channel-permissions-targets-roles-members = Roles/Miembros
 # Context: targets
+=======
+# Context: targets
+# Context: targets
+# Context: targets
+channel-permissions-targets-roles-members = Roles/Miembros
+# Context: targets
+>>>>>>> v1.0.0-nightly.20261230.151
 channel-access-title = ¿Quién tiene acceso a este canal?
 channel-access-category = ¿Quién tiene acceso a esta categoría?
 channel-access-add = Añadir miembros o roles
@@ -802,7 +810,6 @@ components-show-component-reveal-spoiler-media = Revelar medios spoilers
 # Context: show_component
 components-show-component-submit-selection = Enviar selección
 # Context: show_component
-components-show-component-unsupported-component-type = Tipo de componente no admitido
 # Context: show_media
 components-show-media-open-media = medios abiertos
 # Context: show_media
@@ -868,6 +875,7 @@ dialog-module-this-cannot-be-undone = Esto no se puede deshacer.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = No se admite contenido insertado adicional
 embeds-gallery-of = de
 # Context: gallery
 embeds-gallery-open-embed-image = Abrir imagen para insertar
@@ -878,7 +886,6 @@ embeds-image-preview-image-actions = Acciones de imagen
 # Context: link
 embeds-link-open-link = Abrir enlace…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = No se admite contenido insertado adicional
 embeds-poll-result-winning-answer = Respuesta ganadora
 embeds-poll-result-tie = No hubo ganador
 embeds-poll-result-no-votes = Nadie votó
@@ -1689,11 +1696,15 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Atajos personalizados
 # Context: row
 keybinds-row-global = GLOBAL
-keybinds-side-modifier-needs-global = Activa «Habilitar combinaciones de teclas globales» para usar esta tecla.
+keybinds-side-modifier-needs-global = Activa «Habilitar atajos de teclado globales» para usar esta tecla.
 # Context: row
 keybinds-row-reset = Reiniciar
 # Context: show_voice
+<<<<<<< HEAD
 keybinds-show-voice-enable-global-keybinds = Habilitar combinaciones de teclas globales
+=======
+keybinds-show-voice-enable-global-keybinds = Habilitar atajos de teclado globales
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Utilice atajos de voz mientras otra aplicación está enfocada. Cuando están desactivados, los atajos solo funcionan mientras Serein está enfocado.
 
@@ -2264,8 +2275,11 @@ profiles-activity-verb-playing = Jugando
 profiles-activity-verb-streaming = Transmisión
 # Context: activity_verb
 profiles-activity-verb-watching = Mirando
+<<<<<<< HEAD
 profiles-more-menu-add-friend-nickname = Agregar apodo de amigo
 profiles-more-menu-block = Bloquear
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 # Context: more_menu
@@ -2291,7 +2305,11 @@ profiles-more-menu-mute = Silenciar
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-remove-friend = Eliminar amigo
+<<<<<<< HEAD
 profiles-more-menu-unblock = Desatascar
+=======
+# Context: more_menu
+>>>>>>> v1.0.0-nightly.20261230.151
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-unmute = Dejar de silenciar
@@ -4182,6 +4200,29 @@ toasts-show-dismiss = Descartar
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = encima
+# Host-owned updater status
+updates-not-checked = Aún no se han buscado actualizaciones.
+updates-status-channel-not-checked = Aún no se han buscado actualizaciones en este canal.
+updates-status-demo-available = Vista previa de prueba: Serein 99.0.0 está disponible. No se realizó ninguna solicitud de red.
+updates-status-demo-ready = Vista previa de prueba: la actualización está lista para reiniciar. No se descargó ningún archivo.
+updates-status-demo-restart = Vista previa de prueba: reinicio simulado. No se modificó la instalación.
+updates-status-preferences-required = Carga las preferencias de actualización o elige los ajustes para habilitar la búsqueda.
+updates-status-downloaded = Actualización descargada y verificada. Reinicia cuando quieras.
+updates-status-ready = Actualización lista. Cierra Serein para instalarla y reiniciar.
+updates-status-newer-copy = La copia de Serein que se iba a reemplazar es más reciente que esta actualización. Cierra esta copia y abre la instalada.
+updates-status-version-check = No se pudo comparar la actualización con la copia instalada de Serein.
+updates-status-worker-stopped = El proceso de actualización se detuvo. Inténtalo de nuevo.
+updates-status-preparing = Preparando el reinicio…
+updates-status-downloading = Descargando Serein { $version }…
+updates-status-rate-limited = Espera un minuto entre comprobaciones de actualizaciones.
+updates-status-checking = Buscando actualizaciones…
+updates-status-up-to-date = Serein está actualizado en este canal.
+updates-status-available-flatpak = Serein { $version } está disponible. Actualiza con `{ $command }` o desde tu centro de software.
+updates-status-available-nix = Serein { $version } está disponible. Actualízalo mediante Nix.
+updates-status-available-command = Serein { $version } está disponible. Ejecuta `{ $command }` para actualizar.
+updates-status-available = Serein { $version } está disponible.
+updates-status-failed = Error al actualizar: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Reiniciar para actualizar
 # Context: shows_update_banner
@@ -4264,6 +4305,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = En esta actualización
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Las comprobaciones de actualización están deshabilitadas en las compilaciones de depuración.
+
+updates-helper-exited-with-code = El asistente de actualización se cerró antes de estar listo (código de salida { $code }). Serein permanecerá abierto.
+updates-helper-exited = El asistente de actualización se cerró antes de estar listo. Serein permanecerá abierto.
+updates-helper-did-not-start-within-seconds = El asistente de actualización no se inició en { $seconds } segundos. Serein permanecerá abierto.
+updates-helper-output = Salida del asistente: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5693,6 +5739,10 @@ voice-turn-on-noise-suppression = Activar supresión de ruido
 voice-noise-suppression-detail = La supresión de ruido reduce localmente el ruido del teclado, la respiración y los ventiladores.
 voice-noise-suppression-unavailable = La supresión de ruido no está disponible en esta versión o vista previa.
 voice-fullscreen = Pantalla completa
+<<<<<<< HEAD
+=======
+voice-view-fullscreen = Ver video en pantalla completa
+>>>>>>> v1.0.0-nightly.20261230.151
 voice-view-screen-share-fullscreen = Ver esta pantalla compartida a pantalla completa
 voice-exit-fullscreen = Salir de pantalla completa
 voice-exit-fullscreen-esc = Salir de pantalla completa (Esc)
@@ -5837,10 +5887,45 @@ markdown-emoji-details = Mostrar detalles del emoji: { $name }
 mentions-role-label = @{ $name }, rol
 mentions-emoji-from-server = { $name } de { $server }
 timeline-earlier-message-view-original = Mensaje anterior · Ver original
+<<<<<<< HEAD
 timeline-unsupported-message-type = Tipo de mensaje no compatible { $kind } · Vista previa no disponible
 timeline-poll-preview-unavailable = Encuesta · Vista previa no disponible
 timeline-sticker-preview-unavailable = Sticker · Vista previa no disponible
 timeline-components-preview-unavailable = Componentes · Vista previa no disponible
+=======
+timeline-unavailable-content = No hay vista previa de este mensaje.
+hub-start = Ha comenzado una nueva competición de clasificación.
+hub-winner = { $actor } ganó la competición de clasificación · { $score }
+hub-change = { $actor } le arrebató el primer puesto a { $target } en la clasificación · { $score }
+hub-lead = { $actor } se puso en cabeza de la clasificación · { $score }
+hub-song = Nueva canción más escuchada · { $value }
+hub-artist = Nuevo artista más escuchado · { $value }
+hub-listener = { $actor } es quien más música escucha ahora.
+hub-time = { $hours } h { $minutes } min de juego
+hub-days = Días de juego · { $count }
+hub-games = Juegos distintos · { $count }
+timeline-preview-integration-added = Integración añadida
+timeline-preview-integration-removed = Integración eliminada
+timeline-preview-referral = Recomendación de Nitro
+timeline-preview-prompt = Tema de conversación
+timeline-preview-gift = Regalo
+timeline-preview-stats = Estadísticas de juego
+timeline-preview-voice-invite = Invitación al chat de voz
+timeline-preview-changelog = Notas de la versión
+timeline-preview-nitro = Notificación de Nitro
+timeline-preview-lobby = Canal vinculado a una sala
+timeline-preview-gift-prompt = Sugerencia de regalo
+timeline-preview-in-game = Mensajes en el juego
+timeline-preview-join-accepted = Solicitud de acceso aceptada
+timeline-preview-join-declined = Solicitud de acceso rechazada
+timeline-preview-join-withdrawn = Solicitud de acceso retirada
+timeline-preview-wallpaper-set = Fondo del chat configurado
+timeline-preview-wallpaper-removed = Fondo del chat eliminado
+timeline-preview-emoji-added = Emoji añadido
+timeline-preview-premium-invite = Invitación a grupo prémium
+timeline-preview-media-mention = Mención multimedia
+timeline-preview-hub = Novedades del servidor
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-unassigned = Sin asignar
 local-time-a-few-seconds = unos segundos
 local-time-a-minute = un minuto
@@ -6464,6 +6549,7 @@ stage-accept-invite = Aceptar y hablar
 stage-decline-invite = Rechazar
 # Context: stage
 stage-audience-more = +{ $count } más
+<<<<<<< HEAD
 agent-access-enable = Permitir que se conecten agentes
 agent-access-enable-description = Ejecuta un servidor MCP mientras Serein está abierto y con la sesión iniciada. Solo pueden acceder los programas de este ordenador.
 agent-access-risk = Discord prohíbe automatizar cuentas de usuario y puede suspenderlas o cancelarlas. Los agentes actúan a través de tu cuenta, así que conecta solo los que sean de confianza.
@@ -6563,6 +6649,8 @@ agent-access-run-command = Ejecutar comando de bot
 agent-access-command = Comando
 agent-access-press-button = Pulsar botón
 agent-access-button = Botón
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 
 guild-tag-loading = Cargando información del servidor…
 guild-tag-open-server = Abrir servidor
@@ -6695,6 +6783,12 @@ voice-camera-not-found = No se encontraron cámaras. Comprueba la conexión o in
 voice-camera-loaded = Cámaras cargadas
 voice-camera-discovery-stopped = Se detuvo la búsqueda de cámaras
 voice-camera-discovery-failed = Falló la búsqueda de cámaras
+<<<<<<< HEAD
+=======
+voice-camera-portal-unavailable = La cámara predeterminada requiere el portal de cámara del escritorio y PipeWire.
+voice-camera-pipewire-failed = No se pudo iniciar la cámara mediante PipeWire.
+voice-camera-portal-denied = Se denegó o canceló el acceso a la cámara.
+>>>>>>> v1.0.0-nightly.20261230.151
 keybinds-status-ready = Los atajos de voz globales están activados.
 keybinds-status-disabled = Los atajos globales están desactivados. Funcionan cuando Serein tiene el foco.
 keybinds-status-wayland-pending = Aprueba los atajos de voz globales en el diálogo del escritorio.
@@ -6790,6 +6884,7 @@ settings-storage-status-cleared = Historial en caché borrado; borradores guarda
 settings-storage-status-cleared-disabled = Limpieza del historial solicitada completada; tras un fallo de almacenamiento, la caché del historial sigue desactivada hasta reiniciar
 settings-storage-status-drafts-restored = Borradores guardados restaurados; revisa la conversación antes de reenviar el texto recuperado
 
+<<<<<<< HEAD
 extensions-capability-clock = Leer la fecha y hora actuales
 extensions-capability-random = Generar números aleatorios, como ID únicos
 extensions-capability-database = Mantener una base de datos privada en este dispositivo (hasta 64 MiB)
@@ -6809,6 +6904,8 @@ extensions-capability-notifications = Ver cada notificación de escritorio, incl
 extensions-capability-message-journal = Recibir cada mensaje, edición y borrado en todas tus conversaciones, incluido el texto anterior de mensajes editados y borrados
 extension-app-apply-switch-on-here = Aplicar: Activar aquí
 extension-app-apply-switch-off-here = Aplicar: Desactivar aquí
+=======
+>>>>>>> v1.0.0-nightly.20261230.151
 slash-commands-permission-channel = No tienes permiso para usar este comando en este canal.
 slash-commands-unavailable-here = Los comandos de aplicaciones no están disponibles en esta conversación
 slash-commands-finish-interaction = Termina primero la interacción actual con la aplicación
@@ -7181,7 +7278,11 @@ channels-roles-new = Nuevo
 channels-roles-choose-all = Elige todas las que correspondan.
 channels-roles-none = Este servidor no tiene preguntas que responder.
 channels-roles-tip-title = Elige tus canales
+<<<<<<< HEAD
 channels-roles-tip-body = Personaliza tu lista de canales para ver solo lo que te interesa.
+=======
+channels-roles-tip-body = Personaliza tu lista de canales para mostrar solo los que necesitas.
+>>>>>>> v1.0.0-nightly.20261230.151
 channels-roles-active = Activo { $ago }
 channels-roles-no-match = Ningún canal coincide con tu búsqueda.
 onboarding-step = Pregunta { $current } de { $total }
@@ -7289,6 +7390,37 @@ role-permissions-voice-messages = Enviar mensajes de voz
 role-permissions-voice-messages-detail = Permite a los miembros enviar mensajes de voz.
 role-permissions-voice-status = Definir el estado del canal de voz
 role-permissions-voice-status-detail = Permite a los miembros crear y cambiar el estado de un canal de voz.
+<<<<<<< HEAD
+=======
+
+watch-controls = Controles de la transmisión
+watch-rate = Frecuencia de visualización (fps)
+watch-stats = Estadísticas de la transmisión
+watch-dropped = Fotogramas perdidos
+watch-fit = Ajustar a la ventana
+watch-detached = Abrir en otra ventana
+watch-floating = Imagen en imagen
+watch-theater = Modo cine
+watch-fullscreen = Pantalla completa
+
+screen-audio-default = Predeterminado
+screen-audio-apps = Aplicaciones seleccionadas
+screen-audio-process-tree = Se incluye el audio de los procesos secundarios de las aplicaciones seleccionadas, incluso si se inician más tarde.
+screen-audio-no-apps = No se encontraron aplicaciones. Inicie la reproducción y actualice la lista.
+screen-audio-select-all = Seleccionar todas las aplicaciones de la lista
+screen-audio-share = Compartir sonido
+
+screen-private-preview = Vista previa privada
+screen-private-paused = Transmisión en pausa
+screen-replacement-refused = No se pudo compartir la nueva fuente. La transmisión sigue en pausa.
+screen-private-resume = Reanudar
+screen-private-current = Se sigue compartiendo
+screen-private-silent = Sin audio compartido
+screen-private-back = Atrás
+screen-private-motion = Movimiento fluido
+screen-private-detail = Texto nítido
+
+>>>>>>> v1.0.0-nightly.20261230.151
 active-threads-none = No hay hilos activos en este servidor.
 channel-menu-context-move-to = Mover a…
 channel-menu-context-no-category = Sin categoría
@@ -7349,4 +7481,32 @@ server-file-image-prepare-error = No se pudo preparar la imagen.
 server-file-manage-denied = Ya no puedes gestionar este servidor.
 server-guide-response-invalid = La respuesta relativa a la guía del servidor no era válida.
 server-guide-queue-error = No se pudo añadir a la cola la solicitud de la guía del servidor. Inténtalo de nuevo.
+<<<<<<< HEAD
 server-members-ban-partial-error = Discord no pudo banear a algunos de los miembros seleccionados.
+=======
+server-guide-history-full = La finalización automática de la guía está pausada porque esta sesión alcanzó su límite seguro de historial. Comprueba tu progreso en el cliente oficial.
+server-members-ban-partial-error = Discord no pudo banear a algunos de los miembros seleccionados.
+
+channels-roles-discard = Descartar
+channels-roles-preview = Roles posibles según las respuestas elegidas
+channels-roles-unknown = Información de roles no disponible
+channels-roles-default = Canal predeterminado
+channels-roles-cache-full = Guarda o descarta tus cambios en otro servidor para abrir estos detalles. Se conservan todos los borradores sin guardar.
+
+# Native Inbox
+inbox-title = Bandeja de entrada
+inbox-empty = No hay elementos.
+inbox-open-mention = Abrir mención observada
+inbox-open-conversation = Abrir conversación
+inbox-preview-unavailable = Vista previa del mensaje no disponible
+inbox-unavailable = El elemento ya no está disponible.
+inbox-read-failed = No se pudo confirmar el marcado como leído. Los indicadores de mensajes no leídos podrían estar desactualizados.
+inbox-mentions = Menciones
+inbox-mention-count =
+    { $count ->
+        [one] { $count } mención
+       *[other] { $count } menciones
+    }
+inbox-unreads = No leídos
+inbox-mark-visible-read = Marcar visibles como leídos
+>>>>>>> v1.0.0-nightly.20261230.151
