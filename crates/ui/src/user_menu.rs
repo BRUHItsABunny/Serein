@@ -585,6 +585,7 @@ fn apps_menu(
 		.cloned()
 		.collect();
 	if commands.is_empty() {
+<<<<<<< HEAD
 		catalog_status(
 			ui,
 			channel,
@@ -593,14 +594,31 @@ fn apps_menu(
 		);
 		return;
 	}
+=======
+		catalog_status(ui, channel, catalog.loading, catalog.retryable());
+		return;
+	}
+	// Context preparation requires a clean catalog: a partial, invalidated,
+	// or failed one stays visible but unpickable, with Refresh below it.
+	let clean = !catalog.retryable() && !catalog.loading;
+>>>>>>> v1.0.0-nightly.20261231.152
 	let mut picked = None;
 	menu::apps(
 		ui,
 		Item::key("user-menu-contents-apps"),
 		&commands,
+<<<<<<< HEAD
 		!state.interactions.busy() && state.interactions.modal.is_none(),
 		&mut |command| picked = Some(command.id),
 	);
+=======
+		clean && !state.interactions.busy() && state.interactions.modal.is_none(),
+		&mut |command| picked = Some(command.id),
+	);
+	if !clean {
+		catalog_status(ui, channel, catalog.loading, catalog.retryable());
+	}
+>>>>>>> v1.0.0-nightly.20261231.152
 	if let Some(command) = picked {
 		*action = Some(Action::ContextCommand {
 			channel,

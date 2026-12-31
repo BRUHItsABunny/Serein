@@ -204,7 +204,11 @@ pub struct Vanity {
 	pub uses: u64,
 }
 
+<<<<<<< HEAD
 #[derive(Clone, Debug)]
+=======
+#[derive(Clone)]
+>>>>>>> v1.0.0-nightly.20261231.152
 pub enum Action {
 	LoadBans {
 		query: String,
@@ -255,6 +259,7 @@ pub enum Action {
 	SetVanity(String),
 	SetModeratorMfa(bool),
 }
+<<<<<<< HEAD
 // Fork agent-access compares pending changes, so Action mirrors server_admin::Action's traits.
 // Sound volumes are compared by bits so Eq stays reflexive even for NaN.
 impl PartialEq for Action {
@@ -353,6 +358,8 @@ impl PartialEq for Action {
 	}
 }
 impl Eq for Action {}
+=======
+>>>>>>> v1.0.0-nightly.20261231.152
 impl Action {
 	pub fn write(&self) -> bool {
 		!matches!(

@@ -13,6 +13,7 @@ use std::{
 	time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::runtime::Runtime;
+use ui::updates::UpdateStatus;
 
 #[path = "updater_delta.rs"]
 mod delta;
@@ -93,7 +94,7 @@ pub struct Updater {
 	package: Option<Package>,
 	staged: Option<Staged>,
 	cleanup_pending: Option<Staged>,
-	status: String,
+	status: UpdateStatus,
 	armed: bool,
 	helper: Option<install::Prepared>,
 	close_requested: bool,
@@ -115,7 +116,7 @@ impl Updater {
 			package: None,
 			staged: None,
 			cleanup_pending: None,
-			status: "Updates have not been checked yet.".into(),
+			status: UpdateStatus::NotChecked,
 			armed: false,
 			helper: None,
 			close_requested: false,
@@ -146,18 +147,14 @@ impl Updater {
 			if check {
 				self.demo_available = true;
 				view.log = demo_log();
-				self.status =
-					"Synthetic preview: Serein 99.0.0 is available. No network request was made."
-						.into();
+				self.status = UpdateStatus::DemoAvailable;
 			}
 			if download && self.demo_available {
 				self.demo_ready = true;
-				self.status =
-					"Synthetic preview: update ready to restart. No files were downloaded.".into();
+				self.status = UpdateStatus::DemoReady;
 			}
 			if restart && self.demo_ready {
-				self.status =
-					"Synthetic preview: restart simulated. No installation was changed.".into();
+				self.status = UpdateStatus::DemoRestart;
 			}
 			view.status.clone_from(&self.status);
 			view.available = self.demo_available;
@@ -181,11 +178,10 @@ impl Updater {
 			view.ready = false;
 			view.progress = None;
 			view.status = if cfg!(debug_assertions) {
-				"Update checks are disabled in debug builds."
+				UpdateStatus::DebugDisabled
 			} else {
-				"Load update preferences or choose your update settings to enable checking."
-			}
-			.into();
+				UpdateStatus::PreferencesRequired
+			};
 			return false;
 		}
 		if self.channel != Some(view.nightly) {
@@ -199,7 +195,11 @@ impl Updater {
 			self.discard_stage();
 			self.next_check = Instant::now();
 			self.last_attempted_at = None;
+<<<<<<< HEAD
 			self.status = "Updates have not been checked on this channel yet.".into();
+=======
+			self.status = UpdateStatus::ChannelNotChecked;
+>>>>>>> v1.0.0-nightly.20261231.152
 			view.log.clear();
 			if !self.restored {
 				self.restored = true;
@@ -245,21 +245,18 @@ impl Updater {
 							}
 							Ok(Outcome::Downloaded(stage)) => {
 								self.staged = Some(stage);
-								self.status =
-									"Update downloaded and verified. Restart when you are ready."
-										.into();
+								self.status = UpdateStatus::Downloaded;
 							}
 							Ok(Outcome::Cleaned) => {}
 							Ok(Outcome::Prepared(helper)) => {
 								self.helper = Some(helper);
 								self.armed = true;
 								self.close_requested = true;
-								self.status =
-									"Update ready. Close Serein to install and restart.".into();
+								self.status = UpdateStatus::Ready;
 							}
 							Err(error) => {
 								self.auto_download = false;
-								self.status = error;
+								self.status = UpdateStatus::Failed(error);
 								self.next_check = Instant::now() + CHECK_INTERVAL;
 							}
 						}
@@ -267,7 +264,7 @@ impl Updater {
 				}
 				Err(mpsc::TryRecvError::Disconnected) => {
 					self.job = None;
-					self.status = "The update worker stopped. Please try again.".into();
+					self.status = UpdateStatus::WorkerStopped;
 				}
 				Err(mpsc::TryRecvError::Empty) => {}
 			}
@@ -300,13 +297,18 @@ impl Updater {
 						if cancel.load(Ordering::Relaxed) {
 							return Err("Update cancelled.".into());
 						}
-						install::prepare_restart(&directory, &installation, version.as_deref())
+						install::prepare_restart(
+							&directory,
+							&installation,
+							version.as_deref(),
+							&cancel,
+						)
 					})
 					.await
 					.map_err(|_| "Could not prepare the update restart.".to_owned())??;
 					Ok(Outcome::Prepared(helper))
 				});
-				self.status = "Preparing to restart…".into();
+				self.status = UpdateStatus::Preparing;
 			} else if supported
 				&& (download || (view.auto_update && self.auto_download))
 				&& self.package.is_some()
@@ -319,7 +321,7 @@ impl Updater {
 					.expect("a supported platform's checked package has a downloadable archive")
 					.size;
 				self.auto_download = false;
-				self.status = format!("Downloading Serein {}…", package.version);
+				self.status = UpdateStatus::Downloading(package.version.clone());
 				self.start(runtime, ctx, total, move |cancel, progress| {
 					download_package(package, cancel, progress)
 				});
@@ -329,7 +331,7 @@ impl Updater {
 						.last_attempted_at
 						.is_some_and(|last| unix_now().saturating_sub(last) < 60)
 				{
-					self.status = "Please wait one minute between update checks.".into();
+					self.status = UpdateStatus::RateLimited;
 				} else {
 					self.last_attempted_at = Some(unix_now());
 					self.next_check = Instant::now() + CHECK_INTERVAL;
@@ -340,7 +342,7 @@ impl Updater {
 							.await
 							.map(|(package, log)| Outcome::Checked(package, log))
 					});
-					self.status = "Checking for updates…".into();
+					self.status = UpdateStatus::Checking;
 				}
 			}
 		}
@@ -379,9 +381,7 @@ impl Updater {
 		let worker_progress = Arc::clone(&progress);
 		let ctx = ctx.clone();
 		runtime.spawn(async move {
-			let result = work(worker_cancel, worker_progress)
-				.await
-				.map_err(|error| format!("Update failed: {error}"));
+			let result = work(worker_cancel, worker_progress).await;
 			if let Err(mpsc::SendError(result)) = sender.send(result) {
 				tokio::task::spawn_blocking(move || match result {
 					Ok(Outcome::Downloaded(stage)) => install::cleanup(&stage.directory),
@@ -668,6 +668,7 @@ fn write_cache(path: &Path, cache: &UpdateCache) {
 		let _ = std::fs::remove_file(&partial);
 	}
 }
+<<<<<<< HEAD
 fn package_status(package: &Option<Package>) -> String {
 	package.as_ref().map_or_else(
 		|| "Serein is up to date on this channel.".into(),
@@ -683,6 +684,23 @@ fn package_status(package: &Option<Package>) -> String {
 				format!("Serein {} is available. Run `{cmd}` to update.", p.version,)
 			} else {
 				format!("Serein {} is available.", p.version)
+=======
+fn package_status(package: &Option<Package>) -> UpdateStatus {
+	package.as_ref().map_or_else(
+		|| UpdateStatus::UpToDate,
+		|p| {
+			if install::flatpak_session() {
+				UpdateStatus::AvailableFlatpak(p.version.clone())
+			} else if install::nix_session() {
+				UpdateStatus::AvailableNix(p.version.clone())
+			} else if let Some(cmd) = install::linux_package_manager_update_command() {
+				UpdateStatus::AvailableCommand {
+					version: p.version.clone(),
+					command: cmd.to_owned(),
+				}
+			} else {
+				UpdateStatus::Available(p.version.clone())
+>>>>>>> v1.0.0-nightly.20261231.152
 			}
 		},
 	)
@@ -781,8 +799,16 @@ fn release_version(tag: &str) -> Option<semver::Version> {
 	semver::Version::parse(tag.strip_prefix('v')?).ok()
 }
 fn asset_name(tag: &str) -> Option<String> {
-	if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-		return install::appimage_session().then(|| format!("serein-{tag}-Linux-X64.AppImage"));
+	if cfg!(all(
+		target_os = "linux",
+		any(target_arch = "x86_64", target_arch = "aarch64")
+	)) {
+		let arch = if cfg!(target_arch = "aarch64") {
+			"ARM64"
+		} else {
+			"X64"
+		};
+		return install::appimage_session().then(|| format!("serein-{tag}-Linux-{arch}.AppImage"));
 	}
 	let os = if cfg!(target_os = "macos") {
 		"macOS"
@@ -1341,6 +1367,29 @@ mod tests {
 	use super::*;
 	use std::sync::Mutex;
 
+<<<<<<< HEAD
+=======
+	#[test]
+	fn manual_rate_limit_is_reported_as_a_status_without_starting_a_worker() {
+		let mut updater = Updater::new(false, None);
+		let ctx = egui::Context::default();
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let mut view = ui::updates::Updates {
+			check_requested: true,
+			..Default::default()
+		};
+		updater.channel = Some(view.nightly);
+		updater.last_attempted_at = Some(u64::MAX);
+
+		assert!(!updater.sync(&ctx, &runtime, &mut view, true));
+		assert_eq!(view.status, UpdateStatus::RateLimited);
+		assert!(updater.job.is_none());
+		assert!(!view.busy);
+	}
+
+>>>>>>> v1.0.0-nightly.20261231.152
 	fn release_json(index: usize, nightly: bool) -> String {
 		let (tag, prerelease) = if nightly {
 			(format!("v1.0.0-nightly.{index}.1"), true)
@@ -1648,6 +1697,10 @@ mod tests {
 			log: Vec::new(),
 		});
 		assert!(updater.package.is_none());
+<<<<<<< HEAD
+=======
+		assert_eq!(updater.status, UpdateStatus::UpToDate);
+>>>>>>> v1.0.0-nightly.20261231.152
 		assert!(updater.next_check <= Instant::now());
 
 		updater.apply_cache(UpdateCache {

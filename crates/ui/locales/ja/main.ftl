@@ -51,7 +51,7 @@ general-open-at-startup = PCの起動時にSereinを開く
 general-open-at-startup-description = Serein がサインインし、バックグラウンドで接続します。
 general-start-minimized = 最小化して起動
 general-start-minimized-description = バックグラウンドで起動します。
-general-startup-unavailable = 自動起動は Windows と macOS で利用できます。
+general-startup-unavailable = 自動起動は Windows、macOS、Linux で利用できます。
 general-window = ウィンドウ
 general-hide-decorations = タイトルバーなし
 general-hide-decorations-description = タイル型ウィンドウ マネージャー向け: Serein 独自のものを含め、すべてのタイトルバーと境界線を削除します。Serein の移動、サイズ変更、終了はウィンドウ マネージャーで行います。
@@ -740,6 +740,7 @@ channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-chan
 channel-permissions-targets-add-role-or-member = 役割またはメンバーを追加
 # Context: targets
 channel-permissions-targets-member = メンバー
+<<<<<<< HEAD
 channel-permissions-targets-member-id = 会員ID
 channel-permissions-targets-role = 役割
 # Context: targets
@@ -747,6 +748,13 @@ channel-permissions-targets-role = 役割
 # Context: targets
 channel-permissions-targets-roles-members = ロール/メンバー
 # Context: targets
+=======
+# Context: targets
+# Context: targets
+# Context: targets
+channel-permissions-targets-roles-members = ロール/メンバー
+# Context: targets
+>>>>>>> v1.0.0-nightly.20261231.152
 channel-access-title = このチャンネルにアクセスできる人
 channel-access-category = このカテゴリーにアクセスできる人
 channel-access-add = メンバーまたはロールを追加
@@ -787,7 +795,6 @@ components-show-component-reveal-spoiler-media = ネタバレメディ​​ア�
 # Context: show_component
 components-show-component-submit-selection = 選択内容を送信
 # Context: show_component
-components-show-component-unsupported-component-type = サポートされていないコンポーネントの種類
 # Context: show_media
 components-show-media-open-media = オープンメディア
 # Context: show_media
@@ -853,6 +860,7 @@ dialog-module-this-cannot-be-undone = これを元に戻すことはできませ
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 追加の埋め込みコンテンツはサポートされていません
 embeds-gallery-of = の
 # Context: gallery
 embeds-gallery-open-embed-image = 埋め込み画像を開く
@@ -863,7 +871,6 @@ embeds-image-preview-image-actions = 画像アクション
 # Context: link
 embeds-link-open-link = リンクを開く…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = 追加の埋め込みコンテンツはサポートされていません
 # Context: show
 embeds-show-embed-display-limited = 埋め込み表示制限あり
 # Context: show
@@ -2195,8 +2202,11 @@ profiles-activity-verb-playing = プレイ中
 profiles-activity-verb-streaming = 配信中
 # Context: activity_verb
 profiles-activity-verb-watching = 視聴中
+<<<<<<< HEAD
 profiles-more-menu-add-friend-nickname = フレンドのニックネームを追加
 profiles-more-menu-block = ブロック
+=======
+>>>>>>> v1.0.0-nightly.20261231.152
 # Context: more_menu
 # Context: more_menu
 # Context: more_menu
@@ -2223,7 +2233,11 @@ profiles-more-menu-mute = ミュート
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-remove-friend = フレンドを削除する
+<<<<<<< HEAD
 profiles-more-menu-unblock = ブロックを解除する
+=======
+# Context: more_menu
+>>>>>>> v1.0.0-nightly.20261231.152
 # Context: more_menu
 # Context: more_menu
 profiles-more-menu-unmute = ミュートを解除する
@@ -4063,6 +4077,29 @@ toasts-show-dismiss = 閉じる
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = 上に
+# Host-owned updater status
+updates-not-checked = まだアップデートを確認していません。
+updates-status-channel-not-checked = このチャンネルではまだアップデートを確認していません。
+updates-status-demo-available = テストプレビュー：Serein 99.0.0 が利用可能です。ネットワーク要求は送信されていません。
+updates-status-demo-ready = テストプレビュー：アップデートの再起動準備ができました。ファイルはダウンロードされていません。
+updates-status-demo-restart = テストプレビュー：再起動をシミュレートしました。インストールは変更されていません。
+updates-status-preferences-required = 確認を有効にするには、アップデート設定を読み込むか設定を選択してください。
+updates-status-downloaded = アップデートのダウンロードと検証が完了しました。都合のよいときに再起動してください。
+updates-status-ready = アップデートの準備ができました。Serein を終了してインストールし、再起動してください。
+updates-status-newer-copy = 置き換え先の Serein は、このアップデートより新しいバージョンです。このアプリを終了し、インストール済みの方を開いてください。
+updates-status-version-check = アップデートをインストール済みの Serein と比較できませんでした。
+updates-status-worker-stopped = アップデート処理が停止しました。もう一度お試しください。
+updates-status-preparing = 再起動の準備中…
+updates-status-downloading = Serein { $version } をダウンロード中…
+updates-status-rate-limited = アップデートの再確認まで1分間お待ちください。
+updates-status-checking = アップデートを確認中…
+updates-status-up-to-date = このチャンネルの Serein は最新です。
+updates-status-available-flatpak = Serein { $version } が利用可能です。`{ $command }` またはソフトウェアセンターで更新してください。
+updates-status-available-nix = Serein { $version } が利用可能です。Nix で更新してください。
+updates-status-available-command = Serein { $version } が利用可能です。`{ $command }` を実行して更新してください。
+updates-status-available = Serein { $version } が利用可能です。
+updates-status-failed = アップデートに失敗しました：{ $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = 更新するには再起動してください
 # Context: shows_update_banner
@@ -4145,6 +4182,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = このアップデート
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッグ ビルドでは更新チェックが無効になります。
+
+updates-helper-exited-with-code = アップデートヘルパーが準備できる前に終了しました（終了コード { $code }）。Serein は開いたままになります。
+updates-helper-exited = アップデートヘルパーが準備できる前に終了しました。Serein は開いたままになります。
+updates-helper-did-not-start-within-seconds = アップデートヘルパーは { $seconds } 秒以内に開始しませんでした。Serein は開いたままになります。
+updates-helper-output = ヘルパーの出力：{ $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5138,6 +5180,10 @@ voice-turn-on-noise-suppression = ノイズ抑制をオンにする
 voice-noise-suppression-detail = ノイズ抑制は、キーボードの音、呼吸音、ファンの音をローカルで軽減します。
 voice-noise-suppression-unavailable = このビルドまたはプレビューではノイズ抑制を使用できません。
 voice-fullscreen = 全画面
+<<<<<<< HEAD
+=======
+voice-view-fullscreen = ビデオを全画面で表示する
+>>>>>>> v1.0.0-nightly.20261231.152
 voice-view-screen-share-fullscreen = この画面共有を全画面で表示する
 voice-exit-fullscreen = 全画面を終了
 voice-exit-fullscreen-esc = 全画面を終了 (Esc)
@@ -5333,10 +5379,45 @@ markdown-emoji-details = 絵文字の詳細を表示: { $name }
 mentions-role-label = @{ $name }、役割
 mentions-emoji-from-server = { $server } の { $name }
 timeline-earlier-message-view-original = 以前のメッセージ · 元のメッセージを表示
+<<<<<<< HEAD
 timeline-unsupported-message-type = 未対応のメッセージの種類 { $kind } · プレビューは利用できません
 timeline-poll-preview-unavailable = 投票 · プレビューは利用できません
 timeline-sticker-preview-unavailable = ステッカー · プレビューは利用できません
 timeline-components-preview-unavailable = コンポーネント · プレビューは利用できません
+=======
+timeline-unavailable-content = このメッセージはプレビューできません。
+hub-start = 新しいランキング大会が始まりました。
+hub-winner = { $actor }がランキング大会で優勝しました · { $score }
+hub-change = { $actor }が{ $target }を抜いてランキング1位になりました · { $score }
+hub-lead = { $actor }がランキング1位になりました · { $score }
+hub-song = 新しい人気曲 · { $value }
+hub-artist = 新しい人気アーティスト · { $value }
+hub-listener = { $actor }がトップリスナーになりました。
+hub-time = プレイ時間 { $hours }時間{ $minutes }分
+hub-days = プレイ日数 · { $count }
+hub-games = ゲームの種類 · { $count }
+timeline-preview-integration-added = 連携を追加しました
+timeline-preview-integration-removed = 連携を削除しました
+timeline-preview-referral = Nitro の紹介
+timeline-preview-prompt = 会話のきっかけ
+timeline-preview-gift = ギフト
+timeline-preview-stats = ゲームの統計
+timeline-preview-voice-invite = ボイスチャットへの招待
+timeline-preview-changelog = リリースノート
+timeline-preview-nitro = Nitro の通知
+timeline-preview-lobby = チャンネルをロビーにリンクしました
+timeline-preview-gift-prompt = ギフトの提案
+timeline-preview-in-game = ゲーム内メッセージ
+timeline-preview-join-accepted = 参加申請が承認されました
+timeline-preview-join-declined = 参加申請が拒否されました
+timeline-preview-join-withdrawn = 参加申請が取り下げられました
+timeline-preview-wallpaper-set = チャットの壁紙を設定しました
+timeline-preview-wallpaper-removed = チャットの壁紙を削除しました
+timeline-preview-emoji-added = 絵文字を追加しました
+timeline-preview-premium-invite = プレミアムグループへの招待
+timeline-preview-media-mention = メディアでのメンション
+timeline-preview-hub = サーバーハブの更新
+>>>>>>> v1.0.0-nightly.20261231.152
 keybinds-unassigned = 未割り当て
 local-time-a-few-seconds = 数秒
 local-time-a-minute = 1 分
@@ -6375,6 +6456,7 @@ stage-accept-invite = 承認して発言
 stage-decline-invite = 辞退
 # Context: stage
 stage-audience-more = 他 { $count } 人
+<<<<<<< HEAD
 agent-access-enable = エージェントの接続を許可
 agent-access-enable-description = Serein を開いてログインしている間、MCP サーバーを実行します。このコンピューター上のプログラムだけが接続できます。
 agent-access-risk = Discord はユーザーアカウントの自動化を禁止しており、アカウントを停止または削除することがあります。エージェントはあなたのアカウントを通じて動作するため、信頼できるものだけを接続してください。
@@ -6474,6 +6556,8 @@ agent-access-run-command = ボットのコマンドを実行
 agent-access-command = コマンド
 agent-access-press-button = ボタンを押す
 agent-access-button = ボタン
+=======
+>>>>>>> v1.0.0-nightly.20261231.152
 
 guild-tag-loading = サーバー情報を読み込み中…
 guild-tag-open-server = サーバーを開く
@@ -6602,6 +6686,12 @@ voice-camera-not-found = カメラが見つかりません。接続または仮�
 voice-camera-loaded = カメラを読み込みました
 voice-camera-discovery-stopped = カメラの検索が停止しました
 voice-camera-discovery-failed = カメラの検索に失敗しました
+<<<<<<< HEAD
+=======
+voice-camera-portal-unavailable = 既定のカメラを使うには、デスクトップのカメラポータルと PipeWire が必要です。
+voice-camera-pipewire-failed = PipeWire 経由でカメラを起動できませんでした。
+voice-camera-portal-denied = カメラへのアクセスが拒否されたか、キャンセルされました。
+>>>>>>> v1.0.0-nightly.20261231.152
 keybinds-status-ready = グローバル音声ショートカットが有効です。
 keybinds-status-disabled = グローバルショートカットは無効です。Serein がアクティブな間は動作します。
 keybinds-status-wayland-pending = デスクトップのダイアログでグローバル音声ショートカットを承認してください。
@@ -6697,6 +6787,7 @@ settings-storage-status-cleared = 履歴キャッシュを消去しました。�
 settings-storage-status-cleared-disabled = 履歴の消去が完了しました。ストレージエラーのため、再起動まで履歴キャッシュは無効のままです
 settings-storage-status-drafts-restored = 保存済みの下書きを復元しました。復元したテキストを再送信する前に会話を確認してください
 
+<<<<<<< HEAD
 extensions-capability-clock = 現在の日付と時刻を読み取る
 extensions-capability-random = 一意の ID などの乱数を生成する
 extensions-capability-database = このデバイスにプライベートデータベースを保存する（最大 64 MiB）
@@ -6716,6 +6807,8 @@ extensions-capability-notifications = メッセージのプレビューを含む
 extensions-capability-message-journal = すべての会話のすべてのメッセージ、編集、削除を受信する（編集・削除されたメッセージの以前のテキストを含む）
 extension-app-apply-switch-on-here = 適用: ここで有効にする
 extension-app-apply-switch-off-here = 適用: ここで無効にする
+=======
+>>>>>>> v1.0.0-nightly.20261231.152
 slash-commands-permission-channel = このチャンネルでこのコマンドを使用する権限がありません。
 slash-commands-unavailable-here = この会話ではアプリコマンドを使用できません
 slash-commands-finish-interaction = まず進行中のアプリ操作を完了してください
@@ -7086,7 +7179,11 @@ channels-roles-new = 新着
 channels-roles-choose-all = 当てはまるものをすべて選んでください。
 channels-roles-none = このサーバーには回答する質問がありません。
 channels-roles-tip-title = チャンネルを選ぼう
+<<<<<<< HEAD
 channels-roles-tip-body = チャンネルリストをカスタマイズして、興味のあるものだけを表示しましょう。
+=======
+channels-roles-tip-body = チャンネルリストをカスタマイズして、必要なチャンネルだけを表示しましょう。
+>>>>>>> v1.0.0-nightly.20261231.152
 channels-roles-active = { $ago }にアクティブ
 channels-roles-no-match = 検索に一致するチャンネルはありません。
 onboarding-step = 質問 { $current }／{ $total }
@@ -7178,6 +7275,37 @@ role-permissions-voice-messages = ボイスメッセージを送信
 role-permissions-voice-messages-detail = メンバーがボイスメッセージを送信できるようにします。
 role-permissions-voice-status = ボイスチャンネルのステータスを設定
 role-permissions-voice-status-detail = メンバーがボイスチャンネルのステータスを作成、変更できるようにします。
+<<<<<<< HEAD
+=======
+
+watch-controls = 配信コントロール
+watch-rate = 表示フレームレート（fps）
+watch-stats = 配信統計
+watch-dropped = ドロップフレーム数
+watch-fit = ウィンドウに合わせる
+watch-detached = 別のウィンドウで開く
+watch-floating = ピクチャー イン ピクチャー
+watch-theater = シアターモード
+watch-fullscreen = 全画面表示
+
+screen-audio-default = 既定
+screen-audio-apps = 選択したアプリ
+screen-audio-process-tree = 選択したアプリの子プロセスの音声も共有されます。後から起動した子プロセスも対象です。
+screen-audio-no-apps = アプリが見つかりません。再生を開始して更新してください。
+screen-audio-select-all = 一覧のアプリをすべて選択
+screen-audio-share = 音声を共有
+
+screen-private-preview = 自分だけのプレビュー
+screen-private-paused = 共有を一時停止中
+screen-replacement-refused = 新しいソースを共有できませんでした。共有は一時停止したままです。
+screen-private-resume = 再開
+screen-private-current = 現在共有中
+screen-private-silent = 音声共有なし
+screen-private-back = 戻る
+screen-private-motion = 滑らかな動き
+screen-private-detail = 鮮明な文字
+
+>>>>>>> v1.0.0-nightly.20261231.152
 active-threads-none = このサーバーにアクティブなスレッドはありません。
 channel-menu-context-move-to = 移動先…
 channel-menu-context-no-category = カテゴリなし
@@ -7238,4 +7366,28 @@ server-file-image-prepare-error = 画像を準備できませんでした。
 server-file-manage-denied = このサーバーを管理する権限がなくなりました。
 server-guide-response-invalid = サーバーガイドに関する応答が無効でした。
 server-guide-queue-error = サーバーガイドに関するリクエストをキューに追加できませんでした。もう一度お試しください。
+<<<<<<< HEAD
 server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。
+=======
+server-guide-history-full = このセッションの安全な履歴上限に達したため、ガイドのタスクの自動完了を一時停止しました。公式クライアントで進捗を確認してください。
+server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。
+
+channels-roles-discard = 変更を破棄
+channels-roles-preview = 選択した回答で付与される可能性のあるロール
+channels-roles-unknown = ロール情報を取得できません
+channels-roles-default = デフォルトチャンネル
+channels-roles-cache-full = この詳細を開くには、別のサーバーで変更を保存するか破棄してください。未保存の下書きはすべて保持されます。
+
+# Native Inbox
+inbox-title = 受信トレイ
+inbox-empty = 表示する項目がありません。
+inbox-open-mention = 確認済みのメンションを開く
+inbox-open-conversation = 会話を開く
+inbox-preview-unavailable = メッセージのプレビューはありません
+inbox-unavailable = 項目は利用できなくなりました。
+inbox-read-failed = 既読への変更を確認できませんでした。未読マーカーが最新でない可能性があります。
+inbox-mentions = メンション
+inbox-mention-count = メンション { $count } 件
+inbox-unreads = 未読
+inbox-mark-visible-read = 表示中の項目を既読にする
+>>>>>>> v1.0.0-nightly.20261231.152

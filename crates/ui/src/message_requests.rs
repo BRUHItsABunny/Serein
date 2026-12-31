@@ -244,6 +244,14 @@ impl MessagingUi {
 							self.requests.spam = spam;
 						}
 					}
+<<<<<<< HEAD
+=======
+					if !self.shows_title_bar() {
+						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+							self.inbox.button(ui, state)
+						});
+					}
+>>>>>>> v1.0.0-nightly.20261231.152
 				});
 			});
 		ui.separator();
