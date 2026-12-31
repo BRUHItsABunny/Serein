@@ -14,7 +14,11 @@ tokio.workspace = true
 winit = { workspace = true, features = ["x11", "wayland"] }
 ksni = "=0.3.6"
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
+<<<<<<< HEAD
 zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+=======
+zbus = { version = "=5.19.2", default-features = false, features = ["tokio"] }
+>>>>>>> v1.0.0-nightly.20261231.152
 
 [lints]
 workspace = true

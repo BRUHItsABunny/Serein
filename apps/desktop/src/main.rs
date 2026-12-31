@@ -1,11 +1,16 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 #[cfg(feature = "demo")]
 mod access_marks_demo;
+<<<<<<< HEAD
 mod agent_access;
 mod agent_changes;
 #[cfg(feature = "demo")]
 mod agent_demo;
 mod agent_uploads;
+=======
+#[cfg(target_os = "windows")]
+mod alt_codes;
+>>>>>>> v1.0.0-nightly.20261231.152
 mod app_settings;
 mod audio;
 mod avatars;
@@ -577,7 +582,13 @@ fn main() -> eframe::Result {
 	#[cfg(target_os = "linux")]
 	let icon =
 		include_bytes!("../../../packaging/linux/hicolor/256x256/apps/serein.png").as_slice();
+	#[cfg(target_os = "windows")]
+	let alt_codes = platform::alt_codes::AltCodes::default();
+	#[cfg(target_os = "windows")]
+	let alt_codes_hook = alt_codes.clone();
 	let options = eframe::NativeOptions {
+		#[cfg(target_os = "windows")]
+		event_loop_builder: Some(Box::new(move |builder| alt_codes_hook.install(builder))),
 		viewport: {
 			let builder = egui::ViewportBuilder::default()
 				// The custom Linux title bar needs alpha for its rounded corners.
@@ -654,6 +665,12 @@ fn main() -> eframe::Result {
 				move || wake.request_repaint(),
 			);
 			desktop.instance = instance;
+			#[cfg(target_os = "windows")]
+			{
+				let wake = cc.egui_ctx.clone();
+				alt_codes.attach(&desktop.window, move || wake.request_repaint());
+				desktop.alt_codes = alt_codes;
+			}
 			if let Some(geometry) = window_geometry {
 				app_settings::restore_window_geometry(&desktop.window, geometry);
 				desktop.maximize_after_show =
@@ -1248,6 +1265,8 @@ struct Desktop {
 	app_menu: Option<(platform::app_menu::AppMenu, ui::i18n::Language)>,
 	/// Show requests from later launches and macOS Dock reopens.
 	instance: platform::single_instance::Instance,
+	#[cfg(target_os = "windows")]
+	alt_codes: platform::alt_codes::AltCodes,
 	/// `--demo-reply`: keeps two synthetic typists active on the selected fixture channel.
 	#[cfg(feature = "demo")]
 	demo_typing: bool,
@@ -1385,7 +1404,8 @@ fn access_candidates(state: &State, event: &Event) -> Vec<model::Id> {
 			| Permission::RoleRemoved { guild, .. }
 			| Permission::Member { guild, .. }
 			| Permission::Owner { guild, .. }
-			| Permission::UnavailableGuild(guild) => (Some(vec![*guild]), None),
+			| Permission::UnavailableGuild(guild)
+			| Permission::TemporarilyUnavailableGuild(guild) => (Some(vec![*guild]), None),
 			Permission::Members(members) => (Some(members.iter().map(|m| m.0).collect()), None),
 			Permission::Channel { channel, .. } => (None, Some(*channel)),
 			Permission::Snapshot(_) => unreachable!(),
@@ -2395,6 +2415,21 @@ impl Desktop {
 				status: "Watching the stream",
 			};
 			demo_textures.push(texture);
+			// Additional generated sources use the same scheduling and GPU path.
+			if std::env::args().any(|arg| arg == "--demo-call-stream-live")
+				&& let Some(count) = std::env::args()
+					.find_map(|arg| arg.strip_prefix("--demo-streams=")?.parse::<usize>().ok())
+				&& let Some(call) = &mut state.voice.active
+				&& let Some(peer) = call.participants.iter().find(|p| p.user == peer).copied()
+			{
+				for slot in 1..count.min(client_core::voice::MAX_WATCHED_STREAMS) {
+					let mut participant = peer;
+					participant.user = model::Id(2 + slot as u64);
+					call.watching[slot] = Some(participant.user);
+					call.participants.push(participant);
+					messaging.voice_focus = None;
+				}
+			}
 			// `--demo-focus` additionally opens the enlarged stage layout.
 			if std::env::args().any(|arg| arg == "--demo-focus") {
 				messaging.voice_focus = Some(ui::StageFocus::Stream(peer));
@@ -3102,6 +3137,8 @@ impl Desktop {
 			#[cfg(target_os = "macos")]
 			app_menu,
 			instance: Default::default(),
+			#[cfg(target_os = "windows")]
+			alt_codes: Default::default(),
 			hotkeys,
 			ptt_release: None,
 			ptt_chords: (true, Vec::new()),
@@ -4489,10 +4526,11 @@ impl Desktop {
 					channel,
 					guild,
 					request,
+					..
 				} => Event::ApplicationCommands {
 					channel,
 					request,
-					result: Ok(slash_demo::catalog(guild)),
+					result: Ok((slash_demo::catalog(guild), None)),
 				},
 				Command::Interaction(request) => {
 					if matches!(
@@ -7036,6 +7074,16 @@ impl eframe::App for Desktop {
 		if self.state.demo {
 			demo_press::inject(ctx, raw_input);
 		}
+<<<<<<< HEAD
+=======
+		#[cfg(target_os = "windows")]
+		{
+			let typed = self.alt_codes.take();
+			if raw_input.focused {
+				alt_codes::insert(&mut raw_input.events, typed);
+			}
+		}
+>>>>>>> v1.0.0-nightly.20261231.152
 		let mut restart = false;
 		if raw_input.focused && !self.fixture_only && !self.state.demo {
 			raw_input.events.retain(|event| {
@@ -7239,6 +7287,7 @@ impl eframe::App for Desktop {
 	fn paint_only(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) -> bool {
 		// The demo's pending automatic pause is decided in the ui pass.
 		if self.demo_video_autoplay.is_some()
+			|| self.messaging.has_stream_window()
 			|| !self.video.paint_only(self.messaging.video(), ctx)
 			|| !self.voice.paint_only(ctx)
 		{
@@ -7352,7 +7401,11 @@ impl eframe::App for Desktop {
 			self.window.is_visible() != Some(false),
 		);
 		self.hotkeys.set_activity(
+<<<<<<< HEAD
 			focused,
+=======
+			ctx.input(|input| input.raw.focused),
+>>>>>>> v1.0.0-nightly.20261231.152
 			// Only a text field makes a held key typing; a focused button must not end a hold.
 			ctx.text_edit_focused(),
 			self.state.voice.active.is_some(),
@@ -7903,14 +7956,7 @@ impl eframe::App for Desktop {
 		}
 		// Offline fixtures may stage a synthetic attachment without any upload selection.
 		if !self.state.demo || self.uploads.selection().is_some() {
-			self.messaging.attachment = self
-				.uploads
-				.selection()
-				.map(|(name, size)| (name.to_owned(), size));
-			self.messaging.attachment_previews = self.uploads.previews();
-			self.messaging.attachment_files = self.uploads.files();
-			self.messaging.attachment_keys = self.uploads.selection_keys();
-			self.messaging.attachment_spoilers = self.uploads.spoilers();
+			self.uploads.sync_tray(&mut self.messaging);
 		}
 		// Validate identity before any decode request after navigation or selection changes.
 		self.messaging.validate_attachment_view(&self.state);
@@ -8351,14 +8397,15 @@ impl eframe::App for Desktop {
 			for (key, spoiler) in std::mem::take(&mut self.messaging.attachment_spoiler_requests) {
 				self.uploads.set_spoiler(key, spoiler);
 			}
-			if let Some(index) = self.messaging.remove_attachment_index.take() {
-				self.uploads.remove_at(index);
-				if self.state.demo {
-					self.messaging.attachment = None;
-					self.messaging.attachment_files.clear();
-					self.messaging.attachment_previews.clear();
-					self.messaging.attachment_spoilers.clear();
-				}
+			if let Some(index) = self.messaging.remove_attachment_index.take()
+				&& Some(index.0) == self.state.selected
+			{
+				self.uploads.remove_from_tray(
+					index.1,
+					index.2,
+					&mut self.messaging,
+					self.state.demo,
+				);
 			}
 			if std::mem::take(&mut self.messaging.remove_attachment_requested) {
 				// Discarding a draft drops its files; a send from another channel keeps running.

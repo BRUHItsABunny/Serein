@@ -37,6 +37,7 @@ impl AlternativeView {
 	) -> egui::Rect {
 		let (pos, galley, response) =
 			egui::Label::new(egui::RichText::new(self.text.as_ref()).size(16.0))
+				.wrap()
 				.selectable(false)
 				.layout_in_ui(ui);
 		surface.run(ui, &response, pos, galley, Vec::new());
@@ -2120,7 +2121,10 @@ impl ExtensionUi {
 					selected = Some(action.clone());
 					ui.close();
 				});
+<<<<<<< HEAD
 				self.channel_hooks_menu(ui, state);
+=======
+>>>>>>> v1.0.0-nightly.20261231.152
 			});
 		});
 		if let Some(action) = selected {
@@ -5898,6 +5902,7 @@ fn capability_label(capability: Capability) -> String {
 }
 fn capability_key(capability: Capability) -> &'static str {
 	match capability {
+<<<<<<< HEAD
 		Capability::Clock => "extensions-capability-clock",
 		Capability::Random => "extensions-capability-random",
 		Capability::Database => "extensions-capability-database",
@@ -5915,6 +5920,8 @@ fn capability_key(capability: Capability) -> &'static str {
 		Capability::CallCaptions => "extensions-capability-call-captions",
 		Capability::Notifications => "extensions-capability-notifications",
 		Capability::MessageJournal => "extensions-capability-message-journal",
+=======
+>>>>>>> v1.0.0-nightly.20261231.152
 		Capability::RichPresence => "extensions-capability-rich-presence",
 		Capability::ImageSharing => "extensions-capability-image-sharing",
 		Capability::Appearance => "extensions-capability-appearance",

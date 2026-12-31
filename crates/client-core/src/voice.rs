@@ -11,7 +11,11 @@ pub const MAX_PARTICIPANTS: usize = 64;
 /// People listed for the joined server call. Discord sets no such limit, so a larger call
 /// connects and is heard as usual and only this list is cut.
 pub const MAX_GUILD_PARTICIPANTS: usize = 512;
+<<<<<<< HEAD
 pub const MAX_WATCHED_STREAMS: usize = 2;
+=======
+pub const MAX_WATCHED_STREAMS: usize = 4;
+>>>>>>> v1.0.0-nightly.20261231.152
 /// Why a direct-message call already holding [`MAX_PARTICIPANTS`] people is refused, or a
 /// server call with more people than its encryption group may hold.
 pub const CALL_FULL: &str = "This call has too many participants";
@@ -3642,12 +3646,12 @@ mod tests {
 	}
 
 	#[test]
-	fn two_watches_are_bounded_and_a_departure_releases_only_its_slot() {
+	fn four_watches_are_bounded_and_a_departure_releases_only_its_slot() {
 		let mut state = dm_state();
 		state.start_call(Id(2), false).unwrap();
 		let call = state.voice.active.as_mut().unwrap();
 		call.phase = Phase::Connected;
-		call.participants = [1, 3, 4, 5]
+		call.participants = [1, 3, 4, 5, 6, 7]
 			.into_iter()
 			.map(|user| Participant {
 				user: Id(user),
@@ -3666,6 +3670,8 @@ mod tests {
 		assert_eq!(state.watch_stream(Id(3)), Some(()));
 		assert_eq!(state.watch_stream(Id(3)), None);
 		assert_eq!(state.watch_stream(Id(4)), Some(()));
+		assert_eq!(state.watch_stream(Id(6)), Some(()));
+		assert_eq!(state.watch_stream(Id(7)), Some(()));
 		assert_eq!(state.watch_stream(Id(5)), None);
 		state.apply_voice(Event::ParticipantStream {
 			channel: Id(2),
@@ -3675,12 +3681,12 @@ mod tests {
 		assert_eq!(state.watch_stream(Id(5)), Some(()));
 		assert_eq!(
 			state.voice.active.as_ref().unwrap().watching,
-			[Some(Id(5)), Some(Id(4))]
+			[Some(Id(5)), Some(Id(4)), Some(Id(6)), Some(Id(7))]
 		);
 		state.stop_watching(Id(5));
 		assert_eq!(
 			state.voice.active.as_ref().unwrap().watching,
-			[None, Some(Id(4))]
+			[None, Some(Id(4)), Some(Id(6)), Some(Id(7))]
 		);
 	}
 

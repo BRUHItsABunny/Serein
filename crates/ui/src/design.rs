@@ -1154,6 +1154,7 @@ pub fn frost_controls(ui: &mut egui::Ui) {
 	visuals.widgets.inactive.weak_bg_fill = fill;
 	visuals.widgets.noninteractive.bg_stroke = edge;
 }
+<<<<<<< HEAD
 /// Strokes of the panel resize line (the draggable separator between columns): idle,
 /// then hover/drag.
 ///
@@ -1179,6 +1180,24 @@ pub fn resize_line_edge(ui: &egui::Ui) -> (Stroke, Stroke) {
 			Stroke::new(1.0, palette.text_strong),
 		)
 	}
+=======
+/// Strokes of the panel resize line (the draggable separator between columns): no line at
+/// idle, then an overlay at the column's edge while hovered or dragged.
+///
+/// There is no idle separator: the navigation panel opts out with
+/// `show_separator_line(false)`, so columns meet edge to edge. Hover/drag instead paints
+/// white at 25% opacity in dark mode and black at 25% in light mode, in every theme
+/// (opaque, see-through or over a window image). Pass the pair to egui's
+/// `Panel::resize_line_stroke`, which honours the idle stroke only where the separator
+/// line is shown; unset panels keep the stock strokes.
+pub fn resize_line_edge(ui: &egui::Ui) -> (Stroke, Stroke) {
+	let overlay = if ui.visuals().dark_mode {
+		Color32::from_white_alpha(64)
+	} else {
+		Color32::from_black_alpha(64)
+	};
+	(Stroke::NONE, Stroke::new(3.0, overlay))
+>>>>>>> v1.0.0-nightly.20261231.152
 }
 pub fn palette_for(ctx: &egui::Context) -> Palette {
 	control_colors(ctx.theme() == egui::Theme::Dark, variant())
@@ -2769,13 +2788,18 @@ mod tests {
 				assert_eq!(visuals.widgets.inactive.weak_bg_fill.a() < 255, see_through);
 				// Only the idle resize stroke frosts. Hovered/dragged glyph strokes (the
 				// add-reaction pill reads them) stay opaque; the resize line itself
+<<<<<<< HEAD
 				// takes the accent edge from `resize_line_edge` instead.
+=======
+				// takes the overlay from `resize_line_edge` instead.
+>>>>>>> v1.0.0-nightly.20261231.152
 				assert_eq!(
 					visuals.widgets.noninteractive.bg_stroke.color.a() < 255,
 					see_through
 				);
 				assert_eq!(visuals.widgets.hovered.fg_stroke.color.a(), 255);
 				assert_eq!(visuals.widgets.active.fg_stroke.color.a(), 255);
+<<<<<<< HEAD
 				let (idle_line, hot_line) = resize_line_edge(ui);
 				if see_through {
 					assert_eq!(idle_line.color, palette(ui).accent.gamma_multiply(0.55));
@@ -2784,6 +2808,8 @@ mod tests {
 					assert_eq!(idle_line.color, palette(ui).border);
 					assert_eq!(hot_line.color, palette(ui).text_strong);
 				}
+=======
+>>>>>>> v1.0.0-nightly.20261231.152
 				egui::Area::new(egui::Id::unique("popup")).show(ui.ctx(), |ui| {
 					assert_eq!(palette(ui).border.a(), 255);
 					assert_eq!(ui.visuals().widgets.inactive.weak_bg_fill.a(), 255);
